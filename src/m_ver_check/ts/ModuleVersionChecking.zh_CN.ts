@@ -470,12 +470,12 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="313"/>
         <source>Release details for %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 的发行详情：%2</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="318"/>
         <source>Release notes for %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 的发行说明：%2</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="327"/>
@@ -601,22 +601,22 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="665"/>
         <source>%1 · Current release (recommended)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · 当前版本（推荐）</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="669"/>
         <source>%1 · Beta of %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · %2 的测试版</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="672"/>
         <source>%1 · Prerelease of %2 (beta)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · %2 的预发布版（测试版）</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="678"/>
         <source>%1 · Fixes for %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · 针对 %2 的修复</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="700"/>
@@ -642,12 +642,12 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="739"/>
         <source>Updates are available</source>
-        <translation type="unfinished"></translation>
+        <translation>有可用更新</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="740"/>
         <source>You are using %1. Choose which version to download.</source>
-        <translation type="unfinished"></translation>
+        <translation>您正在使用 %1。请选择要下载的版本。</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="745"/>
@@ -662,12 +662,12 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="755"/>
         <source>You are using %1. The %2 series no longer gets updates; %3 is the current release series.</source>
-        <translation type="unfinished"></translation>
+        <translation>您正在使用 %1。%2 系列不再获得更新；%3 是当前发行系列。</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="760"/>
         <source>You are using %1. The %2 series gets security fixes only; %3 is the current release series.</source>
-        <translation type="unfinished"></translation>
+        <translation>您正在使用 %1。%2 系列仅获得安全修复；%3 是当前发行系列。</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="767"/>

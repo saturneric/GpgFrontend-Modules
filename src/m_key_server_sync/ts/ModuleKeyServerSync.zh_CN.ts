@@ -191,13 +191,13 @@ It has been added and marked unverified; use Test Selected to try again.</source
 </translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="468"/>
+        <location filename="../KeyServerSyncModule.cpp" line="466"/>
         <source>Could not parse status information.</source>
         <translation>无法解析状态信息。</translation>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="439"/>
-        <location filename="../KeyServerSyncModule.cpp" line="476"/>
+        <location filename="../KeyServerSyncModule.cpp" line="477"/>
         <source>Public Key Upload Successful</source>
         <translation>公钥上传成功</translation>
     </message>
@@ -220,7 +220,7 @@ Note: For verification, you can find more information here: https://keys.openpgp
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="408"/>
         <location filename="../KeyServerSyncModule.cpp" line="430"/>
-        <location filename="../KeyServerSyncModule.cpp" line="489"/>
+        <location filename="../KeyServerSyncModule.cpp" line="492"/>
         <source>Key Upload Failed</source>
         <translation>密钥上传失败</translation>
     </message>
@@ -246,7 +246,7 @@ Fingerprint: %1
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="431"/>
-        <location filename="../KeyServerSyncModule.cpp" line="490"/>
+        <location filename="../KeyServerSyncModule.cpp" line="493"/>
         <source>Failed to upload public key to the server.
 Fingerprint: %1
 Error: %2</source>
@@ -334,28 +334,28 @@ Fingerprint: %1</source>
 指纹：%1</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="517"/>
-        <location filename="../KeyServerSyncModule.cpp" line="524"/>
-        <location filename="../KeyServerSyncModule.cpp" line="535"/>
+        <location filename="../KeyServerSyncModule.cpp" line="520"/>
+        <location filename="../KeyServerSyncModule.cpp" line="527"/>
+        <location filename="../KeyServerSyncModule.cpp" line="538"/>
         <source>Key Update Failed</source>
         <translation>密钥更新失败</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="518"/>
+        <location filename="../KeyServerSyncModule.cpp" line="521"/>
         <source>%1 did not return the requested key, so nothing was imported.
 Key ID: %2</source>
         <translation>%1 未返回所请求的密钥，因此未导入任何密钥。
 密钥 ID：%2</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="525"/>
+        <location filename="../KeyServerSyncModule.cpp" line="528"/>
         <source>The public key was fetched but could not be imported, because its key database is no longer available.
 Key ID: %1</source>
         <translation>已获取公钥，但无法导入，因为其密钥数据库已不可用。
 密钥 ID：%1</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="536"/>
+        <location filename="../KeyServerSyncModule.cpp" line="539"/>
         <source>Failed to retrieve public key from %3.
 Key ID: %1
 Error: %2</source>
@@ -364,42 +364,42 @@ Error: %2</source>
 错误：%2</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="579"/>
+        <location filename="../KeyServerSyncModule.cpp" line="582"/>
         <source>Upload the public key to the key server used for syncing</source>
         <translation>将公钥上传到用于同步的密钥服务器</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="591"/>
+        <location filename="../KeyServerSyncModule.cpp" line="594"/>
         <source>Import the latest copy of the public key from the key server</source>
         <translation>从密钥服务器导入该公钥的最新副本</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="603"/>
+        <location filename="../KeyServerSyncModule.cpp" line="606"/>
         <source>Check Publication Status</source>
         <translation>检查发布状态</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="604"/>
+        <location filename="../KeyServerSyncModule.cpp" line="607"/>
         <source>Ask the key server whether it has this public key</source>
         <translation>询问密钥服务器是否存有此公钥</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="673"/>
+        <location filename="../KeyServerSyncModule.cpp" line="676"/>
         <source>Publication Status</source>
         <translation>发布状态</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="678"/>
+        <location filename="../KeyServerSyncModule.cpp" line="681"/>
         <source>The public key has been published on %1.</source>
         <translation>公钥已在 %1 上发布。</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="683"/>
+        <location filename="../KeyServerSyncModule.cpp" line="686"/>
         <source>The public key is not published on %1.</source>
         <translation>公钥未在 %1 上发布。</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="687"/>
+        <location filename="../KeyServerSyncModule.cpp" line="690"/>
         <source>Could not ask %1 about this key.
 
 %2</source>
@@ -418,29 +418,29 @@ Error: %2</source>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="346"/>
         <location filename="../KeyServerSyncModule.cpp" line="377"/>
-        <location filename="../KeyServerSyncModule.cpp" line="615"/>
+        <location filename="../KeyServerSyncModule.cpp" line="618"/>
         <source>Key Server</source>
         <translation>密钥服务器</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="616"/>
+        <location filename="../KeyServerSyncModule.cpp" line="619"/>
         <source>Import public keys from a trusted key server.</source>
         <translation>从受信任的密钥服务器导入公钥。</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="580"/>
-        <location filename="../KeyServerSyncModule.cpp" line="593"/>
-        <location filename="../KeyServerSyncModule.cpp" line="605"/>
+        <location filename="../KeyServerSyncModule.cpp" line="583"/>
+        <location filename="../KeyServerSyncModule.cpp" line="596"/>
+        <location filename="../KeyServerSyncModule.cpp" line="608"/>
         <source>Key Server Operations</source>
         <translation>密钥服务器操作</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="578"/>
+        <location filename="../KeyServerSyncModule.cpp" line="581"/>
         <source>Publish Public Key to Key Server</source>
         <translation>将公钥发布到密钥服务器</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="590"/>
+        <location filename="../KeyServerSyncModule.cpp" line="593"/>
         <source>Refresh Public Key From Key Server</source>
         <translation>从密钥服务器更新公钥</translation>
     </message>

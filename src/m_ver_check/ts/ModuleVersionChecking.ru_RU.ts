@@ -460,12 +460,12 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="313"/>
         <source>Release details for %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Сведения о выпуске %1: %2</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="318"/>
         <source>Release notes for %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Примечания к выпуску %1: %2</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="327"/>
@@ -591,22 +591,22 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="665"/>
         <source>%1 · Current release (recommended)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Текущий выпуск (рекомендуется)</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="669"/>
         <source>%1 · Beta of %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Бета-версия %2</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="672"/>
         <source>%1 · Prerelease of %2 (beta)</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Предварительная версия %2 (бета)</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="678"/>
         <source>%1 · Fixes for %2</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Исправления для %2</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="700"/>
@@ -632,12 +632,12 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="739"/>
         <source>Updates are available</source>
-        <translation type="unfinished"></translation>
+        <translation>Доступны обновления</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="740"/>
         <source>You are using %1. Choose which version to download.</source>
-        <translation type="unfinished"></translation>
+        <translation>Вы используете %1. Выберите версию для загрузки.</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="745"/>
@@ -652,12 +652,12 @@
     <message>
         <location filename="../UpdatePresentation.cpp" line="755"/>
         <source>You are using %1. The %2 series no longer gets updates; %3 is the current release series.</source>
-        <translation type="unfinished"></translation>
+        <translation>Вы используете %1. Серия %2 больше не получает обновлений; текущая серия выпусков — %3.</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="760"/>
         <source>You are using %1. The %2 series gets security fixes only; %3 is the current release series.</source>
-        <translation type="unfinished"></translation>
+        <translation>Вы используете %1. Серия %2 получает только исправления безопасности; текущая серия выпусков — %3.</translation>
     </message>
     <message>
         <location filename="../UpdatePresentation.cpp" line="767"/>

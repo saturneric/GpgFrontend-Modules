@@ -191,13 +191,13 @@ Il a été ajouté et marqué comme non vérifié ; utilisez Test sélectionné 
 </translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="468"/>
+        <location filename="../KeyServerSyncModule.cpp" line="466"/>
         <source>Could not parse status information.</source>
         <translation>Impossible d&apos;analyser les informations de statut.</translation>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="439"/>
-        <location filename="../KeyServerSyncModule.cpp" line="476"/>
+        <location filename="../KeyServerSyncModule.cpp" line="477"/>
         <source>Public Key Upload Successful</source>
         <translation>Téléversement de la clé publique réussi</translation>
     </message>
@@ -220,7 +220,7 @@ Remarque : Pour la vérification, vous pouvez trouver plus d&apos;informations i
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="408"/>
         <location filename="../KeyServerSyncModule.cpp" line="430"/>
-        <location filename="../KeyServerSyncModule.cpp" line="489"/>
+        <location filename="../KeyServerSyncModule.cpp" line="492"/>
         <source>Key Upload Failed</source>
         <translation>Échec du téléversement de la clé</translation>
     </message>
@@ -246,7 +246,7 @@ Empreinte : %1
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="431"/>
-        <location filename="../KeyServerSyncModule.cpp" line="490"/>
+        <location filename="../KeyServerSyncModule.cpp" line="493"/>
         <source>Failed to upload public key to the server.
 Fingerprint: %1
 Error: %2</source>
@@ -334,28 +334,28 @@ Fingerprint: %1</source>
 Empreinte : %1</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="517"/>
-        <location filename="../KeyServerSyncModule.cpp" line="524"/>
-        <location filename="../KeyServerSyncModule.cpp" line="535"/>
+        <location filename="../KeyServerSyncModule.cpp" line="520"/>
+        <location filename="../KeyServerSyncModule.cpp" line="527"/>
+        <location filename="../KeyServerSyncModule.cpp" line="538"/>
         <source>Key Update Failed</source>
         <translation>Échec de la mise à jour de la clé</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="518"/>
+        <location filename="../KeyServerSyncModule.cpp" line="521"/>
         <source>%1 did not return the requested key, so nothing was imported.
 Key ID: %2</source>
         <translation>%1 n&apos;a pas renvoyé la clé demandée, donc rien n&apos;a été importé.
 Identifiant de clé : %2</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="525"/>
+        <location filename="../KeyServerSyncModule.cpp" line="528"/>
         <source>The public key was fetched but could not be imported, because its key database is no longer available.
 Key ID: %1</source>
         <translation>La clé publique a été récupérée mais n&apos;a pas pu être importée, car sa base de données de clés n&apos;est plus disponible.
 Identifiant de clé : %1</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="536"/>
+        <location filename="../KeyServerSyncModule.cpp" line="539"/>
         <source>Failed to retrieve public key from %3.
 Key ID: %1
 Error: %2</source>
@@ -364,42 +364,42 @@ Identifiant de clé : %1
 Erreur : %2</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="579"/>
+        <location filename="../KeyServerSyncModule.cpp" line="582"/>
         <source>Upload the public key to the key server used for syncing</source>
         <translation>Téléverser la clé publique vers le serveur de clés utilisé pour la synchronisation</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="591"/>
+        <location filename="../KeyServerSyncModule.cpp" line="594"/>
         <source>Import the latest copy of the public key from the key server</source>
         <translation>Importer la copie la plus récente de la clé publique depuis le serveur de clés</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="603"/>
+        <location filename="../KeyServerSyncModule.cpp" line="606"/>
         <source>Check Publication Status</source>
         <translation>Vérifier l’état de publication</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="604"/>
+        <location filename="../KeyServerSyncModule.cpp" line="607"/>
         <source>Ask the key server whether it has this public key</source>
         <translation>Demander au serveur de clés s’il possède cette clé publique</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="673"/>
+        <location filename="../KeyServerSyncModule.cpp" line="676"/>
         <source>Publication Status</source>
         <translation>Statut de publication</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="678"/>
+        <location filename="../KeyServerSyncModule.cpp" line="681"/>
         <source>The public key has been published on %1.</source>
         <translation>La clé publique a été publiée sur %1.</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="683"/>
+        <location filename="../KeyServerSyncModule.cpp" line="686"/>
         <source>The public key is not published on %1.</source>
         <translation>La clé publique n&apos;est pas publiée sur %1.</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="687"/>
+        <location filename="../KeyServerSyncModule.cpp" line="690"/>
         <source>Could not ask %1 about this key.
 
 %2</source>
@@ -418,29 +418,29 @@ Erreur : %2</translation>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="346"/>
         <location filename="../KeyServerSyncModule.cpp" line="377"/>
-        <location filename="../KeyServerSyncModule.cpp" line="615"/>
+        <location filename="../KeyServerSyncModule.cpp" line="618"/>
         <source>Key Server</source>
         <translation>Serveur de clés</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="616"/>
+        <location filename="../KeyServerSyncModule.cpp" line="619"/>
         <source>Import public keys from a trusted key server.</source>
         <translation>Importer des clés publiques depuis un serveur de clés de confiance.</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="580"/>
-        <location filename="../KeyServerSyncModule.cpp" line="593"/>
-        <location filename="../KeyServerSyncModule.cpp" line="605"/>
+        <location filename="../KeyServerSyncModule.cpp" line="583"/>
+        <location filename="../KeyServerSyncModule.cpp" line="596"/>
+        <location filename="../KeyServerSyncModule.cpp" line="608"/>
         <source>Key Server Operations</source>
         <translation>Opérations du serveur de clés</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="578"/>
+        <location filename="../KeyServerSyncModule.cpp" line="581"/>
         <source>Publish Public Key to Key Server</source>
         <translation>Publier la clé publique sur le serveur de clés</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="590"/>
+        <location filename="../KeyServerSyncModule.cpp" line="593"/>
         <source>Refresh Public Key From Key Server</source>
         <translation>Actualiser la clé publique depuis le serveur de clés</translation>
     </message>

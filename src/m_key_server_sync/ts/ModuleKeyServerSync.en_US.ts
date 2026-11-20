@@ -178,13 +178,13 @@ It has been added and marked unverified; use Test Selected to try again.</source
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="468"/>
+        <location filename="../KeyServerSyncModule.cpp" line="466"/>
         <source>Could not parse status information.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="439"/>
-        <location filename="../KeyServerSyncModule.cpp" line="476"/>
+        <location filename="../KeyServerSyncModule.cpp" line="477"/>
         <source>Public Key Upload Successful</source>
         <translation type="unfinished"></translation>
     </message>
@@ -255,7 +255,7 @@ Publish to %1 anyway?</source>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="408"/>
         <location filename="../KeyServerSyncModule.cpp" line="430"/>
-        <location filename="../KeyServerSyncModule.cpp" line="489"/>
+        <location filename="../KeyServerSyncModule.cpp" line="492"/>
         <source>Key Upload Failed</source>
         <translation type="unfinished"></translation>
     </message>
@@ -281,83 +281,83 @@ Fingerprint: %1
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="518"/>
+        <location filename="../KeyServerSyncModule.cpp" line="521"/>
         <source>%1 did not return the requested key, so nothing was imported.
 Key ID: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="525"/>
+        <location filename="../KeyServerSyncModule.cpp" line="528"/>
         <source>The public key was fetched but could not be imported, because its key database is no longer available.
 Key ID: %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="536"/>
+        <location filename="../KeyServerSyncModule.cpp" line="539"/>
         <source>Failed to retrieve public key from %3.
 Key ID: %1
 Error: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="578"/>
+        <location filename="../KeyServerSyncModule.cpp" line="581"/>
         <source>Publish Public Key to Key Server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="579"/>
+        <location filename="../KeyServerSyncModule.cpp" line="582"/>
         <source>Upload the public key to the key server used for syncing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="580"/>
-        <location filename="../KeyServerSyncModule.cpp" line="593"/>
-        <location filename="../KeyServerSyncModule.cpp" line="605"/>
+        <location filename="../KeyServerSyncModule.cpp" line="583"/>
+        <location filename="../KeyServerSyncModule.cpp" line="596"/>
+        <location filename="../KeyServerSyncModule.cpp" line="608"/>
         <source>Key Server Operations</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="590"/>
+        <location filename="../KeyServerSyncModule.cpp" line="593"/>
         <source>Refresh Public Key From Key Server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="591"/>
+        <location filename="../KeyServerSyncModule.cpp" line="594"/>
         <source>Import the latest copy of the public key from the key server</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="603"/>
+        <location filename="../KeyServerSyncModule.cpp" line="606"/>
         <source>Check Publication Status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="604"/>
+        <location filename="../KeyServerSyncModule.cpp" line="607"/>
         <source>Ask the key server whether it has this public key</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="616"/>
+        <location filename="../KeyServerSyncModule.cpp" line="619"/>
         <source>Import public keys from a trusted key server.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="673"/>
+        <location filename="../KeyServerSyncModule.cpp" line="676"/>
         <source>Publication Status</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="678"/>
+        <location filename="../KeyServerSyncModule.cpp" line="681"/>
         <source>The public key has been published on %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="683"/>
+        <location filename="../KeyServerSyncModule.cpp" line="686"/>
         <source>The public key is not published on %1.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="687"/>
+        <location filename="../KeyServerSyncModule.cpp" line="690"/>
         <source>Could not ask %1 about this key.
 
 %2</source>
@@ -365,23 +365,23 @@ Error: %2</source>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="431"/>
-        <location filename="../KeyServerSyncModule.cpp" line="490"/>
+        <location filename="../KeyServerSyncModule.cpp" line="493"/>
         <source>Failed to upload public key to the server.
 Fingerprint: %1
 Error: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="517"/>
-        <location filename="../KeyServerSyncModule.cpp" line="524"/>
-        <location filename="../KeyServerSyncModule.cpp" line="535"/>
+        <location filename="../KeyServerSyncModule.cpp" line="520"/>
+        <location filename="../KeyServerSyncModule.cpp" line="527"/>
+        <location filename="../KeyServerSyncModule.cpp" line="538"/>
         <source>Key Update Failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="346"/>
         <location filename="../KeyServerSyncModule.cpp" line="377"/>
-        <location filename="../KeyServerSyncModule.cpp" line="615"/>
+        <location filename="../KeyServerSyncModule.cpp" line="618"/>
         <source>Key Server</source>
         <translation type="unfinished"></translation>
     </message>
