@@ -1327,15 +1327,17 @@ void EMailPageView::mark_dirty() {
   // making this unreachable is what makes reserialization impossible rather
   // than merely unused.
   if (forensic_) return;
-  const bool was_clean = !dirty_;
   dirty_ = true;
   // The inspection tabs are built from the document, and the document just
   // changed. They are not rebuilt here: that waits until one is actually
   // looked at, so typing does not pay for a full reserialization per keystroke.
   inspection_stale_ = true;
-  // Once per load is enough: the host only needs to learn that the tab became
-  // modified, and it stays modified until it is saved.
-  if (was_clean) emit SignalContentModified();
+  // Every edit, not only the one that made the view dirty. The host debounces
+  // its recovery snapshot on these, and a snapshot reserializes the whole
+  // message: told only once, it took one a fixed second after that first
+  // keystroke, in the middle of typing, and the next keystroke started the
+  // cycle again, because the snapshot leaves the view clean.
+  emit SignalContentModified();
 }
 
 void EMailPageView::LoadFromSource(const QByteArray& source) {
