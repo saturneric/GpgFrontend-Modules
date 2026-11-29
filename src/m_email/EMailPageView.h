@@ -356,7 +356,7 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   void refresh_fields();
   /// Reads the header and body widgets back into `message_`.
   void collect_fields();
-  /// Marks the view edited, emitting SignalContentModified once per load.
+  /// Marks the view edited, emitting SignalContentModified for every edit.
   void mark_dirty();
   /// Saves one attachment into `dir` under `name`, atomically.
   auto write_attachment(const EMailAttachment& att, const QString& dir,
