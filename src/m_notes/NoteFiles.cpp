@@ -87,7 +87,12 @@ auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
   if (info.size() > max_bytes) return fail(u"the file is too large"_s);
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) return fail(file.errorString());
-  *out = file.readAll();
+  // Bounded by the read itself: the file may have grown since it was looked
+  // at.
+  auto bytes = file.read(max_bytes + 1);
+  if (bytes.size() > max_bytes) return fail(u"the file is too large"_s);
+  if (file.error() != QFileDevice::NoError) return fail(file.errorString());
+  *out = std::move(bytes);
   return true;
 }
 

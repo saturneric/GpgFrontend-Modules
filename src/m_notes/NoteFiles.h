@@ -82,7 +82,8 @@ auto WriteNoteFile(const QString& path, const EncryptedPackage& package,
 auto WriteNoteFile(const QString& path, const PlainTextPack& pack, QString* why)
     -> bool;
 
-/// Read a note file; refused when it is a link or larger than @p max_bytes.
+/// Read a note file; refused when it is a link or larger than @p max_bytes,
+/// however much it grew after it was first looked at.
 auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
                   QString* why) -> bool;
 

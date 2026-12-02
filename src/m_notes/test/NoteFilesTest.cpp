@@ -125,3 +125,19 @@ TEST(NoteFilesTest, AnUnencryptedNoteIsWrittenTheSameCarefulWay) {
   EXPECT_FALSE(
       WriteNoteFile(link, PlainTextPack::FromUnencryptedNote("x"), nullptr));
 }
+
+TEST(NoteFilesTest, TheReadItselfStopsAtTheLimit) {
+  // The size is checked by the read itself, not only by a look before it,
+  // so a file that grows in between is still refused.
+  QTemporaryDir dir;
+  const auto path = dir.filePath(u"n"_s);
+  ASSERT_TRUE(WriteNoteFile(
+      path, EncryptedPackage::FromCiphertext(QByteArray(100, 'x')), nullptr));
+  QByteArray back;
+  EXPECT_TRUE(ReadNoteFile(path, 100, &back, nullptr));
+  EXPECT_EQ(back.size(), 100);
+  back.clear();
+  EXPECT_FALSE(ReadNoteFile(path, 99, &back, nullptr));
+  EXPECT_TRUE(back.isEmpty());
+}
+
