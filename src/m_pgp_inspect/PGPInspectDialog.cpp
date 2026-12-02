@@ -109,7 +109,7 @@ void AddFieldRows(QTreeWidgetItem* parent, const QList<PGPInspectField>& fields,
                                    ? field.label
                                    : field.label + '\n' + field.detail);
     row->setText(kValueColumn, field.value);
-    row->setToolTip(kValueColumn, field.value);
+    row->setToolTip(kValueColumn, PGPInspectPlainToolTip(field.value));
     row->setForeground(kLabelColumn, ThemeBrush(GF_UI_COLOR_MUTED_TEXT));
     // Name and value start on the same line, whichever runs to more lines.
     row->setTextAlignment(kLabelColumn, Qt::AlignLeft | Qt::AlignTop);
@@ -158,7 +158,7 @@ void FlagRow(QTreeWidgetItem* item, int role, const QStringList& reasons) {
     if (!reason.isEmpty()) text << reason;
   }
   item->setForeground(kLabelColumn, ThemeBrush(role));
-  item->setToolTip(kLabelColumn, text.join('\n'));
+  item->setToolTip(kLabelColumn, PGPInspectPlainToolTip(text.join('\n')));
   item->setData(kLabelColumn, Qt::AccessibleDescriptionRole, text.join(' '));
 }
 
@@ -340,7 +340,8 @@ void PGPInspectDialog::render_document() {
     } else if (!block.error.isEmpty()) {
       FlagRow(item, GF_UI_COLOR_WARNING, {block.error});
     } else {
-      item->setToolTip(kLabelColumn, item->text(kLabelColumn));
+      item->setToolTip(kLabelColumn,
+                       PGPInspectPlainToolTip(item->text(kLabelColumn)));
     }
 
     // A block's line runs across all three columns, so its length never
@@ -431,10 +432,12 @@ void PGPInspectDialog::add_packets(QTreeWidgetItem* parent,
     const auto index = PGPInspectPacketIndex(parent_index, position++);
     auto* item = new QTreeWidgetItem(parent);
     item->setText(kLabelColumn, PGPInspectPacketSummary(packet, index));
-    item->setToolTip(kLabelColumn, item->text(kLabelColumn));
+    item->setToolTip(kLabelColumn,
+                     PGPInspectPlainToolTip(item->text(kLabelColumn)));
     item->setData(kLabelColumn, kIndexRole, index);
     item->setText(kValueColumn, packet.decoded.headline);
-    item->setToolTip(kValueColumn, packet.decoded.headline);
+    item->setToolTip(kValueColumn,
+                     PGPInspectPlainToolTip(packet.decoded.headline));
     item->setText(kSizeColumn, HumanSize(packet.WireLength()));
     item->setTextAlignment(kSizeColumn, Qt::AlignRight | Qt::AlignVCenter);
     item->setForeground(kSizeColumn, ThemeBrush(GF_UI_COLOR_MUTED_TEXT));

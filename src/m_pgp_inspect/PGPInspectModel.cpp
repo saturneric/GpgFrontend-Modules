@@ -207,3 +207,8 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index)
              : GTrC::tr("%n packet(s)", nullptr, total);
   return GTrC::tr("Block %1: %2 (%3)").arg(index).arg(kind, count);
 }
+
+auto PGPInspectPlainToolTip(const QString& text) -> QString {
+  if (text.isEmpty()) return {};
+  return u"<p style='white-space:pre-wrap'>%1</p>"_s.arg(text.toHtmlEscaped());
+}
