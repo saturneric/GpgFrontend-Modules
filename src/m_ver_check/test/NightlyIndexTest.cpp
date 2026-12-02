@@ -171,6 +171,19 @@ TEST(MinisignTest, AnyPinnedKeyWillDo) {
       MinisignVerify({kOtherToolKey, kToolKey}, kToolMessage, kToolSignature));
 }
 
+TEST(MinisignTest, AKeyThatSharesTheIdDoesNotHideTheRightOne) {
+  // A pinned key with the same 8-byte id but other key bytes comes first:
+  // it does not verify, and the key that does is still tried.
+  auto raw = QByteArray::fromBase64(QByteArray(kToolKey));
+  ASSERT_EQ(raw.size(), 42);
+  raw[raw.size() - 1] = static_cast<char>(raw.at(raw.size() - 1) ^ 0x01);
+  const auto twin = QString::fromLatin1(raw.toBase64());
+  ASSERT_EQ(MinisignPublicKeyId(twin), MinisignPublicKeyId(kToolKey));
+  EXPECT_FALSE(MinisignVerify({twin}, kToolMessage, kToolSignature));
+  EXPECT_EQ(MinisignVerify({twin, kToolKey}, kToolMessage, kToolSignature),
+            std::optional<QString>("product=gpgfrontend serial=7"));
+}
+
 TEST(MinisignTest, EverythingElseIsRefused) {
   EXPECT_FALSE(MinisignVerify({kOtherToolKey}, kToolMessage, kToolSignature));
   EXPECT_FALSE(MinisignVerify({}, kToolMessage, kToolSignature));
@@ -290,6 +303,25 @@ TEST(ReleaseIndexTest, AnIndexSaysWhenItWasSignedAndIsShortLived) {
   // not replayed to a client for a year.
   EXPECT_FALSE(with(kNow.toString(Qt::ISODate), kNow.addDays(365)));
   EXPECT_TRUE(with(kNow.addDays(-1).toString(Qt::ISODate), kNow.addDays(59)));
+}
+
+TEST(ReleaseIndexTest, AnIndexFromTheFutureIsRefused) {
+  const auto with = [](const QDateTime& generated_at,
+                       const QDateTime& expires) {
+    return ParseIndex(
+        Index(5, "", "gpgfrontend", expires, {},
+              {{"generated_at", generated_at.toUTC().toString(Qt::ISODate)}}),
+        Comment(5), "gpgfrontend", kNow);
+  };
+  // Signed far ahead of now: refused, or its serial would hold back every
+  // honest index until that day.
+  EXPECT_FALSE(with(kNow.addYears(5), kNow.addYears(5).addDays(14)));
+  EXPECT_FALSE(with(kNow.addDays(2), kNow.addDays(16)));
+  // A clock behind by less than a day still reads a fresh index.
+  EXPECT_TRUE(with(kNow.addSecs(3600), kNow.addDays(14)));
+  // Expiring before, or when, it was signed: no index the host writes.
+  EXPECT_FALSE(with(kNow, kNow));
+  EXPECT_FALSE(with(kNow, kNow.addSecs(-3600)));
 }
 
 TEST(ReleaseIndexTest, NoNightlyIsAnAnswer) {

@@ -42,6 +42,9 @@
 auto IsNightlyBuild(const QString& version) -> bool {
   const auto v = SemVer::Parse(version);
   if (!v || !v->IsPrerelease()) return false;
+  // A build after a release candidate (X.Y.0-rc.N.dev.M) is of that
+  // candidate's line, never main's nightly channel (OnCandidateLine()).
+  if (v->prerelease.first() == QStringLiteral("rc")) return false;
   return v->prerelease.first() == QStringLiteral("alpha") ||
          v->prerelease.contains(QStringLiteral("dev"));
 }
@@ -148,6 +151,11 @@ auto ParseIndex(const QByteArray& json, const QString& trusted_comment,
   if (f.generated_at.secsTo(f.expires) > kMaxIndexLifetimeSeconds) {
     return std::nullopt;
   }
+  // Expiring before it was signed, or signed later than a clock's error
+  // from now: no index the host writes. A far-future one would otherwise
+  // be taken and its serial would hold back every honest index after it.
+  if (f.expires <= f.generated_at) return std::nullopt;
+  if (now.secsTo(f.generated_at) > kExpirySkewSeconds) return std::nullopt;
   if (IsTrustExpired(f.expires, now)) {
     if (expired != nullptr) *expired = f.expires;
     return std::nullopt;
@@ -360,7 +368,9 @@ auto SelectArtifact(const QByteArray& descriptor, const Platform& platform)
   return best;
 }
 
-auto ChooseUpdate(const IndexFacts& facts, const QString& current, bool nightly,
+namespace {
+
+auto ChooseListed(const IndexFacts& facts, const QString& current, bool nightly,
                   bool follow_beta) -> ChannelChoice {
   ChannelChoice choice;
   choice.list.outcome = ListOutcome::kNoMatch;
@@ -418,6 +428,25 @@ auto ChooseUpdate(const IndexFacts& facts, const QString& current, bool nightly,
   choice.descriptor_sha256 = entry.descriptor_sha256;
   choice.notes = entry.notes;
   choice.notes_sha256 = entry.notes_sha256;
+  return choice;
+}
+
+}  // namespace
+
+auto ChooseUpdate(const IndexFacts& facts, const QString& current, bool nightly,
+                  bool follow_beta) -> ChannelChoice {
+  auto choice = ChooseListed(facts, current, nightly, follow_beta);
+  // The tooling never lists a withdrawn version as one to take; should an
+  // index still do so, the withdrawal wins and nothing is offered.
+  if (choice.list.outcome == ListOutcome::kFound &&
+      WithdrawnFact(facts, choice.list.latest.version) ==
+          RemoteFact::kNotFound) {
+    ChannelChoice none;
+    none.list.outcome = ListOutcome::kNoMatch;
+    none.other_series = choice.other_series;
+    none.newer_beta = choice.newer_beta;
+    return none;
+  }
   return choice;
 }
 

@@ -119,9 +119,11 @@ auto MinisignVerify(const QStringList& public_keys, const QByteArray& message,
     crypto_generichash(hash.data(), hash.size(), Bytes(message),
                        static_cast<unsigned long long>(message.size()), nullptr,
                        0);
+    // A key id is only 8 bytes: another pinned key may share it, so a key
+    // that does not verify gives way to the next one with the same id.
     if (crypto_sign_verify_detached(Bytes(sig), hash.data(), hash.size(),
                                     Bytes(pk)) != 0) {
-      return std::nullopt;
+      continue;
     }
 
     // The trusted comment is bound to that signature by the global one.
@@ -129,7 +131,7 @@ auto MinisignVerify(const QStringList& public_keys, const QByteArray& message,
     if (crypto_sign_verify_detached(
             Bytes(global), Bytes(bound),
             static_cast<unsigned long long>(bound.size()), Bytes(pk)) != 0) {
-      return std::nullopt;
+      continue;
     }
     return QString::fromUtf8(trusted);
   }
