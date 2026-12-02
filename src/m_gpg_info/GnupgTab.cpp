@@ -111,13 +111,16 @@ GnupgTab::GnupgTab(QWidget* parent)
 
   connect(this, &GnupgTab::SignalGnuPGInfoGathered, this,
           &GnupgTab::slot_process_software_info);
+  connect(this, &GnupgTab::SignalGnuPGInfoFailed, this,
+          &GnupgTab::slot_gathering_failed);
 }
 
 void GnupgTab::slot_process_software_info() {
   const auto gnupg_version = gf::sdk::StateText(
       GFModuleSdkContext(), "core", "gpgme.ctx.gnupg_version", "2.0.0");
 
-  ui_->gnupgVersionLabel->setText(QString("Version: %1").arg(gnupg_version));
+  gathering_ = false;
+  ui_->gnupgVersionLabel->setText(tr("Version: %1").arg(gnupg_version));
 
   // One call, one list. The old shape handed back a char** and a count for
   // the caller to walk and free; StateChildren owns that for its own scope.
@@ -304,21 +307,37 @@ void GnupgTab::slot_process_software_info() {
 }
 
 void GnupgTab::slot_gather_gnupg_info() {
+  if (gathering_ || failed_) return;
+  gathering_ = true;
   ui_->loadProgressBar->show();
   ui_->tabWidget->setDisabled(true);
 
   new GnupgTabWatcher(this);
 }
 
+void GnupgTab::slot_gathering_failed() {
+  gathering_ = false;
+  failed_ = true;
+  ui_->loadProgressBar->hide();
+  ui_->tabWidget->setDisabled(false);
+  ui_->gnupgVersionLabel->setText(
+      tr("Information about GnuPG is not available."));
+}
+
 GnupgTabWatcher::GnupgTabWatcher(GnupgTab* tab) {
   connect(this, &GnupgTabWatcher::SignalGnuPGInfoGathered, tab,
           &GnupgTab::SignalGnuPGInfoGathered);
+  connect(this, &GnupgTabWatcher::SignalGnuPGInfoFailed, tab,
+          &GnupgTab::SignalGnuPGInfoFailed);
 
+  // Either way the tab hears back: one that never did kept loading for ever.
   auto future = QtConcurrent::run(QThreadPool::globalInstance(), [=]() {
     if (StartGatheringAllGnuPGInfo() >= 0) {
       gf::sdk::SetStateBool(GFModuleSdkContext(), GFModuleId(),
                             "env.state.gnupg_info_gathering", 1);
       emit SignalGnuPGInfoGathered();
+    } else {
+      emit SignalGnuPGInfoFailed();
     }
     this->deleteLater();
   });
@@ -331,7 +350,7 @@ void GnupgTab::showEvent(QShowEvent* event) {
                                     "env.state.gnupg_info_gathering", 0);
   if (gathered == 1) {
     slot_process_software_info();
-  } else {
+  } else if (!failed_) {
     slot_gather_gnupg_info();
   }
 }
