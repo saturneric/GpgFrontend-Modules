@@ -243,6 +243,28 @@ TEST(ImTokenTest, WrongBookDoesNotDecode) {
   EXPECT_FALSE(Decode(token, "a completely different phrase").ok);
 }
 
+// A phrase whose Argon2id fails (out of memory) never falls back to the
+// public default book: nothing is sent whitened with a book the user did not
+// choose, and the failure is not remembered for that phrase.
+TEST(ImTokenTest, AFailedPhraseDerivationIsNoBookAtAll) {
+  const QString phrase = u"a phrase whose derivation fails once"_s;
+  const auto with_default = Encode(PgpLikeBlob(), {});
+  ASSERT_FALSE(with_default.isEmpty());
+
+  ImToken::FailBookDerivationForTesting(true);
+  EXPECT_TRUE(Encode(PgpLikeBlob(), phrase).isEmpty());
+  EXPECT_FALSE(Decode(with_default, phrase).ok);
+  EXPECT_TRUE(ImToken::BookFingerprintOf(phrase).isEmpty());
+  ImToken::FailBookDerivationForTesting(false);
+
+  // Once it works, the phrase gets its own book, not a remembered default.
+  EXPECT_NE(ImToken::BookFingerprintOf(phrase), ImToken::BookFingerprintOf({}));
+  const auto token = Encode(PgpLikeBlob(), phrase);
+  ASSERT_FALSE(token.isEmpty());
+  EXPECT_TRUE(Decode(token, phrase).ok);
+  EXPECT_FALSE(Decode(token, {}).ok);
+}
+
 TEST(ImTokenTest, FormatVersionIsStable) {
   EXPECT_EQ(ImToken::FormatVersion(), 3);
 }
