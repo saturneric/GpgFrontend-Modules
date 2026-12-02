@@ -28,6 +28,8 @@
 
 #include "EMailBodyView.h"
 
+#include "EMailHelper.h"
+
 EMailBodyView::EMailBodyView(QWidget* parent) : QPlainTextEdit(parent) {
   setReadOnly(true);
   setUndoRedoEnabled(false);
@@ -46,7 +48,9 @@ void EMailBodyView::SetBody(const EMailPart* body) {
 
   // setPlainText, always. It is the whole of the policy: whatever the part
   // claims to be, what is shown is the characters it consists of.
-  setPlainText(QString::fromUtf8(body->data));
+  // In the part's own charset: a Latin-1 or Shift_JIS source read as UTF-8
+  // is replacement characters, not the source.
+  setPlainText(QString::fromUtf8(TextPartToUtf8(body->data, body->charset)));
 
   if (body->content_type != "text/html") return;
 

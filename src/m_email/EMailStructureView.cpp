@@ -299,8 +299,14 @@ void EMailStructureView::add_part(const EMailPart& part,
 
   const auto coverage = describe_coverage(part);
   if (!coverage.isEmpty()) {
+    // Default, not good: this is where a signature sits in the structure,
+    // which anyone can build. Whether it verified is the Security tab's
+    // answer, and painting it green here said "verified" for a forgery.
     item->setText(kColCoverage, coverage);
-    EMailSetCellTone(item, kColCoverage, EMailTone::kGOOD, this);
+    EMailSetCellTone(item, kColCoverage, EMailTone::kDEFAULT, this);
+    item->setToolTip(kColCoverage,
+                     tr("Where the signature sits in the message, not whether "
+                        "it is valid. The Security tab shows that."));
   } else if (!regions_.isEmpty() && !part.is_protocol_part) {
     // Only worth saying once the message actually has a signature: in an
     // unsigned message every row would read "not covered", which is noise.

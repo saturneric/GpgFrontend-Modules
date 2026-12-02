@@ -599,6 +599,13 @@ auto SanitizeAttachmentFileName(const QString& raw, const QString& mime_type)
   for (const auto ch : name) {
     // Control characters, NUL and the characters Windows forbids outright.
     if (ch.unicode() < 0x20 || ch == QChar(0x7F)) continue;
+    // C1 controls, and the invisible format characters -- bidi overrides
+    // among them -- that make "invoice\u202Efdp.exe" display as
+    // "invoiceexe.pdf".
+    if ((ch.unicode() >= 0x80 && ch.unicode() <= 0x9F) ||
+        ch.category() == QChar::Other_Format) {
+      continue;
+    }
     if (ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' ||
         ch == '>' || ch == '|' || ch == '/' || ch == '\\') {
       continue;
@@ -620,9 +627,13 @@ auto SanitizeAttachmentFileName(const QString& raw, const QString& mime_type)
 
   auto [stem, ext] = SplitExtension(cleaned);
 
-  // Reserved names are rejected on their stem, so "NUL.txt" is caught too.
-  if (kReservedDeviceNames.contains(stem.toUpper())) {
-    stem = QString("%1_").arg(stem);
+  // Reserved names are rejected on everything before the FIRST dot: Windows
+  // opens the device for "NUL.txt" and "NUL.tar.gz" alike, and a check on
+  // the last-dot stem saw "NUL.tar" and let the second through.
+  const auto first = stem.indexOf('.');
+  const auto device = (first < 0 ? stem : stem.left(first)).trimmed();
+  if (kReservedDeviceNames.contains(device.toUpper())) {
+    stem.insert(first < 0 ? stem.size() : first, '_');
   }
 
   if (stem.size() + ext.size() > kMaxFileNameLength) {
@@ -1715,6 +1726,26 @@ auto WithoutDuplicatesOrSelf(const QStringList& addresses,
 
 }  // namespace
 
+auto ChooseReplyIdentity(const EMailMetaData& source,
+                         const QStringList& own_addresses) -> QString {
+  // The entry as the message wrote it, so a display name survives.
+  for (const auto& candidate :
+       source.to + source.cc + QStringList{source.from}) {
+    const auto address = AddressOfUid(candidate);
+    if (address.isEmpty()) continue;
+    for (const auto& own : own_addresses) {
+      if (AddressOfUid(own) == address) return candidate.trimmed();
+    }
+  }
+  // Addressed through a list or an alias: the user's first identity, which
+  // the caller orders with the default account first. Never somebody else
+  // from the recipient list, which is what this used to pick.
+  for (const auto& own : own_addresses) {
+    if (!own.trimmed().isEmpty()) return own.trimmed();
+  }
+  return {};
+}
+
 void BuildDerivedMetaData(const EMailMetaData& source, EMailReplyMode mode,
                           const QString& self_address, EMailMetaData& out) {
   out = EMailMetaData{};
@@ -1740,6 +1771,14 @@ void BuildDerivedMetaData(const EMailMetaData& source, EMailReplyMode mode,
     QStringList seen;
     out.to = WithoutDuplicatesOrSelf(NormalizedAddresses({reply_target}),
                                      self_address, seen);
+
+    // Answering a message the user sent: the reply goes to the people it was
+    // sent to, not back to the user.
+    if (out.to.isEmpty() && !AddressOfUid(self_address).isEmpty() &&
+        AddressOfUid(source.from) == AddressOfUid(self_address)) {
+      out.to = WithoutDuplicatesOrSelf(NormalizedAddresses(source.to),
+                                       self_address, seen);
+    }
 
     if (mode == EMailReplyMode::kREPLY_ALL) {
       // Everyone who was visibly addressed, minus whoever is already in To and
@@ -2249,7 +2288,10 @@ auto ExtractParts(const vmime::shared_ptr<vmime::message>& message,
                          part->content_type == "text/plain" &&
                          !part->disposition.startsWith("attachment");
     if (is_body) {
-      meta_data.body = part->data;
+      // In UTF-8, whatever the part was written in: the editor shows this as
+      // UTF-8 and BuildMimeEML writes it back declared as UTF-8, so a
+      // Latin-1 body used to come back as mojibake.
+      meta_data.body = TextPartToUtf8(part->data, part->charset);
       meta_data.body_content_type = part->content_type;
       continue;
     }
@@ -2328,6 +2370,28 @@ auto DecodePartContent(const vmime::shared_ptr<const vmime::bodyPart>& part)
     -> QByteArray {
   if (!part) return {};
   return DecodePart(part);
+}
+
+auto TextPartToUtf8(const QByteArray& data, const QString& charset)
+    -> QByteArray {
+  const auto name = charset.trimmed().toLower();
+  if (data.isEmpty() || name.isEmpty() || name == "utf-8" || name == "utf8" ||
+      name == "us-ascii") {
+    return data;
+  }
+
+  try {
+    std::string out;
+    vmime::charset::convert(data.toStdString(), out,
+                            vmime::charset(name.toStdString()),
+                            vmime::charsets::UTF_8);
+    return QByteArray::fromStdString(out);
+  } catch (const vmime::exception& e) {
+    // An unknown or broken charset: the octets as they are, rather than
+    // nothing.
+    MimeLog(QString("cannot convert a %1 text part: %2").arg(name, e.what()));
+    return data;
+  }
 }
 
 void RemoveBlindCopyFields(const vmime::shared_ptr<vmime::header>& header) {

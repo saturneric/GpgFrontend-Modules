@@ -1669,3 +1669,23 @@ TEST(EMailMimeTest, ResultsWithoutAVerifiedStateAreNotTrusted) {
                           EMailVerifyState::kNOT_ATTEMPTED, {Sig(0)}, kFrom),
       EMailBadgeState::kSIGNED_UNVERIFIED);
 }
+TEST(EMailMimeTest, ALatin1BodyIsReadAsTheCharactersItSays) {
+  // Shown and written back as UTF-8; read as UTF-8 it was mojibake, and that
+  // mojibake was then saved.
+  const QByteArray source =
+      "From: a@example.com\r\n"
+      "To: b@example.com\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: text/plain; charset=iso-8859-1\r\n"
+      "Content-Transfer-Encoding: 8bit\r\n"
+      "\r\n"
+      "caf\xe9\r\n";
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(CheckIfEMLMessage(source, message));
+
+  EMailMetaData meta;
+  ASSERT_EQ(ExtractParts(message, meta), 0);
+  EXPECT_EQ(QString::fromUtf8(meta.body).trimmed(),
+            QString::fromUtf8("caf\xc3\xa9"));
+}
+
