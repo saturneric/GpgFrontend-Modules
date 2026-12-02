@@ -169,6 +169,11 @@ void EMailSmtpWorker::TestConnection(quint64 seq,
   } catch (const std::exception& e) {
     receipt.error = MailInternalError(QString::fromUtf8(e.what()));
     emit SignalFinished(seq, receipt);
+  } catch (...) {
+    // Nothing may escape a slot run from the worker's event loop, and the
+    // sequence must be answered or the dialog waits forever.
+    receipt.error = MailInternalError("unknown error");
+    emit SignalFinished(seq, receipt);
   }
 }
 
@@ -308,6 +313,10 @@ void EMailSmtpWorker::Submit(quint64 seq, const MailAccountConfig& account,
     return;
   } catch (const std::exception& e) {
     receipt.error = MailInternalError(QString::fromUtf8(e.what()));
+    emit SignalFinished(seq, receipt);
+    return;
+  } catch (...) {
+    receipt.error = MailInternalError("unknown error");
     emit SignalFinished(seq, receipt);
     return;
   }

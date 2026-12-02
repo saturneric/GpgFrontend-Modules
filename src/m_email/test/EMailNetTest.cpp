@@ -776,6 +776,23 @@ TEST_F(EMailImapNetTest, TheSentFolderComesFromSpecialUse) {
   EXPECT_EQ(folder, "Sent Mail");
 }
 
+TEST_F(EMailImapNetTest, TheSentSearchMatchesTheWholeMessageId) {
+  // HEADER search is a substring match, so a bare id also matched a longer
+  // one ending in it, and a message was taken as filed when it was not.
+  worker_.ListFolders(2);
+  server_.ResetCommands();
+  worker_.FindInSentFolder(3, "abc123@example.org");
+
+  bool bracketed = false;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains("SEARCH", Qt::CaseInsensitive) &&
+        command.contains("\"<abc123@example.org>\"")) {
+      bracketed = true;
+    }
+  }
+  EXPECT_TRUE(bracketed) << server_.Commands().join("\n").toStdString();
+}
+
 /// The bytes a send would hand to SaveToSentFolder.
 auto SentCopyEml() -> QByteArray {
   return "From: me@example.org\r\n"
