@@ -605,8 +605,9 @@ auto SignPlainText(int channel, const QString& key,
     mime_part_content_type_header_field->setValue("text/plain");
     mime_part_content_type_header_field->appendParameter(
         vmime::make_shared<vmime::parameter>("charset", "UTF-8"));
-    mime_part_content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("format", "flowed"));
+    // No format=flowed: the text is not written as RFC 3676 flowed text, and
+    // declaring it made readers join every line that ends in a space to the
+    // next one, and unstuff lines that begin with one.
     auto mime_part_content_trans_encode_field =
         mime_part_header->getField(vmime::fields::CONTENT_TRANSFER_ENCODING);
     mime_part_content_trans_encode_field->setValue("base64");

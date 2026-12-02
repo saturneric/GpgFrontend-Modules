@@ -389,8 +389,9 @@ auto BuildMimeEML(const EMailMetaData& meta_data, const QByteArray& body_data,
     plaintext_msg_content_type_header_field->setValue("text/plain");
     plaintext_msg_content_type_header_field->appendParameter(
         vmime::make_shared<vmime::parameter>("charset", "UTF-8"));
-    plaintext_msg_content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("format", "flowed"));
+    // No format=flowed: the text is not written as RFC 3676 flowed text, and
+    // declaring it made readers join every line that ends in a space to the
+    // next one, and unstuff lines that begin with one.
 
     auto plaintext_msg_content_trans_encode_field =
         plaintext_msg_header->getField(
