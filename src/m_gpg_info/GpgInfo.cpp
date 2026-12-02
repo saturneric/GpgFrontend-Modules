@@ -41,6 +41,7 @@ GpgOptionsInfo::GpgOptionsInfo(const QJsonObject &j) {
   }
   if (const auto v = j["argdef"]; v.isString()) argdef = v.toString();
   if (const auto v = j["value"]; v.isString()) value = v.toString();
+  if (const auto v = j["group"]; v.isString()) group = v.toString();
 }
 
 auto GpgOptionsInfo::Json() const -> QJsonObject {
@@ -55,6 +56,7 @@ auto GpgOptionsInfo::Json() const -> QJsonObject {
   j["default_value"] = default_value;
   j["argdef"] = argdef;
   j["value"] = value;
+  j["group"] = group;
   return j;
 }
 

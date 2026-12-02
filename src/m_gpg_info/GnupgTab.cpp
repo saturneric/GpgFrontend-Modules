@@ -231,7 +231,6 @@ void GnupgTab::slot_process_software_info() {
   ui_->optionDetailsTable->setRowCount(row);
 
   row = 0;
-  QString configuration_group;
   for (auto& component : components) {
     const auto c_options = gf::sdk::StateChildren(
         GFModuleSdkContext(), GFModuleId(),
@@ -262,10 +261,11 @@ void GnupgTab::slot_process_software_info() {
         continue;
       }
 
-      if (option_info["flags"] == "1") {
-        configuration_group = option_info["name"].toString();
-        continue;
-      }
+      if (option_info["flags"] == "1") continue;
+      // Recorded with the option when gathered, in gpgconf's own order: the
+      // options read back here are sorted by name, which says nothing about
+      // the group each one is under.
+      const auto configuration_group = option_info["group"].toString();
 
       auto* tmp0 = new QTableWidgetItem(component);
       tmp0->setTextAlignment(Qt::AlignCenter);

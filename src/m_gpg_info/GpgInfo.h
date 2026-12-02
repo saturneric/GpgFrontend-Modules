@@ -79,6 +79,8 @@ struct GpgOptionsInfo {
   QString default_value;
   QString argdef;
   QString value;
+  /// The group (a flags "1" line before it) the option is listed under.
+  QString group;
 
   GpgOptionsInfo() = default;
 

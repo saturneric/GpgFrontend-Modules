@@ -452,6 +452,9 @@ void GetGpgOptionInfos(void *data, int exit_code, const char *out,
   std::vector<GpgOptionsInfo> options_infos;
 
   auto line_split_list = p_out.split("\n");
+  // gpgconf lists a group line, then the options under it: only here, in
+  // its own order, can an option be put under its group.
+  QString group;
 
   for (const auto &line : line_split_list) {
     auto info_split_list = line.split(":");
@@ -487,6 +490,11 @@ void GetGpgOptionInfos(void *data, int exit_code, const char *out,
     info.default_value = option_default;
     info.argdef = option_argdef;
     info.value = option_value;
+    if (option_flags == "1") {
+      group = option_name;
+    } else {
+      info.group = group;
+    }
 
     auto const jsonlized_option_info = info.Json();
     gf::sdk::SetStateText(
