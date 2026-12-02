@@ -410,6 +410,9 @@ void EMailImapWorker::Connect(quint64 seq, const MailAccountConfig& account,
   } catch (const std::exception& e) {
     impl_->Close();
     emit SignalFailed(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    impl_->Close();
+    emit SignalFailed(seq, MailInternalError("unknown error"));
   }
 }
 
@@ -919,7 +922,10 @@ void EMailImapWorker::FindInSentFolder(quint64 seq, const QString& message_id) {
     // elsewhere, so it is chosen by whoever wrote that message -- a quote in
     // it would end the search string early and the rest would be read as more
     // of the command.
-    const auto needle = ImapQuotable(NormalizeMessageId(message_id));
+    // With its angle brackets: IMAP HEADER search is a substring match, and
+    // a bare "abc@example.org" also matches "xabc@example.org.uk".
+    const auto needle =
+        ImapQuotable("<" + NormalizeMessageId(message_id) + ">");
     if (!needle) {
       // Not an error worth stopping the user over: the copy in Sent simply
       // cannot be confirmed by searching for an identifier like this one.
@@ -988,7 +994,8 @@ auto SentFolderHolds(const vmime::shared_ptr<vmime::net::folder>& folder,
   // escaped, and a value that cannot be escaped is treated as "not found"
   // rather than sent. Filing a second copy is a far smaller problem than
   // letting a message dictate part of an IMAP command.
-  const auto needle = ImapQuotable(message_id);
+  // Bracketed, as in FindInSentFolder: the search is by substring.
+  const auto needle = ImapQuotable("<" + NormalizeMessageId(message_id) + ">");
   if (!needle) return false;
 
   vmime::net::imap::IMAPSearchAttributes attributes;

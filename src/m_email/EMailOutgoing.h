@@ -76,6 +76,12 @@ struct EMailOutgoingMessage {
   /// that exist precisely so they are not touched.
   int attachment_count{0};
 
+  /// What the top-level structure of @ref eml says about it, read from the
+  /// bytes. For the confirmation: a failed Encrypt leaves the message as it
+  /// was, and sending it then went out in the clear without a word.
+  bool encrypted{false};
+  bool is_signed{false};
+
   [[nodiscard]] auto IsValid() const -> bool {
     return !eml.isEmpty() && !envelope_from.isEmpty() &&
            !envelope_rcpt.isEmpty();
@@ -144,6 +150,23 @@ auto MailExtractMessageId(const QByteArray& eml) -> QString;
 auto MailIsPlausibleAddress(const QString& mailbox) -> bool;
 
 auto MailExtractSubject(const QByteArray& eml) -> QString;
+
+/**
+ * @brief The top-level media type of @p eml, lowercased, without parameters.
+ *
+ * Header block only. "text/plain" when the message declares none, which is
+ * what RFC 2045 says such a message is.
+ */
+auto MailTopLevelType(const QByteArray& eml) -> QString;
+
+/**
+ * @brief @p eml without any Bcc or Resent-Bcc field in its top-level header.
+ *
+ * Everything else, the body included, is returned byte for byte: the header
+ * block is outside any OpenPGP signature, so removing a field there leaves a
+ * signed message verifiable.
+ */
+auto MailStripBlindCopyHeaders(const QByteArray& eml) -> QByteArray;
 
 /**
  * @brief Whether a workspace's stored bytes may be submitted verbatim.

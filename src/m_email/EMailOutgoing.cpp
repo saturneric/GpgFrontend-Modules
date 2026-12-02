@@ -41,6 +41,19 @@ auto SentFolderNames() -> QStringList {
   return {"sent", "sent items", "sent messages", "sent mail", "outbox"};
 }
 
+/// Where the header block of @p eml ends: the first empty line, whichever
+/// line ending the message uses. A message saved by another program may well
+/// use bare LF, and looking for CRLFCRLF alone then searched the whole body.
+auto HeaderBlockEnd(const QByteArray& eml) -> qsizetype {
+  if (eml.startsWith("\r\n") || eml.startsWith('\n')) return 0;
+  const auto crlf = eml.indexOf("\r\n\r\n");
+  const auto lf = eml.indexOf("\n\n");
+  if (crlf < 0) return lf >= 0 ? lf : eml.size();
+  if (lf < 0) return crlf;
+  // "\r\n\r\n" contains no "\n\n", so whichever comes first is the end.
+  return qMin(crlf, lf);
+}
+
 }  // namespace
 
 auto MailAddressOnly(const QString& mailbox) -> QString {
@@ -108,9 +121,7 @@ auto MailGenerateMessageId(const QString& sender) -> QString {
 auto MailExtractMessageId(const QByteArray& eml) -> QString {
   // Read out of the header block only. Scanning the whole message would match
   // a References line in a quoted reply further down.
-  const auto header_end = eml.indexOf("\r\n\r\n");
-  const auto limit = header_end >= 0 ? header_end : eml.size();
-  const auto header = QString::fromUtf8(eml.left(limit));
+  const auto header = QString::fromUtf8(eml.left(HeaderBlockEnd(eml)));
 
   static const QRegularExpression pattern(
       R"(^Message-ID:\s*<([^>]+)>)", QRegularExpression::CaseInsensitiveOption |
@@ -123,9 +134,7 @@ auto MailExtractMessageId(const QByteArray& eml) -> QString {
 auto MailExtractSubject(const QByteArray& eml) -> QString {
   // Same window as MailExtractMessageId, for the same reason: below the blank
   // line, a quoted reply is full of lines that begin "Subject:".
-  const auto header_end = eml.indexOf("\r\n\r\n");
-  const auto limit = header_end >= 0 ? header_end : eml.size();
-  auto header = QString::fromUtf8(eml.left(limit));
+  auto header = QString::fromUtf8(eml.left(HeaderBlockEnd(eml)));
 
   // Unfolded first. A long or non-ASCII subject is almost always split across
   // continuation lines, and matching before unfolding would silently return
@@ -150,6 +159,54 @@ auto MailExtractSubject(const QByteArray& eml) -> QString {
   if (!decoded) return raw;
 
   return Q_SC(decoded->getConvertedText(vmime::charsets::UTF_8));
+}
+
+auto MailStripBlindCopyHeaders(const QByteArray& eml) -> QByteArray {
+  const auto end = HeaderBlockEnd(eml);
+
+  QByteArray out;
+  out.reserve(eml.size());
+
+  bool dropping = false;
+  qsizetype pos = 0;
+  while (pos < end) {
+    auto next = eml.indexOf('\n', pos);
+    next = next < 0 ? eml.size() : next + 1;
+    const auto line = QByteArrayView(eml).sliced(pos, next - pos);
+
+    // A line starting with white space continues the field above it, and
+    // goes wherever that field went.
+    const bool continuation =
+        !line.isEmpty() && (line.front() == ' ' || line.front() == '\t');
+    if (!continuation) {
+      const auto colon = line.indexOf(':');
+      const auto name =
+          colon > 0 ? line.first(colon).trimmed() : QByteArrayView();
+      dropping = name.compare("Bcc", Qt::CaseInsensitive) == 0 ||
+                 name.compare("Resent-Bcc", Qt::CaseInsensitive) == 0;
+    }
+    if (!dropping) out.append(line);
+    pos = next;
+  }
+
+  // From the blank line on: the line loop stops at the first line that
+  // starts at or after the end of the header block.
+  out.append(QByteArrayView(eml).sliced(pos));
+  return out;
+}
+
+auto MailTopLevelType(const QByteArray& eml) -> QString {
+  auto header = QString::fromUtf8(eml.left(HeaderBlockEnd(eml)));
+  static const QRegularExpression folding(R"(\r?\n[ \t]+)");
+  header.replace(folding, " ");
+
+  static const QRegularExpression pattern(
+      R"(^Content-Type:[ \t]*([^;\s]+))",
+      QRegularExpression::CaseInsensitiveOption |
+          QRegularExpression::MultilineOption);
+  const auto match = pattern.match(header);
+  return match.hasMatch() ? match.captured(1).trimmed().toLower()
+                          : QStringLiteral("text/plain");
 }
 
 auto MailShouldReuseSource(bool source_is_original, bool dirty, bool forensic,
@@ -210,13 +267,29 @@ auto FreezeOutgoing(const EMailMetaData& meta, const EMailComposeState& compose,
     // Byte preservation. These bytes may carry a signature computed over
     // exactly these octets, so they are submitted as they are -- no rebuild,
     // and no Message-ID injected, because either would break it.
-    out.eml = existing_source;
+    //
+    // Except for a Bcc field. It sits in the top-level header, which no
+    // OpenPGP signature covers, and leaving it there tells every recipient
+    // who was blind-copied. Its addresses are already in the envelope: the
+    // view shows a loaded Bcc header in the Bcc field, which is compose
+    // state.
+    //
+    // And with CRLF line endings. SMTP carries nothing else; a message saved
+    // with bare LF went out as it was and was refused by servers that check.
+    // A signature is unaffected: RFC 3156 signs the CRLF form, which is what
+    // every verifier hashes.
+    out.eml = MailStripBlindCopyHeaders(existing_source);
+    out.eml.replace("\r\n", "\n");
+    out.eml.replace("\n", "\r\n");
     out.message_id = MailExtractMessageId(existing_source);
     // Read out of the bytes, not taken from the workspace: what is shown must
     // describe what is actually going out. The attachment count stays 0 --
     // counting would mean walking a MIME tree these bytes exist to avoid
     // touching, and an honest blank beats a number from the wrong message.
     out.subject = MailExtractSubject(existing_source);
+    const auto type = MailTopLevelType(out.eml);
+    out.encrypted = type == "multipart/encrypted";
+    out.is_signed = type == "multipart/signed";
     return EMailFreezeResult::kOK;
   }
 

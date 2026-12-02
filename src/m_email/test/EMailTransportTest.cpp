@@ -344,6 +344,98 @@ TEST(EMailOutgoingTest, AnAlreadySerializedMessageIsReusedByteForByte) {
   EXPECT_EQ(out.message_id, "kept@example.org");
 }
 
+TEST(EMailOutgoingTest, AReusedMessageLosesItsBccHeaderAndNothingElse) {
+  // A loaded message that carries a Bcc header is reused as it is, so the
+  // header used to go out to every recipient. It is the top-level header, so
+  // no signature covers it and removing it voids nothing.
+  const QByteArray head =
+      "From: sender@example.org\r\n"
+      "To: to@example.org\r\n";
+  const QByteArray tail =
+      "Message-ID: <kept@example.org>\r\n"
+      "Subject: Signed\r\n"
+      "\r\n"
+      "Bcc: this line is body text, not a header\r\n";
+  const QByteArray original = head +
+                              "Bcc: hidden@example.org,\r\n"
+                              "\tother@example.org\r\n"
+                              "resent-bcc: also@example.org\r\n" +
+                              tail;
+
+  EMailMetaData meta;
+  meta.from = "sender@example.org";
+  meta.to = {"to@example.org"};
+  EMailComposeState compose;
+  compose.bcc = {"hidden@example.org", "other@example.org"};
+
+  EMailOutgoingMessage out;
+  ASSERT_EQ(FreezeOutgoing(meta, compose, "ignored", {}, original, out),
+            EMailFreezeResult::kOK);
+
+  EXPECT_EQ(out.eml, head + tail);
+  EXPECT_EQ(out.message_id, "kept@example.org");
+  EXPECT_TRUE(out.envelope_rcpt.contains("hidden@example.org"));
+}
+
+TEST(EMailOutgoingTest, AReusedMessageGoesOutWithCrlfLineEndings) {
+  const QByteArray original =
+      "From: sender@example.org\n"
+      "To: to@example.org\n"
+      "\n"
+      "body\r\n"
+      "more\n";
+  EMailMetaData meta;
+  meta.from = "sender@example.org";
+  meta.to = {"to@example.org"};
+
+  EMailOutgoingMessage out;
+  ASSERT_EQ(FreezeOutgoing(meta, {}, "ignored", {}, original, out),
+            EMailFreezeResult::kOK);
+  EXPECT_EQ(out.eml, QByteArray("From: sender@example.org\r\n"
+                                "To: to@example.org\r\n"
+                                "\r\n"
+                                "body\r\n"
+                                "more\r\n"));
+}
+
+TEST(EMailOutgoingTest, AFrozenMessageSaysWhetherItIsProtected) {
+  EMailMetaData meta;
+  meta.from = "sender@example.org";
+  meta.to = {"to@example.org"};
+
+  EMailOutgoingMessage out;
+  ASSERT_EQ(FreezeOutgoing(meta, {}, "body", {}, {}, out),
+            EMailFreezeResult::kOK);
+  EXPECT_FALSE(out.encrypted);
+  EXPECT_FALSE(out.is_signed);
+
+  const QByteArray encrypted =
+      "From: sender@example.org\r\n"
+      "To: to@example.org\r\n"
+      "Content-Type: multipart/encrypted;\r\n"
+      " protocol=\"application/pgp-encrypted\"; boundary=\"b\"\r\n"
+      "\r\n"
+      "--b--\r\n";
+  ASSERT_EQ(FreezeOutgoing(meta, {}, "ignored", {}, encrypted, out),
+            EMailFreezeResult::kOK);
+  EXPECT_TRUE(out.encrypted);
+  EXPECT_EQ(MailTopLevelType("Subject: x\r\n\r\nbody"), "text/plain");
+}
+
+TEST(EMailOutgoingTest, ABareLfHeaderEndsAtItsFirstBlankLine) {
+  const QByteArray original =
+      "From: sender@example.org\n"
+      "Bcc: hidden@example.org\n"
+      "\n"
+      "> Message-ID: <quoted@example.org>\n";
+  EXPECT_EQ(MailStripBlindCopyHeaders(original),
+            QByteArray("From: sender@example.org\n\n"
+                       "> Message-ID: <quoted@example.org>\n"));
+  EXPECT_TRUE(MailExtractMessageId("From: a@example.org\n\n"
+                                   "Message-ID: <body@example.org>\n")
+                  .isEmpty());
+}
+
 TEST(EMailOutgoingTest, NoMessageIdIsInjectedIntoAnExistingMessage) {
   const QByteArray original =
       "From: sender@example.org\r\n"
