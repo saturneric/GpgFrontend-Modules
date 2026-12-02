@@ -253,9 +253,15 @@ auto MailSrvServices() -> QStringList {
   return names;
 }
 
-auto MailServersFromSrv(const QList<MailSrvRecord>& records)
-    -> MailServerSuggestion {
+auto MailServersFromSrv(const QList<MailSrvRecord>& records,
+                        const QString& domain) -> MailServerSuggestion {
   MailServerSuggestion suggestion;
+
+  auto own = domain.trimmed().toLower();
+  if (own.endsWith('.')) own.chop(1);
+  const auto inside = [&own](const QString& target) {
+    return !own.isEmpty() && (target == own || target.endsWith("." + own));
+  };
 
   for (const bool imap : {true, false}) {
     auto& choice = imap ? suggestion.imap : suggestion.smtp;
@@ -269,7 +275,9 @@ auto MailServersFromSrv(const QList<MailSrvRecord>& records)
       const auto best = BestRecord(records, service);
       if (!best) continue;
 
-      choice = {best->target, service.tls, MailServerSource::kDNS};
+      choice = {best->target, service.tls,
+                inside(best->target) ? MailServerSource::kDNS
+                                     : MailServerSource::kDNS_ELSEWHERE};
       break;
     }
   }

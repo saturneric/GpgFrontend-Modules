@@ -751,6 +751,20 @@ auto EMailAccountWizard::source_text() const -> QString {
   if (both(MailServerSource::kPRESET)) {
     return tr("Built-in settings for %1").arg(suggestion_.provider);
   }
+  // Checked first: whatever else is true, a server outside the domain came
+  // from an answer nothing authenticated, and only the user can vouch for it.
+  if (either(MailServerSource::kDNS_ELSEWHERE)) {
+    QStringList hosts;
+    if (imap == MailServerSource::kDNS_ELSEWHERE) {
+      hosts << suggestion_.imap.host;
+    }
+    if (smtp == MailServerSource::kDNS_ELSEWHERE) {
+      hosts << suggestion_.smtp.host;
+    }
+    return tr("Found in DNS for %1, pointing to a server in another domain "
+              "(%2). Continue only if that is your mail provider.")
+        .arg(domain, hosts.join(", "));
+  }
   if (both(MailServerSource::kDNS)) {
     return tr("Published by %1 in DNS").arg(domain);
   }
