@@ -159,7 +159,8 @@ struct EMailActionBarInput {
   bool is_message =
       false;  ///< parsed as a message: there is something to answer
   /// Still being written: not a message at all yet, or one that was never
-  /// sent (it has no Message-ID; one is only minted when sending).
+  /// sent (it had no Message-ID when it was opened; the view mints one as
+  /// soon as a draft has a sender, so this is decided at load).
   bool draft = false;
   bool editable = false;           ///< not locked: may be changed in place
   bool read_only_offered = false;  ///< the Read-only lock would change anything

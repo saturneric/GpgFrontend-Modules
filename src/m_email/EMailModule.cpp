@@ -52,6 +52,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QString>
@@ -348,11 +349,17 @@ auto EnvelopeMarkdown(const EMailMetaData& meta_data) -> QString {
   return email_info;
 }
 
-auto BuildResultCardsParam(const QString& operation,
-                           const QJsonArray& meta_cards,
-                           const QString& crypto_cards_json,
-                           const QByteArray& info_json = {},
-                           const QString& description = {}) -> QString {
+/// What the engine's per-key details on the board are about. Said by the
+/// caller: it used to be guessed by looking for "Decrypt" in the translated
+/// operation name, so "Decrypt and Verify" titled its SIGNERS "RECIPIENT", and
+/// a translation that worded things differently guessed differently again.
+enum class EMailDetailsKind : uint8_t { kDETAILS, kRECIPIENT, kSIGNER };
+
+auto BuildResultCardsParam(
+    const QString& operation, const QJsonArray& meta_cards,
+    const QString& crypto_cards_json, const QByteArray& info_json = {},
+    const QString& description = {},
+    EMailDetailsKind details_kind = EMailDetailsKind::kDETAILS) -> QString {
   QJsonArray cards = meta_cards;
   if (!crypto_cards_json.isEmpty()) {
     const auto doc = QJsonDocument::fromJson(crypto_cards_json.toUtf8());
@@ -386,19 +393,12 @@ auto BuildResultCardsParam(const QString& operation,
 
     const auto details = info.value("details").toArray();
     if (!details.isEmpty()) {
-      // The same titles the native path uses, chosen the same way, so one
-      // failure does not get two different names depending on which door the
-      // user came in through.
+      // The same titles the native path uses, so one failure does not get two
+      // different names depending on which door the user came in through.
       QString title = QApplication::translate("EMailModule", "DETAILS");
-      if (operation.contains(QApplication::translate("EMailModule", "Decrypt"),
-                             Qt::CaseInsensitive)) {
+      if (details_kind == EMailDetailsKind::kRECIPIENT) {
         title = QApplication::translate("EMailModule", "RECIPIENT");
-      } else if (operation.contains(
-                     QApplication::translate("EMailModule", "Sign"),
-                     Qt::CaseInsensitive) ||
-                 operation.contains(
-                     QApplication::translate("EMailModule", "Verify"),
-                     Qt::CaseInsensitive)) {
+      } else if (details_kind == EMailDetailsKind::kSIGNER) {
         title = QApplication::translate("EMailModule", "SIGNER");
       }
 
@@ -528,7 +528,8 @@ void RunOnGui(const std::function<void()>& fn) {
 // message and knows nothing about widgets. Only the asking lives here, and
 // only that part goes to the GUI thread: parsing a message the user just
 // composed is not work the GUI thread should be doing.
-auto ConfirmExport(QWidget* parent, const EMailExportCheck& check) -> bool {
+auto ConfirmExport(QWidget* parent, const EMailExportCheck& check, bool sending)
+    -> bool {
   if (!check.needs_confirmation) return true;
 
   bool accepted = false;
@@ -536,18 +537,32 @@ auto ConfirmExport(QWidget* parent, const EMailExportCheck& check) -> bool {
     QMessageBox box(parent);
     box.setIcon(QMessageBox::Warning);
     box.setWindowTitle(
-        QApplication::translate("EMailModule", "Check before exporting"));
-    box.setText(QApplication::translate(
-        "EMailModule",
-        "Something about this message is worth checking before you save it."));
+        sending
+            ? QApplication::translate("EMailModule", "Check before sending")
+            : QApplication::translate("EMailModule", "Check before exporting"));
+    box.setText(
+        sending
+            ? QApplication::translate("EMailModule",
+                                      "Something about this message is worth "
+                                      "checking before you send it.")
+            : QApplication::translate("EMailModule",
+                                      "Something about this message is worth "
+                                      "checking before you save it."));
     box.setInformativeText(check.risks.join("\n\n"));
     if (!check.notes.isEmpty()) {
       box.setDetailedText(check.notes.join("\n\n"));
     }
-    box.setStandardButtons(QMessageBox::Save | QMessageBox::Cancel);
+    QAbstractButton* proceed =
+        sending
+            ? static_cast<QAbstractButton*>(box.addButton(
+                  QApplication::translate("EMailModule", "Continue to Send"),
+                  QMessageBox::AcceptRole))
+            : box.addButton(QMessageBox::Save);
+    box.addButton(QMessageBox::Cancel);
     box.setDefaultButton(QMessageBox::Cancel);
 
-    accepted = box.exec() == QMessageBox::Save;
+    box.exec();
+    accepted = box.clickedButton() == proceed;
   });
   return accepted;
 }
@@ -556,7 +571,11 @@ auto ConfirmExport(QWidget* parent, const EMailExportCheck& check) -> bool {
 
 auto EMailConfirmExport(QWidget* parent, const EMailExportCheck& check)
     -> bool {
-  return ConfirmExport(parent, check);
+  return ConfirmExport(parent, check, false);
+}
+
+auto EMailConfirmSend(QWidget* parent, const EMailExportCheck& check) -> bool {
+  return ConfirmExport(parent, check, true);
 }
 
 namespace {
@@ -631,13 +650,14 @@ void AnswerModuleFailure(const GFEvent& event, const QString& unchanged,
 void AnswerGpgFailure(const GFEvent& event, const QString& unchanged,
                       int result_status, const QString& result_detail,
                       const QString& operation, const QString& result_cards,
-                      const QByteArray& info_json) {
+                      const QByteArray& info_json,
+                      EMailDetailsKind details_kind) {
   event.Answer().Ok(
       {{"data", unchanged},
        {"result_status", QString::number(result_status)},
        {"result", result_detail},
-       {"result_cards",
-        BuildResultCardsParam(operation, {}, result_cards, info_json)}});
+       {"result_cards", BuildResultCardsParam(operation, {}, result_cards,
+                                              info_json, {}, details_kind)}});
 }
 
 }  // namespace
@@ -847,9 +867,9 @@ auto ReportDescriptionFor(const EMailVerificationResult& result) -> QString {
 }
 
 auto DoVerifyEMLData(int channel, const QByteArray& data, const GFEvent& event,
-                     QString& error_string, EMailVerificationResult& result)
-    -> int {
-  auto ret = VerifyEMLMessage(channel, data, result, error_string);
+                     QString& error_string, EMailVerificationResult& result,
+                     const QString& shown_from = {}) -> int {
+  auto ret = VerifyEMLMessage(channel, data, result, error_string, shown_from);
   if (ret != kSUCCESS) {
     event.Answer().Ok({{"result_status", QString::number(-1)},
                        {"result", ErrorHelper(ret, error_string)}});
@@ -912,7 +932,8 @@ auto OnEditTabTypeEmailOpVerify(const GFEvent& event) -> GFEventResult {
   const auto result_cards_param = BuildResultCardsParam(
       QApplication::translate("EMailModule", "Verify E-Mail"),
       BuildReadMetaCards(meta_data, true), result.report_cards,
-      result.report_info_json, ReportDescriptionFor(result));
+      result.report_info_json, ReportDescriptionFor(result),
+      EMailDetailsKind::kSIGNER);
 
   // callback
   event.Answer().Ok({{"result_status", QString::number(result_status)},
@@ -952,7 +973,8 @@ auto DoDecryptEMLData(int channel, const QByteArray& data, const GFEvent& event,
   if (ret == kGPG_FAILED) {
     AnswerGpgFailure(event, data, result_status, result_detail,
                      QApplication::translate("EMailModule", "Decrypt E-Mail"),
-                     result_cards, decrypt_info_json);
+                     result_cards, decrypt_info_json,
+                     EMailDetailsKind::kRECIPIENT);
     return ret;
   }
 
@@ -1046,7 +1068,7 @@ auto DoSignEMLData(int channel, const QString& sign_key,
   if (ret == kGPG_FAILED) {
     AnswerGpgFailure(event, body_data, result_status, result_detail,
                      QApplication::translate("EMailModule", "Sign E-Mail"),
-                     result_cards, info_json);
+                     result_cards, info_json, EMailDetailsKind::kSIGNER);
     return ret;
   }
 
@@ -1087,7 +1109,7 @@ auto DoSignPlainText(int channel, const QString& sign_key,
   if (ret == kGPG_FAILED) {
     AnswerGpgFailure(event, body_data, result_status, result_detail,
                      QApplication::translate("EMailModule", "Sign E-Mail"),
-                     result_cards, info_json);
+                     result_cards, info_json, EMailDetailsKind::kSIGNER);
     return ret;
   }
 
@@ -1196,7 +1218,7 @@ auto DoEncryptEMLData(int channel, const QStringList& encrypt_keys,
     AnswerGpgFailure(event, DocumentUnchangedOnFailure(body_data),
                      result_status, result_detail,
                      QApplication::translate("EMailModule", "Encrypt E-Mail"),
-                     result_cards, info_json);
+                     result_cards, info_json, EMailDetailsKind::kDETAILS);
     return ret;
   }
 
@@ -1244,7 +1266,7 @@ auto DoEncryptPlainText(int channel, const QStringList& encrypt_keys,
     AnswerGpgFailure(event, DocumentUnchangedOnFailure(body_data),
                      result_status, result_detail,
                      QApplication::translate("EMailModule", "Encrypt E-Mail"),
-                     result_cards, info_json);
+                     result_cards, info_json, EMailDetailsKind::kDETAILS);
     return ret;
   }
 
@@ -1520,8 +1542,11 @@ auto DoDecryptVerifyEMLData(int channel, const QByteArray& data,
   //
   // UTF-8, not Latin-1: this is the decrypted plaintext and the signature
   // inside it is checked against these exact bytes. See DoEncryptSignEMLData.
-  if (DoVerifyEMLData(channel, eml_data, event, error_string, verification) !=
-      kSUCCESS) {
+  //
+  // The outer From goes along: when the plaintext names no sender, that is
+  // the one the message is shown under, so it is the one to check against.
+  if (DoVerifyEMLData(channel, eml_data, event, error_string, verification,
+                      meta_data.from) != kSUCCESS) {
     return -1;
   }
 
@@ -1618,13 +1643,22 @@ auto OnEditTabTypeEmailOpDecryptVerify(const GFEvent& event) -> GFEventResult {
   const auto result_cards_param = BuildResultCardsParam(
       QApplication::translate("EMailModule", "Decrypt and Verify E-Mail"),
       dv_meta_cards, result_cards, verification.report_info_json,
-      verified ? ReportDescriptionFor(verification) : QString());
+      verified ? ReportDescriptionFor(verification) : QString(),
+      EMailDetailsKind::kSIGNER);
 
-  // callback
-  event.Answer().Ok({{"data", eml_data},
-                     {"result_status", QString::number(result_status)},
-                     {"result", email_info},
-                     {"result_cards", result_cards_param}});
+  // The verification goes along when there was one, exactly as Verify sends
+  // it, so the message surface's badge can quote the same answer the board
+  // shows instead of reading "not checked" beside a verified board. It
+  // describes the decrypted bytes, which are what the page then holds.
+  QMap<QString, QString> answer{
+      {"data", eml_data},
+      {"result_status", QString::number(result_status)},
+      {"result", email_info},
+      {"result_cards", result_cards_param}};
+  if (verified) {
+    answer.insert("verification", EncodeVerificationPayload(verification));
+  }
+  event.Answer().Ok(answer);
   return GFEventResult::Deferred();
 }
 

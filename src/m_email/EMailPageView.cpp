@@ -576,8 +576,10 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   bcc_edit_->setToolTip(
       tr("%1.\n\nBlind recipients are never written into the message: a Bcc "
          "header would tell every recipient who was blind-copied. They are "
-         "used to choose encryption recipients and are not saved with the "
-         "file.")
+         "not saved with the file, and they do not choose encryption keys.\n\n"
+         "An encrypted message lists the key ID of every key it was "
+         "encrypted to, where every recipient can read it. Encrypting to a "
+         "blind recipient's key therefore reveals that they received it.")
           .arg(multi));
 
   // Captions are quieter than the values beside them, so the eye lands on the
@@ -1338,6 +1340,7 @@ void EMailPageView::mark_dirty() {
 
 void EMailPageView::LoadFromSource(const QByteArray& source) {
   loading_ = true;
+  serialize_failed_ = false;
 
   message_ = EMailMetaData{};
 
@@ -1378,6 +1381,7 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   if (!same_document) {
     source_is_original_ = is_eml;
     document_is_received_ = is_eml;
+    loaded_without_id_ = message_.message_id.trimmed().isEmpty();
   }
 
   refresh_fields();
@@ -1646,15 +1650,21 @@ void EMailPageView::slot_derive_message(int mode) {
   // action on a message they care about not happen.
   const auto intact = tr("\n\nThis message itself has not been changed.");
 
-  // Whichever of our own addresses the message was sent to; used to keep the
-  // user out of their own reply-all.
-  QString self;
-  for (const auto& candidate : message_.to + message_.cc) {
-    if (!candidate.trimmed().isEmpty()) {
-      self = candidate;
-      break;
+  // Whichever of the user's own addresses the message was sent to: the From
+  // of the reply, and kept out of a reply-all. Taken from the configured
+  // accounts, default first; the first To/Cc entry used to stand in for it,
+  // which made the reply come "from" somebody else.
+  QStringList own;
+  const auto preferred = EMailAccountStore::DefaultAccount();
+  if (preferred.enabled && !preferred.address.isEmpty()) {
+    own.append(preferred.Label());
+  }
+  for (const auto& account : EMailAccountStore::Load()) {
+    if (account.enabled && !account.address.isEmpty()) {
+      own.append(account.Label());
     }
   }
+  const auto self = ChooseReplyIdentity(message_, own);
 
   EMailMetaData derived;
   BuildDerivedMetaData(message_, static_cast<EMailReplyMode>(mode), self,
@@ -2863,7 +2873,7 @@ void EMailPageView::apply_action_bar() {
   // it goes out -- which is what tells a reply being written from the message
   // it answers.
   const bool is_message = document_is_received_;
-  const bool draft = !is_message || message_.message_id.trimmed().isEmpty();
+  const bool draft = !is_message || loaded_without_id_;
   const auto s = EMailActionBar(
       {is_message, draft, content_lock() == EMailLockReason::kNONE,
        is_message && security_state_ == EMailSecurityState::kPLAIN, forensic_,
@@ -2935,6 +2945,7 @@ auto EMailPageView::SaveToSource() -> QByteArray {
   // covers. Deliberately before collect_fields(), which would start rebuilding
   // from the widgets.
   if (!pending_replacement_.isEmpty()) {
+    serialize_failed_ = false;
     last_source_ = pending_replacement_;
     pending_replacement_.clear();
     dirty_ = false;
@@ -2953,10 +2964,13 @@ auto EMailPageView::SaveToSource() -> QByteArray {
     // earlier version did -- replaces the document with the message text and
     // silently drops every header the user typed and every attachment they
     // added. Staying dirty means the next flush tries again rather than
-    // treating the failure as saved.
+    // treating the failure as saved. Remembered so that a save does not then
+    // quietly write these older bytes as if they were the user's edits.
+    serialize_failed_ = true;
     return last_source_;
   }
 
+  serialize_failed_ = false;
   dirty_ = false;
   last_source_ = eml;
   // Built here, from the user's own fields. There is nothing in these bytes
@@ -2973,6 +2987,12 @@ void EMailPageView::slot_send_message() {
         this, tr("Cannot Send"),
         tr("This message needs a sender and at least one recipient before it "
            "can be sent."));
+    return;
+  }
+
+  // The same last look a save gets, at exactly the bytes that would go out.
+  if (!EMailConfirmSend(this,
+                        CheckBeforeSend(message.eml, message.blind_rcpt))) {
     return;
   }
 
@@ -3024,6 +3044,26 @@ void EMailPageView::WipeContent() {
   html_view_.Destroy();
   show_rendered_ = false;
 
+  // The views go before anything is overwritten. They hold copies of the
+  // same buffers -- the header and structure views keep the parsed tree and
+  // the raw source -- and QByteArray copies share storage, so fill() on a
+  // buffer someone else still held detached it and zeroed a fresh copy,
+  // leaving the original plaintext untouched in the view.
+  loading_ = true;
+  body_edit_->clear();
+  from_edit_->clear();
+  to_edit_->clear();
+  cc_edit_->clear();
+  bcc_edit_->clear();
+  subject_edit_->clear();
+  attachment_list_->clear();
+  structure_view_->Clear();
+  header_view_->Clear();
+  security_view_->Clear();
+  body_view_->Clear();
+  body_stack_->setCurrentIndex(0);
+  loading_ = false;
+
   // Overwrite before releasing: a decrypted body or attachment left in a freed
   // QByteArray would outlive the tab that was supposed to hold it.
   auto wipe = [](QByteArray& b) {
@@ -3056,26 +3096,13 @@ void EMailPageView::WipeContent() {
   last_source_.clear();
   source_is_original_ = false;
   document_is_received_ = false;
+  loaded_without_id_ = false;
 
   // An unwrapped message the host has not collected yet is plaintext just as
   // much as the document is, so it is wiped with it.
   if (!pending_replacement_.isEmpty()) pending_replacement_.fill('\0');
   pending_replacement_.clear();
 
-  loading_ = true;
-  body_edit_->clear();
-  from_edit_->clear();
-  to_edit_->clear();
-  cc_edit_->clear();
-  bcc_edit_->clear();
-  subject_edit_->clear();
-  attachment_list_->clear();
-  structure_view_->Clear();
-  header_view_->Clear();
-  security_view_->Clear();
-  body_view_->Clear();
-  body_stack_->setCurrentIndex(0);
-  loading_ = false;
 
   // Back to what a new, empty draft looks like -- including the security
   // button, which is how signing and encrypting are reached.
@@ -3525,9 +3552,8 @@ void EMailPageView::save_attachments(const QList<EMailAttachment>& chosen) {
     return;
   }
 
-  report_attachment_status(written.size() == 1
-                               ? tr("Saved 1 file.")
-                               : tr("Saved %1 files.").arg(written.size()));
+  const auto saved_count = static_cast<int>(written.size());
+  report_attachment_status(tr("Saved %n file(s).", nullptr, saved_count));
 }
 
 // --- gf::ui::DocumentWidget ------------------------------------------------
@@ -3573,6 +3599,19 @@ void EMailPageView::ApplyFont(const QFont& font) { ApplyEditorFont(font); }
 
 auto EMailPageView::PrepareSave(const QByteArray& bytes) -> SaveDecision {
   SaveDecision decision;
+
+  // The bytes handed back are the last version that could be built, not what
+  // the window shows. Writing them would lose every edit since, silently.
+  if (serialize_failed_) {
+    QMessageBox::warning(
+        this, tr("Cannot Save"),
+        tr("This message could not be assembled from what is in the window, "
+           "most often because an attachment could not be encoded. Saving "
+           "now would write an older version of it, so nothing was saved. "
+           "Your changes are still here."));
+    decision.cancelled = true;
+    return decision;
+  }
 
   // A message is CRLF on disk. Normalised to LF first: the document may
   // already hold CRLF, and expanding every "\n" then makes CRCRLF.
