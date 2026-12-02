@@ -622,19 +622,21 @@ Silinsin mi?</translation>
     <message>
         <location filename="../NotePageView.cpp" line="1586"/>
         <source>Save Without Encryption?</source>
-        <translation type="unfinished"></translation>
+        <translation>Şifreleme Olmadan Kaydedilsin mi?</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1587"/>
         <source>This note&apos;s file is encrypted, but the note has no encrypted version now. Saving writes it without encryption, as a .textpack file.
 
 To keep it encrypted, cancel and press Encrypt first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bu notun dosyası şifrelenmiş olsa da notun artık şifrelenmiş bir sürümü yok. Kaydederseniz not, .textpack dosyası olarak şifreleme olmadan yazılır.
+
+Şifreli kalmasını istiyorsanız iptal edin ve önce Şifrele düğmesine basın.</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1593"/>
         <source>Save Unencrypted</source>
-        <translation type="unfinished"></translation>
+        <translation>Şifrelemeden Kaydet</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1579"/>

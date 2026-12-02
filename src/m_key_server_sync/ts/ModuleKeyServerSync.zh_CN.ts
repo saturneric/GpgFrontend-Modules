@@ -436,8 +436,8 @@ Error: %2</source>
     <message numerus="yes">
         <location filename="../KeyServerSyncModule.cpp" line="309"/>
         <source>the key server also sent %n key(s) that were not asked for; they were not imported</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>密钥服务器还发送了 %n 个未请求的密钥；这些密钥未被导入</numerusform>
         </translation>
     </message>
     <message>
@@ -488,7 +488,7 @@ Error: %2</source>
     <message>
         <location filename="../KeyServerBatchLogic.cpp" line="126"/>
         <source>The key server&apos;s reply was not a key.</source>
-        <translation type="unfinished"></translation>
+        <translation>密钥服务器的回复不是密钥。</translation>
     </message>
     <message>
         <location filename="../VKSInterface.cpp" line="144"/>
@@ -498,44 +498,44 @@ Error: %2</source>
     <message>
         <location filename="../PKSInterface.cpp" line="66"/>
         <source>Unknown (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>未知（%1）</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="92"/>
         <source>%1 bits</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 位</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="98"/>
         <source>Revoked</source>
-        <translation type="unfinished"></translation>
+        <translation>已吊销</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="99"/>
         <source>Disabled</source>
-        <translation type="unfinished"></translation>
+        <translation>已禁用</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="100"/>
         <source>Expired</source>
-        <translation type="unfinished"></translation>
+        <translation>已过期</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="102"/>
         <source>Valid</source>
-        <translation type="unfinished"></translation>
+        <translation>有效</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="103"/>
         <source>, </source>
-        <translation type="unfinished"></translation>
+        <translation>，</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="224"/>
         <location filename="../PKSInterface.cpp" line="266"/>
         <location filename="../VKSInterface.cpp" line="124"/>
         <source>The key server&apos;s reply was too large.</source>
-        <translation type="unfinished"></translation>
+        <translation>密钥服务器的回复过大。</translation>
     </message>
 </context>
 <context>

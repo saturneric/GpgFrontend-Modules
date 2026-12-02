@@ -222,7 +222,7 @@ Aby to uzyskać, ustaw frazę i przekaż ją prywatnie osobie, do której piszes
     <message>
         <location filename="../ImSettingsPage.cpp" line="160"/>
         <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
-        <translation type="unfinished"></translation>
+        <translation>Skopiuj frazę do schowka. Po minucie zostanie ona ponownie usunięta ze schowka.</translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -282,7 +282,7 @@ Aby to uzyskać, ustaw frazę i przekaż ją prywatnie osobie, do której piszes
     <message>
         <location filename="../ImSettingsPage.cpp" line="317"/>
         <source>Could not be calculated</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie udało się obliczyć</translation>
     </message>
 </context>
 </TS>

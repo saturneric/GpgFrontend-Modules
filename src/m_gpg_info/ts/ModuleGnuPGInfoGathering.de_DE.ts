@@ -85,12 +85,12 @@
     <message>
         <location filename="../GnupgTab.cpp" line="123"/>
         <source>Version: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Version: %1</translation>
     </message>
     <message>
         <location filename="../GnupgTab.cpp" line="324"/>
         <source>Information about GnuPG is not available.</source>
-        <translation type="unfinished"></translation>
+        <translation>Informationen zu GnuPG sind nicht verfügbar.</translation>
     </message>
     <message>
         <source>Configurations</source>

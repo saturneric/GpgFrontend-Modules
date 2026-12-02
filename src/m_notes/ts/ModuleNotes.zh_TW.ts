@@ -622,19 +622,21 @@ Delete it?</source>
     <message>
         <location filename="../NotePageView.cpp" line="1586"/>
         <source>Save Without Encryption?</source>
-        <translation type="unfinished"></translation>
+        <translation>不加密儲存？</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1587"/>
         <source>This note&apos;s file is encrypted, but the note has no encrypted version now. Saving writes it without encryption, as a .textpack file.
 
 To keep it encrypted, cancel and press Encrypt first.</source>
-        <translation type="unfinished"></translation>
+        <translation>此筆記的檔案已加密，但筆記目前沒有加密版本。儲存時將以未加密的方式寫入，成為 .textpack 檔案。
+
+若要維持加密，請取消並先按下加密。</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1593"/>
         <source>Save Unencrypted</source>
-        <translation type="unfinished"></translation>
+        <translation>以未加密方式儲存</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1579"/>

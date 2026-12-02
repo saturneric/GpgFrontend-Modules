@@ -623,19 +623,21 @@ La supprimer ?</translation>
     <message>
         <location filename="../NotePageView.cpp" line="1586"/>
         <source>Save Without Encryption?</source>
-        <translation type="unfinished"></translation>
+        <translation>Enregistrer sans chiffrement ?</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1587"/>
         <source>This note&apos;s file is encrypted, but the note has no encrypted version now. Saving writes it without encryption, as a .textpack file.
 
 To keep it encrypted, cancel and press Encrypt first.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le fichier de cette note est chiffré, mais la note n&apos;a actuellement aucune version chiffrée. L&apos;enregistrement l&apos;écrira sans chiffrement, sous forme de fichier .textpack.
+
+Pour la garder chiffrée, annulez et appuyez d&apos;abord sur Chiffrer.</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1593"/>
         <source>Save Unencrypted</source>
-        <translation type="unfinished"></translation>
+        <translation>Enregistrer sans chiffrement</translation>
     </message>
     <message>
         <location filename="../NotePageView.cpp" line="1579"/>

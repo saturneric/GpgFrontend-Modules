@@ -436,9 +436,9 @@ Errore: %2</translation>
     <message numerus="yes">
         <location filename="../KeyServerSyncModule.cpp" line="309"/>
         <source>the key server also sent %n key(s) that were not asked for; they were not imported</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>il server delle chiavi ha anche inviato %n chiave non richiesta; non è stata importata</numerusform>
+            <numerusform>il server delle chiavi ha anche inviato %n chiavi non richieste; non sono state importate</numerusform>
         </translation>
     </message>
     <message>
@@ -489,7 +489,7 @@ Errore: %2</translation>
     <message>
         <location filename="../KeyServerBatchLogic.cpp" line="126"/>
         <source>The key server&apos;s reply was not a key.</source>
-        <translation type="unfinished"></translation>
+        <translation>La risposta del server delle chiavi non era una chiave.</translation>
     </message>
     <message>
         <location filename="../VKSInterface.cpp" line="144"/>
@@ -499,44 +499,44 @@ Errore: %2</translation>
     <message>
         <location filename="../PKSInterface.cpp" line="66"/>
         <source>Unknown (%1)</source>
-        <translation type="unfinished"></translation>
+        <translation>Sconosciuto (%1)</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="92"/>
         <source>%1 bits</source>
-        <translation type="unfinished"></translation>
+        <translation>%1 bit</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="98"/>
         <source>Revoked</source>
-        <translation type="unfinished"></translation>
+        <translation>Revocato</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="99"/>
         <source>Disabled</source>
-        <translation type="unfinished"></translation>
+        <translation>Disabilitato</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="100"/>
         <source>Expired</source>
-        <translation type="unfinished"></translation>
+        <translation>Scaduto</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="102"/>
         <source>Valid</source>
-        <translation type="unfinished"></translation>
+        <translation>Valido</translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="103"/>
         <source>, </source>
-        <translation type="unfinished"></translation>
+        <translation>, </translation>
     </message>
     <message>
         <location filename="../PKSInterface.cpp" line="224"/>
         <location filename="../PKSInterface.cpp" line="266"/>
         <location filename="../VKSInterface.cpp" line="124"/>
         <source>The key server&apos;s reply was too large.</source>
-        <translation type="unfinished"></translation>
+        <translation>La risposta del server delle chiavi era troppo grande.</translation>
     </message>
 </context>
 <context>

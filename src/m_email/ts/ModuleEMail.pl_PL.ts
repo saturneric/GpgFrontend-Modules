@@ -765,7 +765,7 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
     <message>
         <location filename="../EMailAccountWizard.cpp" line="764"/>
         <source>Found in DNS for %1, pointing to a server in another domain (%2). Continue only if that is your mail provider.</source>
-        <translation type="unfinished"></translation>
+        <translation>Znaleziono w DNS dla %1 — wskazuje na serwer w innej domenie (%2). Kontynuuj tylko, jeśli to Twój dostawca poczty.</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="759"/>
@@ -1478,7 +1478,7 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
     <message>
         <location filename="../EMailModule.cpp" line="526"/>
         <source>Check before sending</source>
-        <translation type="unfinished"></translation>
+        <translation>Sprawdź przed wysłaniem</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="524"/>
@@ -1488,7 +1488,7 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
     <message>
         <location filename="../EMailModule.cpp" line="530"/>
         <source>Something about this message is worth checking before you send it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Coś w tej wiadomości warto sprawdzić przed jej wysłaniem.</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="525"/>
@@ -1498,7 +1498,7 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
     <message>
         <location filename="../EMailModule.cpp" line="543"/>
         <source>Continue to Send</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontynuuj wysyłanie</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="552"/>
@@ -2002,21 +2002,21 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
     <message numerus="yes">
         <location filename="../EMailPageView.cpp" line="3560"/>
         <source>Saved %n file(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Zapisano %n plik.</numerusform>
+            <numerusform>Zapisano %n pliki.</numerusform>
+            <numerusform>Zapisano %n plików.</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../EMailPageView.cpp" line="3611"/>
         <source>Cannot Save</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie można zapisać</translation>
     </message>
     <message>
         <location filename="../EMailPageView.cpp" line="3612"/>
         <source>This message could not be assembled from what is in the window, most often because an attachment could not be encoded. Saving now would write an older version of it, so nothing was saved. Your changes are still here.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie udało się złożyć tej wiadomości z tego, co jest w oknie — najczęściej dlatego, że nie można było zakodować załącznika. Zapisanie teraz zapisałoby jej starszą wersję, więc nic nie zapisano. Wprowadzone zmiany nadal są zachowane.</translation>
     </message>
     <message>
         <source>This is a draft you are still writing, not a message that was received, so there is nothing here to act on yet.</source>
@@ -2146,7 +2146,11 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
 Blind recipients are never written into the message: a Bcc header would tell every recipient who was blind-copied. They are not saved with the file, and they do not choose encryption keys.
 
 An encrypted message lists the key ID of every key it was encrypted to, where every recipient can read it. Encrypting to a blind recipient&apos;s key therefore reveals that they received it.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1.
+
+Odbiorcy kopii ukrytej nigdy nie są wpisywani do wiadomości: nagłówek Bcc ujawniłby każdemu odbiorcy, kto otrzymał kopię ukrytą. Nie są zapisywani wraz z plikiem i nie decydują o wyborze kluczy szyfrowania.
+
+Zaszyfrowana wiadomość zawiera identyfikator klucza każdego klucza, którym ją zaszyfrowano, w miejscu czytelnym dla każdego odbiorcy. Szyfrowanie kluczem odbiorcy kopii ukrytej ujawnia więc, że wiadomość do niego dotarła.</translation>
     </message>
     <message>
         <location filename="../EMailPageView.cpp" line="2149"/>
@@ -3033,10 +3037,10 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
     <message numerus="yes">
         <location filename="../EMailSecurityView.cpp" line="563"/>
         <source>%n key(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n klucz</numerusform>
+            <numerusform>%n klucze</numerusform>
+            <numerusform>%n kluczy</numerusform>
         </translation>
     </message>
     <message>
@@ -3244,7 +3248,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
     <message>
         <location filename="../EMailSendDialog.cpp" line="207"/>
         <source>Protection</source>
-        <translation type="unfinished"></translation>
+        <translation>Ochrona</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="209"/>
@@ -3254,12 +3258,12 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
     <message>
         <location filename="../EMailSendDialog.cpp" line="211"/>
         <source>Signed, not encrypted</source>
-        <translation type="unfinished"></translation>
+        <translation>Podpisano, nie zaszyfrowano</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="213"/>
         <source>Not encrypted or signed</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie zaszyfrowano ani nie podpisano</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="218"/>
@@ -3284,7 +3288,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
     <message>
         <location filename="../EMailSendDialog.cpp" line="490"/>
         <source>No password is stored for this account, so nothing can be sent through it. Set the password in Settings, under Mail Accounts.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie zapisano hasła dla tego konta, więc nie można przez nie nic wysłać. Ustaw hasło w Ustawieniach, w sekcji Konta pocztowe.</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="480"/>
@@ -3580,7 +3584,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
     <message>
         <location filename="../EMailStructureView.cpp" line="308"/>
         <source>Where the signature sits in the message, not whether it is valid. The Security tab shows that.</source>
-        <translation type="unfinished"></translation>
+        <translation>Gdzie podpis znajduje się w wiadomości, a nie czy jest prawidłowy. Pokazuje to zakładka Zabezpieczenia.</translation>
     </message>
     <message>
         <location filename="../EMailStructureView.cpp" line="307"/>
@@ -4025,69 +4029,69 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2262"/>
         <source>%n part(s) of this message sit outside the signature. They arrived unauthenticated and could have been added or changed by anyone in the path.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n część tej wiadomości znajduje się poza podpisem. Dotarła ona bez uwierzytelnienia i mogła zostać dodana lub zmieniona przez każdego po drodze.</numerusform>
+            <numerusform>%n części tej wiadomości znajdują się poza podpisem. Dotarły one bez uwierzytelnienia i mogły zostać dodane lub zmienione przez każdego po drodze.</numerusform>
+            <numerusform>%n części tej wiadomości znajduje się poza podpisem. Dotarły one bez uwierzytelnienia i mogły zostać dodane lub zmienione przez każdego po drodze.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2309"/>
         <source>This message carries %n OpenPGP public key(s). A key arriving in a message proves nothing about who sent it: anyone can attach any key, including one they made for the name on the From line.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Ta wiadomość zawiera %n klucz publiczny OpenPGP. Klucz dołączony do wiadomości nie dowodzi niczego o jej nadawcy: każdy może dołączyć dowolny klucz, nawet taki, który utworzył dla nazwiska z pola Od.</numerusform>
+            <numerusform>Ta wiadomość zawiera %n klucze publiczne OpenPGP. Klucz dołączony do wiadomości nie dowodzi niczego o jej nadawcy: każdy może dołączyć dowolny klucz, nawet taki, który utworzył dla nazwiska z pola Od.</numerusform>
+            <numerusform>Ta wiadomość zawiera %n kluczy publicznych OpenPGP. Klucz dołączony do wiadomości nie dowodzi niczego o jej nadawcy: każdy może dołączyć dowolny klucz, nawet taki, który utworzył dla nazwiska z pola Od.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2319"/>
         <source>This message carries %n signature file(s) that are not part of its own signed structure. Opening the message does not check them; they sign something else.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Ta wiadomość zawiera %n plik z podpisem, który nie jest częścią jej własnej podpisanej struktury. Otwarcie wiadomości nie sprawdza go; podpisuje on coś innego.</numerusform>
+            <numerusform>Ta wiadomość zawiera %n pliki z podpisami, które nie są częścią jej własnej podpisanej struktury. Otwarcie wiadomości nie sprawdza ich; podpisują one coś innego.</numerusform>
+            <numerusform>Ta wiadomość zawiera %n plików z podpisami, które nie są częścią jej własnej podpisanej struktury. Otwarcie wiadomości nie sprawdza ich; podpisują one coś innego.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2331"/>
         <source>This message carries a Bcc header naming %n recipient(s). Anyone who received it can see who was blind-copied.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Ta wiadomość zawiera nagłówek Bcc wskazujący %n odbiorcę. Każdy, kto ją otrzymał, może zobaczyć, kto został umieszczony w ukrytej kopii.</numerusform>
+            <numerusform>Ta wiadomość zawiera nagłówek Bcc wskazujący %n odbiorców. Każdy, kto ją otrzymał, może zobaczyć, kto został umieszczony w ukrytej kopii.</numerusform>
+            <numerusform>Ta wiadomość zawiera nagłówek Bcc wskazujący %n odbiorców. Każdy, kto ją otrzymał, może zobaczyć, kto został umieszczony w ukrytej kopii.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2365"/>
         <source>%n part(s) of this message would go out without the signature covering them.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n część tej wiadomości zostałaby wysłana bez objęcia jej podpisem.</numerusform>
+            <numerusform>%n części tej wiadomości zostałyby wysłane bez objęcia ich podpisem.</numerusform>
+            <numerusform>%n części tej wiadomości zostałoby wysłanych bez objęcia ich podpisem.</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2388"/>
         <source>Blind recipients may be identifiable</source>
-        <translation type="unfinished"></translation>
+        <translation>Ukryci odbiorcy mogą zostać zidentyfikowani</translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2389"/>
         <source>This message is encrypted and has %n blind recipient(s). An encrypted message lists the key ID of every key it was encrypted to, and every recipient can read that list. If a blind recipient&apos;s key was used, everyone who receives the message can tell they got it.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Ta wiadomość jest zaszyfrowana i ma %n ukrytego odbiorcę. Zaszyfrowana wiadomość zawiera listę identyfikatorów kluczy, dla których została zaszyfrowana, a każdy odbiorca może tę listę odczytać. Jeśli użyto klucza ukrytego odbiorcy, każdy, kto otrzyma wiadomość, może rozpoznać, że dotarła ona także do tej osoby.</numerusform>
+            <numerusform>Ta wiadomość jest zaszyfrowana i ma %n ukrytych odbiorców. Zaszyfrowana wiadomość zawiera listę identyfikatorów kluczy, dla których została zaszyfrowana, a każdy odbiorca może tę listę odczytać. Jeśli użyto klucza ukrytego odbiorcy, każdy, kto otrzyma wiadomość, może rozpoznać, że dotarła ona także do tej osoby.</numerusform>
+            <numerusform>Ta wiadomość jest zaszyfrowana i ma %n ukrytych odbiorców. Zaszyfrowana wiadomość zawiera listę identyfikatorów kluczy, dla których została zaszyfrowana, a każdy odbiorca może tę listę odczytać. Jeśli użyto klucza ukrytego odbiorcy, każdy, kto otrzyma wiadomość, może rozpoznać, że dotarła ona także do tej osoby.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2398"/>
         <source>%n blind recipient(s) will receive this message without appearing anywhere in it.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n ukryty odbiorca otrzyma tę wiadomość, nie pojawiając się w niej w żadnym miejscu.</numerusform>
+            <numerusform>%n ukrytych odbiorców otrzyma tę wiadomość, nie pojawiając się w niej w żadnym miejscu.</numerusform>
+            <numerusform>%n ukrytych odbiorców otrzyma tę wiadomość, nie pojawiając się w niej w żadnym miejscu.</numerusform>
         </translation>
     </message>
     <message>

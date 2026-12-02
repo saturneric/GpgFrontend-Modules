@@ -765,7 +765,7 @@ SHA-256: %2
     <message>
         <location filename="../EMailAccountWizard.cpp" line="764"/>
         <source>Found in DNS for %1, pointing to a server in another domain (%2). Continue only if that is your mail provider.</source>
-        <translation type="unfinished"></translation>
+        <translation>已從 %1 的 DNS 找到，指向另一個網域中的伺服器（%2）。只有在那是你的郵件提供者時才繼續。</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="759"/>
@@ -1552,7 +1552,7 @@ If the issue persists, consider seeking technical support or consulting the docu
     <message>
         <location filename="../EMailModule.cpp" line="526"/>
         <source>Check before sending</source>
-        <translation type="unfinished"></translation>
+        <translation>傳送前檢查</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="524"/>
@@ -1562,7 +1562,7 @@ If the issue persists, consider seeking technical support or consulting the docu
     <message>
         <location filename="../EMailModule.cpp" line="530"/>
         <source>Something about this message is worth checking before you send it.</source>
-        <translation type="unfinished"></translation>
+        <translation>此訊息在傳送前有值得檢查的內容。</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="525"/>
@@ -1572,7 +1572,7 @@ If the issue persists, consider seeking technical support or consulting the docu
     <message>
         <location filename="../EMailModule.cpp" line="543"/>
         <source>Continue to Send</source>
-        <translation type="unfinished"></translation>
+        <translation>繼續傳送</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="734"/>
@@ -2002,19 +2002,19 @@ If the issue persists, consider seeking technical support or consulting the docu
     <message numerus="yes">
         <location filename="../EMailPageView.cpp" line="3560"/>
         <source>Saved %n file(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>已儲存 %n 個檔案。</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../EMailPageView.cpp" line="3611"/>
         <source>Cannot Save</source>
-        <translation type="unfinished"></translation>
+        <translation>無法儲存</translation>
     </message>
     <message>
         <location filename="../EMailPageView.cpp" line="3612"/>
         <source>This message could not be assembled from what is in the window, most often because an attachment could not be encoded. Saving now would write an older version of it, so nothing was saved. Your changes are still here.</source>
-        <translation type="unfinished"></translation>
+        <translation>無法從視窗中的內容組合出此郵件，最常見的原因是附件無法編碼。若現在儲存，將會寫入較舊的版本，因此未儲存任何內容。您的變更仍保留在此。</translation>
     </message>
     <message>
         <source>This is a draft you are still writing, not a message that was received, so there is nothing here to act on yet.</source>
@@ -2144,7 +2144,11 @@ If the issue persists, consider seeking technical support or consulting the docu
 Blind recipients are never written into the message: a Bcc header would tell every recipient who was blind-copied. They are not saved with the file, and they do not choose encryption keys.
 
 An encrypted message lists the key ID of every key it was encrypted to, where every recipient can read it. Encrypting to a blind recipient&apos;s key therefore reveals that they received it.</source>
-        <translation type="unfinished"></translation>
+        <translation>%1。
+
+密件副本收件者絕不會寫入郵件中：Bcc 標頭會讓每位收件者得知誰被列為密件副本。他們不會隨檔案一併儲存，也不會影響加密金鑰的選擇。
+
+加密的郵件會列出加密時所用每把金鑰的金鑰 ID，且每位收件者都能讀取。因此，使用密件副本收件者的金鑰加密，會揭露他們收到了此郵件。</translation>
     </message>
     <message>
         <location filename="../EMailPageView.cpp" line="2149"/>
@@ -3031,8 +3035,8 @@ This message came from somewhere else, so unless these have been saved already t
     <message numerus="yes">
         <location filename="../EMailSecurityView.cpp" line="563"/>
         <source>%n key(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n 個金鑰</numerusform>
         </translation>
     </message>
     <message>
@@ -3238,7 +3242,7 @@ This message came from somewhere else, so unless these have been saved already t
     <message>
         <location filename="../EMailSendDialog.cpp" line="207"/>
         <source>Protection</source>
-        <translation type="unfinished"></translation>
+        <translation>保護</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="209"/>
@@ -3248,12 +3252,12 @@ This message came from somewhere else, so unless these have been saved already t
     <message>
         <location filename="../EMailSendDialog.cpp" line="211"/>
         <source>Signed, not encrypted</source>
-        <translation type="unfinished"></translation>
+        <translation>已簽署，未加密</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="213"/>
         <source>Not encrypted or signed</source>
-        <translation type="unfinished"></translation>
+        <translation>未加密且未簽署</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="218"/>
@@ -3278,7 +3282,7 @@ This message came from somewhere else, so unless these have been saved already t
     <message>
         <location filename="../EMailSendDialog.cpp" line="490"/>
         <source>No password is stored for this account, so nothing can be sent through it. Set the password in Settings, under Mail Accounts.</source>
-        <translation type="unfinished"></translation>
+        <translation>此帳戶未儲存密碼，因此無法透過它傳送任何郵件。請在「設定」的「郵件帳戶」下設定密碼。</translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="480"/>
@@ -3574,7 +3578,7 @@ This message came from somewhere else, so unless these have been saved already t
     <message>
         <location filename="../EMailStructureView.cpp" line="308"/>
         <source>Where the signature sits in the message, not whether it is valid. The Security tab shows that.</source>
-        <translation type="unfinished"></translation>
+        <translation>指出簽章在訊息中的位置，而非簽章是否有效。是否有效請見「安全性」分頁。</translation>
     </message>
     <message>
         <location filename="../EMailStructureView.cpp" line="307"/>
@@ -4019,55 +4023,55 @@ This message came from somewhere else, so unless these have been saved already t
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2262"/>
         <source>%n part(s) of this message sit outside the signature. They arrived unauthenticated and could have been added or changed by anyone in the path.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>此訊息的 %n 個部分位於簽章之外。它們未經驗證送達，路徑上的任何人都可能新增或變更。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2309"/>
         <source>This message carries %n OpenPGP public key(s). A key arriving in a message proves nothing about who sent it: anyone can attach any key, including one they made for the name on the From line.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>此訊息帶有 %n 個 OpenPGP 公鑰。訊息中附帶的金鑰無法證明寄件者身分：任何人都能附加任何金鑰，包括他們為寄件者欄位上的名稱所製作的金鑰。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2319"/>
         <source>This message carries %n signature file(s) that are not part of its own signed structure. Opening the message does not check them; they sign something else.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>此訊息帶有 %n 個簽章檔，這些檔案不屬於其自身簽章結構的一部分。開啟訊息不會檢查它們；它們簽署的是其他內容。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2331"/>
         <source>This message carries a Bcc header naming %n recipient(s). Anyone who received it can see who was blind-copied.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>此訊息帶有包含 %n 位收件者的 Bcc 標頭。任何收到此訊息的人都能看到誰被列入密件副本。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2365"/>
         <source>%n part(s) of this message would go out without the signature covering them.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>此訊息的 %n 個部分將在簽章未涵蓋的情況下寄出。</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2388"/>
         <source>Blind recipients may be identifiable</source>
-        <translation type="unfinished"></translation>
+        <translation>密件收件者可能可被辨識</translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2389"/>
         <source>This message is encrypted and has %n blind recipient(s). An encrypted message lists the key ID of every key it was encrypted to, and every recipient can read that list. If a blind recipient&apos;s key was used, everyone who receives the message can tell they got it.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>此訊息已加密，且有 %n 位密件收件者。加密訊息會列出其加密所用每個金鑰的金鑰 ID，且每位收件者都能讀取該清單。若使用了密件收件者的金鑰，所有收到此訊息的人都能看出他們收到了此訊息。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location filename="../EMailHelper.cpp" line="2398"/>
         <source>%n blind recipient(s) will receive this message without appearing anywhere in it.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n 位密件收件者將收到此訊息，但不會出現在訊息中的任何位置。</numerusform>
         </translation>
     </message>
     <message>

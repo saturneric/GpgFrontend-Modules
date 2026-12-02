@@ -222,7 +222,7 @@ Pour y parvenir, définissez une phrase et partagez-la en privé avec votre corr
     <message>
         <location filename="../ImSettingsPage.cpp" line="160"/>
         <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copier la phrase dans le presse-papiers. Le presse-papiers sera vidé à nouveau après une minute.</translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -282,7 +282,7 @@ Pour y parvenir, définissez une phrase et partagez-la en privé avec votre corr
     <message>
         <location filename="../ImSettingsPage.cpp" line="317"/>
         <source>Could not be calculated</source>
-        <translation type="unfinished"></translation>
+        <translation>Calcul impossible</translation>
     </message>
 </context>
 </TS>

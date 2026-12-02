@@ -222,7 +222,7 @@ To get that, set a phrase and share it privately with the person you are writing
     <message>
         <location filename="../ImSettingsPage.cpp" line="160"/>
         <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
-        <translation type="unfinished"></translation>
+        <translation>將密語複製到剪貼簿。一分鐘後會再次從剪貼簿清除。</translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -282,7 +282,7 @@ To get that, set a phrase and share it privately with the person you are writing
     <message>
         <location filename="../ImSettingsPage.cpp" line="317"/>
         <source>Could not be calculated</source>
-        <translation type="unfinished"></translation>
+        <translation>無法計算</translation>
     </message>
 </context>
 </TS>

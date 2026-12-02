@@ -110,12 +110,12 @@
     <message>
         <location filename="../GnupgTab.cpp" line="123"/>
         <source>Version: %1</source>
-        <translation type="unfinished"></translation>
+        <translation>Sürüm: %1</translation>
     </message>
     <message>
         <location filename="../GnupgTab.cpp" line="324"/>
         <source>Information about GnuPG is not available.</source>
-        <translation type="unfinished"></translation>
+        <translation>GnuPG hakkında bilgi mevcut değil.</translation>
     </message>
 </context>
 <context>

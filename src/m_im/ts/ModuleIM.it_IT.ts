@@ -222,7 +222,7 @@ Per ottenere ciò, imposta una frase e condividila privatamente con la persona a
     <message>
         <location filename="../ImSettingsPage.cpp" line="160"/>
         <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
-        <translation type="unfinished"></translation>
+        <translation>Copia la frase negli appunti. Verrà cancellata dagli appunti dopo un minuto.</translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -282,7 +282,7 @@ Per ottenere ciò, imposta una frase e condividila privatamente con la persona a
     <message>
         <location filename="../ImSettingsPage.cpp" line="317"/>
         <source>Could not be calculated</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile calcolare</translation>
     </message>
 </context>
 </TS>
