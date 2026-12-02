@@ -112,6 +112,10 @@ class NotePersistence {
   void Opened(quint64 gen, bool plain_file);
   /// The recovery record now holds generation @p gen.
   void Captured(quint64 gen);
+  /// The editor went away: what it held beyond the recovery record at
+  /// @p gen is gone, and that record is the note now. A saved file newer
+  /// than it stays what the note is.
+  void Lost(quint64 gen);
 
   /* --- requests --- */
 

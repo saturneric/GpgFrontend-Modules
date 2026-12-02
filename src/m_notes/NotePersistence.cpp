@@ -57,6 +57,12 @@ void NotePersistence::Captured(quint64 gen) {
   if (edit_gen_ <= captured_gen_) uncaptured_since_ = -1;
 }
 
+void NotePersistence::Lost(quint64 gen) {
+  edit_gen_ = std::max(gen, has_saved_ ? saved_gen_ : 0);
+  captured_gen_ = edit_gen_;
+  uncaptured_since_ = -1;
+}
+
 auto NotePersistence::Revise(Snapshot snapshot, const QString& path)
     -> quint64 {
   Job job;

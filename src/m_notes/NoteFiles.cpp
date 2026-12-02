@@ -96,4 +96,8 @@ auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
   return true;
 }
 
+auto PlainSaveDropsEncryption(const QString& path, bool plain_file) -> bool {
+  return !path.isEmpty() && !plain_file;
+}
+
 }  // namespace gf::notes

@@ -51,6 +51,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
+#include <QPushButton>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QTimer>
@@ -165,7 +166,9 @@ NotePageView::NotePageView(QWidget* parent)
 }
 
 NotePageView::~NotePageView() {
-  // Nothing in flight may finish into a page that is gone.
+  // Nothing in flight may finish into a page that is gone, nor ask the user
+  // anything about a view that is going.
+  closing_ = true;
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
   // Revisions belong to this tab; what was saved is a copy.
@@ -735,6 +738,8 @@ void NotePageView::decrypt_file() {
           const auto wipe = qScopeGuard([&result]() { Wipe(result.data); });
           if (self.isNull()) return;
           --self->jobs_in_flight_;
+          // The tab is closing: nothing is opened into it any more.
+          if (self->closing_) return;
           if (!result.ok) {
             self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result);
             // Still encrypted, and Decrypt can be tried again.
@@ -828,6 +833,8 @@ void NotePageView::open_note(const Note& note, bool unsaved) {
     persistence_.Opened(0, plain_);
   }
   Wipe(file_);
+  Wipe(last_markdown_);
+  have_last_markdown_ = false;
   start_editor();
 }
 
@@ -841,12 +848,7 @@ void NotePageView::start_editor() {
   }
   gf::ui::WebEditor::Handlers h;
   h.message = [this](const QByteArray& json) { on_message(json); };
-  h.lost = [this] {
-    show_unavailable(
-        GTrC::tr("The note editor stopped. Your last changes "
-                 "are kept in memory; close the tab to save "
-                 "or discard them."));
-  };
+  h.lost = [this] { on_editor_lost(); };
   show_open();
   if (editor_.Create(*this, slot_, std::move(h)) !=
       gf::ui::WebEditorStatus::kOK) {
@@ -896,7 +898,23 @@ void NotePageView::on_message(const QByteArray& json) {
     notice(GTrC::tr("Editor restarted"), true, false,
            GTrC::tr("The editor restarted; your last snapshot was restored."));
     NotifyModified();
+  } else if (type == u"engine.failed"_s) {
+    // It kept crashing and is not started again: as if it went away.
+    on_editor_lost();
   }
+}
+
+void NotePageView::on_editor_lost() {
+  // What the page held beyond the last snapshot went with it. That snapshot
+  // is the note now: Save writes it, and closing still asks.
+  if (state_ == State::kOPEN) {
+    lost_ = true;
+    persistence_.Lost(recovery_ != nullptr ? recovery_gen_ : 0);
+  }
+  show_unavailable(
+      GTrC::tr("The note editor stopped. Your last changes "
+               "are kept in memory; close the tab to save "
+               "or discard them."));
 }
 
 void NotePageView::on_ready() {
@@ -905,13 +923,14 @@ void NotePageView::on_ready() {
   // the note is (a recovered note starts edited, a restarted page mid-way).
   page_gen_base_ = persistence_.EditGen();
   post_ui();
-  // A restarted page gets back what it last handed over, not the file.
-  const auto body =
-      last_markdown_.isEmpty()
-          ? QString::fromUtf8(note_.markdown.mid(front_matter_.toUtf8().size()))
-          : last_markdown_;
+  // A restarted page gets back what it last handed over, not the file: even
+  // when that was empty, the user having deleted everything.
+  const auto body = have_last_markdown_ ? last_markdown_
+                                        : QString::fromUtf8(note_.markdown.mid(
+                                              front_matter_.toUtf8().size()));
   editor_.Post(bridge_.Request(u"load"_s, {{u"markdown"_s, body}}, Now()));
   last_markdown_ = body;
+  have_last_markdown_ = true;
 }
 
 void NotePageView::on_loaded(const QJsonObject& msg) {
@@ -988,7 +1007,8 @@ void NotePageView::on_image(const QJsonObject& msg) {
           if (self.isNull()) return;
           --self->jobs_in_flight_;
           // Locked or reloaded meanwhile: the page that asked is gone.
-          if (self->bridge_.Epoch() != epoch || self->state_ != State::kOPEN)
+          if (self->closing_ || self->bridge_.Epoch() != epoch ||
+              self->state_ != State::kOPEN)
             return;
           if (!stored.has_value()) {
             self->reject_image(
@@ -1134,9 +1154,7 @@ auto NotePageView::CryptoOperationTip(uint32_t op) const
   return std::nullopt;
 }
 
-auto NotePageView::SaveAllowed() const -> bool {
-  return state_ == State::kOPEN;
-}
+auto NotePageView::SaveAllowed() const -> bool { return holds_note(); }
 
 auto NotePageView::choose_destination(bool save_as, bool encrypted) -> QString {
   const auto suffix = QString::fromLatin1(encrypted ? kSuffix : kPlainSuffix);
@@ -1257,6 +1275,13 @@ void NotePageView::RemoveOrphanedRevisions() {
 
 void NotePageView::request_snapshot(
     std::function<void(std::optional<Snapshot>)> done) {
+  if (lost_) {
+    // No page to ask: the last snapshot taken is all there is.
+    done(recovery_ != nullptr
+             ? std::optional<Snapshot>(Snapshot{recovery_gen_, {}, recovery_})
+             : std::nullopt);
+    return;
+  }
   snapshot_waiters_.append(std::move(done));
   if (snapshot_in_progress_) return;
   snapshot_in_progress_ = true;
@@ -1290,6 +1315,7 @@ auto NotePageView::build_snapshot(const QJsonObject& reply)
     -> std::optional<Snapshot> {
   const auto markdown = reply.value(u"markdown"_s).toString();
   last_markdown_ = markdown;
+  have_last_markdown_ = true;
   QStringList referenced;
   for (const auto& v : reply.value(u"assets"_s).toArray())
     referenced << v.toString();
@@ -1349,9 +1375,19 @@ void NotePageView::run_job(const Job& job) {
         // The pack must read back as what was written, under the same
         // budgets, or it is not saved.
         QString read_why;
-        const auto back = ZipRead(*zip, Budgets{}, &read_why);
-        if (!back.has_value() ||
-            !ReadPack(*back, Budgets{}, &read_why).has_value()) {
+        auto back = ZipRead(*zip, Budgets{}, &read_why);
+        auto read = back.has_value() ? ReadPack(*back, Budgets{}, &read_why)
+                                     : std::optional<Note>{};
+        const bool read_back = read.has_value();
+        // Only checked: the plaintext read back goes now.
+        if (back.has_value()) {
+          for (auto& e : *back) Wipe(e.data);
+        }
+        if (read.has_value()) {
+          Wipe(read->markdown);
+          for (auto& a : read->assets) Wipe(a);
+        }
+        if (!read_back) {
           why = u"the packed note did not read back: "_s + read_why;
         } else {
           if (kind == JobKind::kSAVE_PLAIN) {
@@ -1391,6 +1427,12 @@ void NotePageView::run_job(const Job& job) {
 }
 
 void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
+  // Finishing while the view is destroyed: no dialog, no status. Its
+  // revisions go with it.
+  if (closing_) {
+    if (job.kind == JobKind::kREVISION) encrypting_ = false;
+    return;
+  }
   if (job.kind == JobKind::kREVISION) {
     encrypting_ = false;
     const auto current = persistence_.Revision().path;
@@ -1492,8 +1534,7 @@ void NotePageView::Load(const QByteArray& bytes) {
 }
 
 auto NotePageView::Save() -> std::optional<QByteArray> {
-  if (state_ != State::kOPEN || recovery_ == nullptr ||
-      recovery_gen_ <= handed_gen_) {
+  if (!holds_note() || recovery_ == nullptr || recovery_gen_ <= handed_gen_) {
     return std::nullopt;
   }
   const auto& r = *std::static_pointer_cast<const Payload>(recovery_);
@@ -1503,8 +1544,7 @@ auto NotePageView::Save() -> std::optional<QByteArray> {
 
 auto NotePageView::IsDirty() const -> bool {
   // Whether the Host's copy is behind: what Save() would hand over is newer.
-  return state_ == State::kOPEN && recovery_ != nullptr &&
-         recovery_gen_ > handed_gen_;
+  return holds_note() && recovery_ != nullptr && recovery_gen_ > handed_gen_;
 }
 
 auto NotePageView::CryptoOperations() const -> std::optional<uint32_t> {
@@ -1529,7 +1569,7 @@ auto NotePageView::SuggestedFileName() const -> QString {
 }
 
 auto NotePageView::SaveRequested(bool save_as) -> bool {
-  if (state_ != State::kOPEN) return false;
+  if (!holds_note()) return false;
   if (persistence_.SaveInFlight()) return true;
   // Nothing new to write: the text is in the file, in the form wanted.
   if (!save_as && persistence_.IsClean() && persistence_.WrittenIsCurrent()) {
@@ -1540,6 +1580,22 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
   // plain TextPack. Never an encryption, and never a passphrase asked for.
   // Either way a file of the other kind is kept: Save As, to a new name.
   const bool encrypted = persistence_.Revision().exists;
+  if (!encrypted && PlainSaveDropsEncryption(path_, plain_)) {
+    // The note's file is encrypted, and nothing encrypts it again unless
+    // asked: never a plaintext copy beside it without the user saying so.
+    QMessageBox box(QMessageBox::Warning, GTrC::tr("Save Without Encryption?"),
+                    GTrC::tr("This note's file is encrypted, but the note "
+                             "has no encrypted version now. Saving writes it "
+                             "without encryption, as a .textpack file.\n\n"
+                             "To keep it encrypted, cancel and press Encrypt "
+                             "first."),
+                    QMessageBox::Cancel, this);
+    auto* plain = box.addButton(GTrC::tr("Save Unencrypted"),
+                                QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != plain) return true;
+  }
   const auto destination = choose_destination(save_as, encrypted);
   if (destination.isEmpty()) return true;
   clear_notice();
@@ -1570,7 +1626,7 @@ void NotePageView::wait_until(const std::function<bool()>& ready) {
 }
 
 auto NotePageView::ask_and_close() -> bool {
-  if (state_ != State::kOPEN || !persistence_.HasUnsavedWork()) {
+  if (!holds_note() || !persistence_.HasUnsavedWork()) {
     wait_until([this] { return !persistence_.Busy(); });
     return true;
   }
@@ -1584,7 +1640,7 @@ auto NotePageView::ask_and_close() -> bool {
 }
 
 auto NotePageView::close_as_decided(bool save) -> bool {
-  if (state_ != State::kOPEN || !persistence_.HasUnsavedWork()) {
+  if (!holds_note() || !persistence_.HasUnsavedWork()) {
     wait_until([this] { return !persistence_.Busy(); });
     return true;
   }
@@ -1610,7 +1666,7 @@ auto NotePageView::CloseDecided(bool save) -> std::optional<bool> {
 }
 
 auto NotePageView::PrepareRecovery() -> bool {
-  if (state_ != State::kOPEN || !persistence_.HasUnsavedWork()) return true;
+  if (!holds_note() || !persistence_.HasUnsavedWork()) return true;
   // The capture autosave_tick() would make a few seconds from now, made and
   // waited for here: the application is about to go, and the Host's copy
   // must hold the last keystroke, not the last tick.
@@ -1665,6 +1721,8 @@ void NotePageView::forget() {
   for (auto& a : note_.assets) Wipe(a);
   note_ = {};
   Wipe(last_markdown_);
+  have_last_markdown_ = false;
+  lost_ = false;
   front_matter_.clear();
   managed_.clear();
 

@@ -141,3 +141,10 @@ TEST(NoteFilesTest, TheReadItselfStopsAtTheLimit) {
   EXPECT_TRUE(back.isEmpty());
 }
 
+TEST(NoteFilesTest, APlainSaveOfAnEncryptedNoteAsksFirst) {
+  // A new note, or one whose file is a plain TextPack: nothing to lose.
+  EXPECT_FALSE(PlainSaveDropsEncryption({}, false));
+  EXPECT_FALSE(PlainSaveDropsEncryption(u"/n/a.textpack"_s, true));
+  // Opened from an encrypted file, or recovered from one: asked.
+  EXPECT_TRUE(PlainSaveDropsEncryption(u"/n/a.textpack.gpg"_s, false));
+}

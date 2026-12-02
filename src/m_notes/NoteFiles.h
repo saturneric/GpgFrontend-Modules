@@ -87,4 +87,9 @@ auto WriteNoteFile(const QString& path, const PlainTextPack& pack, QString* why)
 auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
                   QString* why) -> bool;
 
+/// Whether saving a note without encryption now would leave the encrypted
+/// file it came from (@p path, not a @p plain_file) for a plaintext copy:
+/// the user is asked first.
+auto PlainSaveDropsEncryption(const QString& path, bool plain_file) -> bool;
+
 }  // namespace gf::notes

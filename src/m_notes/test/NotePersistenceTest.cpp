@@ -273,3 +273,29 @@ TEST(NotePersistenceTest, AnOpenedNoteHasUnsavedWorkOnlyAfterAnEdit) {
   h.p.Edited(1, 0);
   EXPECT_TRUE(h.p.HasUnsavedWork());
 }
+
+TEST(NotePersistenceTest, ALostEditorLeavesTheLastSnapshotToSave) {
+  Harness h;
+  h.p.Opened(0, true);
+  h.p.Edited(3, 0);
+  h.p.Captured(3);
+  h.p.Edited(5, 100);  // never captured: gone with the editor
+  h.p.Lost(3);
+  EXPECT_TRUE(h.p.HasUnsavedWork()) << "the snapshot is not on disk yet";
+  EXPECT_FALSE(h.p.CaptureDue(20000));
+  h.p.SavePlain(h.Snap(3), "a.textpack");
+  h.Finish();
+  EXPECT_TRUE(h.p.IsClean()) << "what is left of the note is saved";
+}
+
+TEST(NotePersistenceTest, ALostEditorKeepsASavedFileNewerThanTheSnapshot) {
+  Harness h;
+  h.p.Edited(2, 0);
+  h.p.Captured(2);
+  h.p.Edited(4, 10);
+  h.p.SavePlain(h.Snap(4), "a.textpack");
+  h.Finish();
+  h.p.Lost(2);
+  EXPECT_FALSE(h.p.HasUnsavedWork()) << "the file holds more than the snapshot";
+  EXPECT_EQ(h.p.EditGen(), 4U);
+}

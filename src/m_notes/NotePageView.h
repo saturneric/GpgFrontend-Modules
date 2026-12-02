@@ -151,6 +151,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void open_note(const Note& note, bool unsaved);
   void start_editor();
   void on_message(const QByteArray& json);
+  /// The editor is gone for good (the engine went away, or kept crashing).
+  void on_editor_lost();
   void on_ready();
   void on_loaded(const QJsonObject& msg);
   void on_link(const QUrl& url);
@@ -194,8 +196,17 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// Save (@p save) or discard, as already decided; true: it may close.
   auto close_as_decided(bool save) -> bool;
   void forget();
+  /// The note is held here: open, or open when the editor went away.
+  [[nodiscard]] auto holds_note() const -> bool {
+    return state_ == State::kOPEN || lost_;
+  }
 
   State state_ = State::kNEW;
+  /// The editor went away with the note open: the last snapshot taken
+  /// (recovery_) is the note now, and closing still asks about it.
+  bool lost_ = false;
+  /// Being destroyed: work finishing now neither asks nor shows anything.
+  bool closing_ = false;
   int channel_ = 0;
   QString path_;  ///< where explicit saves go; empty until first save
 
@@ -226,6 +237,7 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   int snapshot_retries_ = 0;
   QList<std::function<void(std::optional<Snapshot>)>> snapshot_waiters_;
   QString last_markdown_;      ///< what the page last handed over
+  bool have_last_markdown_ = false;  ///< even an empty one
   quint64 page_gen_base_ = 0;  ///< our generation when the page last loaded
   /// The latest snapshot, for the Host's recovery cache (see Save()).
   std::shared_ptr<const void> recovery_;
