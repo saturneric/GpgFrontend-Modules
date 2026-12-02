@@ -1083,25 +1083,33 @@ auto ReadSubpacketValue(Reader& v, int type, SubpacketFacts& facts, int depth)
   return field;
 }
 
+/// A subpacket's length (RFC 9580 5.2.3.7), one, two or five octets. The
+/// octets are all marked "subpacket length", so the dump shows one range.
+auto ReadSubpacketLength(Reader& r) -> std::optional<qint64> {
+  const auto first = r.Take(1, u"subpacket length"_s);
+  if (!first) return std::nullopt;
+  const qint64 length = static_cast<quint8>(first->at(0));
+  if (length >= 192 && length < 255) {
+    const auto second = r.Take(1, u"subpacket length"_s);
+    if (!second) return std::nullopt;
+    return ((length - 192) << 8) + static_cast<quint8>(second->at(0)) + 192;
+  }
+  if (length == 255) {
+    const auto rest = r.Uint(4, u"subpacket length"_s);
+    if (!rest) return std::nullopt;
+    return static_cast<qint64>(*rest);
+  }
+  return length;
+}
+
 /// A subpacket area: each subpacket's length, tag and value.
 auto ReadSubpacketArea(Reader& area, const QString& name, SubpacketFacts& facts,
                        int depth) -> PGPInspectField {
   auto group = Field(name, {});
   while (area.Remaining() > 0 && !area.Failed()) {
-    const auto first = area.Take(1, u"subpacket length"_s);
-    if (!first) break;
-    // The first length octet is already marked; the rest of a long length
-    // is marked with it, so the dump shows one "subpacket length" range.
-    qint64 length = static_cast<quint8>(first->at(0));
-    if (length >= 192 && length < 255) {
-      const auto second = area.Take(1, u"subpacket length"_s);
-      if (!second) break;
-      length = ((length - 192) << 8) + static_cast<quint8>(second->at(0)) + 192;
-    } else if (length == 255) {
-      const auto rest = area.Uint(4, u"subpacket length"_s);
-      if (!rest) break;
-      length = *rest;
-    }
+    const auto read = ReadSubpacketLength(area);
+    if (!read) break;
+    const auto length = *read;
     if (length == 0) {
       area.Fail(u"a subpacket with no type octet"_s);
       break;
@@ -1652,18 +1660,9 @@ void DecodeEncrypted(Reader& r, int tag, PGPDecodedPacket& out) {
 
 void DecodeUserAttribute(Reader& r, PGPDecodedPacket& out) {
   while (r.Remaining() > 0 && !r.Failed()) {
-    const auto first = r.Take(1, u"subpacket length"_s);
-    if (!first) return;
-    qint64 length = static_cast<quint8>(first->at(0));
-    if (length >= 192 && length < 255) {
-      const auto second = r.Take(1, u"subpacket length"_s);
-      if (!second) return;
-      length = ((length - 192) << 8) + static_cast<quint8>(second->at(0)) + 192;
-    } else if (length == 255) {
-      const auto rest = r.Uint(4, u"subpacket length"_s);
-      if (!rest) return;
-      length = *rest;
-    }
+    const auto read = ReadSubpacketLength(r);
+    if (!read) return;
+    const auto length = *read;
     const auto type = length > 0 ? r.Octet(u"subpacket tag"_s) : std::nullopt;
     if (!type) {
       r.Fail(u"an attribute subpacket with no type octet"_s);
