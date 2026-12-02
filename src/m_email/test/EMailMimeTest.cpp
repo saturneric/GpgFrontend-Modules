@@ -1689,3 +1689,44 @@ TEST(EMailMimeTest, ALatin1BodyIsReadAsTheCharactersItSays) {
             QString::fromUtf8("caf\xc3\xa9"));
 }
 
+TEST(EMailMimeTest, AnUnknownCharsetLeavesTheOctetsAlone) {
+  EXPECT_EQ(TextPartToUtf8("abc", "x-no-such-charset"), QByteArray("abc"));
+  EXPECT_EQ(TextPartToUtf8("abc", ""), QByteArray("abc"));
+}
+
+TEST(EMailMimeTest, AReservedNameIsCaughtBeforeItsFirstDot) {
+  const auto name = SanitizeAttachmentFileName("NUL.tar.gz");
+  EXPECT_TRUE(name.endsWith(".tar.gz")) << name.toStdString();
+  EXPECT_FALSE(name.startsWith("NUL.")) << name.toStdString();
+}
+
+TEST(EMailMimeTest, BidiOverridesAndC1ControlsAreRemovedFromNames) {
+  // Shown as "invoiceexe.pdf", saved as an .exe.
+  const auto name = SanitizeAttachmentFileName(QString("invoice") +
+                                               QChar(0x202E) + "fdp.exe");
+  EXPECT_EQ(name, QString("invoicefdp.exe"));
+  EXPECT_EQ(SanitizeAttachmentFileName(QString("a") + QChar(0x85) + "b.txt"),
+            QString("ab.txt"));
+}
+
+TEST(EMailMimeTest, AReplyIsFromTheUsersOwnAddressNotTheFirstRecipient) {
+  EMailMetaData source;
+  source.from = "Alice <alice@example.org>";
+  source.to = {"Carol <carol@example.org>", "Me <me@example.org>"};
+
+  // The first To entry used to stand in for the user.
+  EXPECT_EQ(ChooseReplyIdentity(source, {"me@example.org"}),
+            QString("Me <me@example.org>"));
+  // No match: the user's preferred identity, never somebody else's.
+  EXPECT_EQ(ChooseReplyIdentity(source, {"other@example.net"}),
+            QString("other@example.net"));
+  EXPECT_TRUE(ChooseReplyIdentity(source, {}).isEmpty());
+
+  EMailMetaData reply;
+  BuildDerivedMetaData(source, EMailReplyMode::kREPLY_ALL,
+                       ChooseReplyIdentity(source, {"me@example.org"}), reply);
+  ASSERT_EQ(reply.to.size(), 1);
+  EXPECT_TRUE(reply.to.first().contains("alice@example.org"));
+  ASSERT_EQ(reply.cc.size(), 1);
+  EXPECT_TRUE(reply.cc.first().contains("carol@example.org"));
+}
