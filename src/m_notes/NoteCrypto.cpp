@@ -117,12 +117,17 @@ auto ReadersOf(int channel, const QByteArray& file) -> FileReaders {
 
 namespace {
 
-/// How many key packets of @p file name a key found here, by name.
-auto NamedRecipients(int channel, const QByteArray& file) -> qsizetype {
+/// Whether every reader of @p config got a key packet in @p file.
+auto ReachesEveryReader(int channel, const ProtectionConfig& config,
+                        const QByteArray& file) -> bool {
   const auto keys = ReadersOf(channel, file).keys;
-  return std::count_if(keys.cbegin(), keys.cend(), [](const FileRecipient& r) {
-    return r.found && !r.hidden;
-  });
+  const auto named = std::count_if(
+      keys.cbegin(), keys.cend(),
+      [](const FileRecipient& r) { return r.found && !r.hidden; });
+  const auto hidden =
+      std::count_if(keys.cbegin(), keys.cend(),
+                    [](const FileRecipient& r) { return r.hidden; });
+  return EveryReaderHasAPacket(config, named, hidden);
 }
 
 }  // namespace
@@ -178,7 +183,8 @@ auto Sha256Hex(const QByteArray& bytes) -> QString {
 auto Encrypt(int channel, const ProtectionConfig& config,
              const QByteArray& plain) -> CryptoResult {
   CryptoResult r;
-  r.input_hash = Sha256Hex(plain);
+  // No hash of the plaintext: the report shows it and exports it, and a
+  // note's text is not to be confirmed by guessing.
   auto in = GFBuf::Copy(GFModuleSdkContext(), plain);
   GFGpgResult result(GFModuleSdkContext());
   if (config.recipients.isEmpty()) {
@@ -211,7 +217,7 @@ auto Encrypt(int channel, const ProtectionConfig& config,
   // And each one got a packet. A packet names the encryption subkey, so this
   // counts them rather than matching primary fingerprints.
   if (!config.recipients.isEmpty()) {
-    if (NamedRecipients(channel, r.data) < config.recipients.size()) {
+    if (!ReachesEveryReader(channel, config, r.data)) {
       r.ok = false;
       r.data.clear();
       r.why = u"not every reader could be encrypted to"_s;

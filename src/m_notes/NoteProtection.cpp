@@ -46,4 +46,10 @@ void ProtectionConfig::Normalise() {
   recipients.removeDuplicates();
 }
 
+auto EveryReaderHasAPacket(const ProtectionConfig& config, qsizetype named,
+                           qsizetype hidden) -> bool {
+  if (config.recipients.isEmpty()) return true;
+  return named + hidden >= config.recipients.size();
+}
+
 }  // namespace gf::notes

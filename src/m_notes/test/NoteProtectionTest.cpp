@@ -60,3 +60,18 @@ TEST(NoteProtectionTest, TheSameSelectionInAnotherOrderIsTheSameReaders) {
   EXPECT_FALSE(ProtectionConfig::ForCheckedKeys({}) ==
                ProtectionConfig::ForCheckedKeys({kAlice}));
 }
+
+TEST(NoteProtectionTest, HiddenKeyPacketsCanBeAnyReaders) {
+  const auto two = ProtectionConfig::ForCheckedKeys({kAlice, kBob});
+  // Named packets, one per reader.
+  EXPECT_TRUE(EveryReaderHasAPacket(two, 2, 0));
+  // The key ids withheld (throw-keyids): the packets are still there.
+  EXPECT_TRUE(EveryReaderHasAPacket(two, 0, 2));
+  EXPECT_TRUE(EveryReaderHasAPacket(two, 1, 1));
+  // One packet short, named or not: a reader was left out.
+  EXPECT_FALSE(EveryReaderHasAPacket(two, 1, 0));
+  EXPECT_FALSE(EveryReaderHasAPacket(two, 0, 1));
+  // A passphrase snapshot has no key packets at all.
+  EXPECT_TRUE(
+      EveryReaderHasAPacket(ProtectionConfig::ForCheckedKeys({}), 0, 0));
+}

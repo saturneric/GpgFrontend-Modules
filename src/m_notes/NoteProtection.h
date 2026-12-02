@@ -60,6 +60,17 @@ struct ProtectionConfig {
   void Normalise();
 };
 
+/**
+ * @brief Whether an encryption to @p config reached every reader, from the
+ * key packets of the ciphertext: @p named those naming a key found here,
+ * @p hidden those naming none (the key ids withheld, as gpg's throw-keyids
+ * does). A packet names a reader's encryption subkey, not the key the reader
+ * was chosen by, so packets are counted, not matched; a hidden one may be
+ * any reader's. A passphrase snapshot has no key packets to count.
+ */
+auto EveryReaderHasAPacket(const ProtectionConfig& config, qsizetype named,
+                           qsizetype hidden) -> bool;
+
 /// What is known of a key here (GFGpgKeyPrimaryUid).
 struct KeyFacts {
   QString fingerprint;
