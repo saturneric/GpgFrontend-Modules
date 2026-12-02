@@ -559,8 +559,8 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
       continue;
     }
 
-    item->setText(kColValue,
-                  count == 1 ? tr("1 key") : tr("%1 keys").arg(count));
+    const auto key_count = static_cast<int>(count);
+    item->setText(kColValue, tr("%n key(s)", nullptr, key_count));
 
     for (size_t i = 0; i < static_cast<size_t>(count); ++i) {
       // Borrowed accessors throughout: nothing here is separately releasable,

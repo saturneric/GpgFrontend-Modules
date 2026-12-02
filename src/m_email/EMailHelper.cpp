@@ -41,6 +41,8 @@
 #include <algorithm>
 #include <limits>
 
+#include "GFModuleTr.h"
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -1859,10 +1861,9 @@ auto BuildQuotedBody(const EMailMetaData& source, EMailReplyMode mode)
     if (source.datetime.isValid()) {
       const auto when = QLocale::system().toString(
           source.datetime.toLocalTime(), QLocale::ShortFormat);
-      out +=
-          "\n" + QObject::tr("On %1, %2 wrote:").arg(when, source.from) + "\n";
+      out += "\n" + GTrC::tr("On %1, %2 wrote:").arg(when, source.from) + "\n";
     } else {
-      out += "\n" + QObject::tr("%1 wrote:").arg(source.from) + "\n";
+      out += "\n" + GTrC::tr("%1 wrote:").arg(source.from) + "\n";
     }
   } else {
     out += "\n";
@@ -1953,8 +1954,8 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
 
     findings.append(
         {EMailFindingLevel::kWARN,
-         QObject::tr("Signed part no longer in canonical form"),
-         QObject::tr(
+         GTrC::tr("Signed part no longer in canonical form"),
+         GTrC::tr(
              "The signed part contains line endings that are not CRLF, which "
              "is not the form the signature was computed over. Something "
              "rewrote this message after it was signed, usually a program "
@@ -1975,11 +1976,11 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
     const auto count = counts.value(name.toLower(), 0);
     if (count <= 1) continue;
     findings.append(
-        {EMailFindingLevel::kRISK, QObject::tr("Duplicate %1 header").arg(name),
-         QObject::tr("This message carries %1 copies of a header that may "
-                     "appear only once. Different mail programs pick "
-                     "different copies, so what you see here may not be what "
-                     "another reader sees.")
+        {EMailFindingLevel::kRISK, GTrC::tr("Duplicate %1 header").arg(name),
+         GTrC::tr("This message carries %1 copies of a header that may "
+                  "appear only once. Different mail programs pick "
+                  "different copies, so what you see here may not be what "
+                  "another reader sees.")
              .arg(count)});
   }
 
@@ -1989,9 +1990,9 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
     if (address.trimmed().isEmpty()) continue;
     if (!LooksLikeSpoofedAddress(address)) continue;
     findings.append(
-        {EMailFindingLevel::kRISK, QObject::tr("Address may be disguised"),
-         QObject::tr("The domain in \"%1\" uses characters that can be made "
-                     "to look like a different, familiar address.")
+        {EMailFindingLevel::kRISK, GTrC::tr("Address may be disguised"),
+         GTrC::tr("The domain in \"%1\" uses characters that can be made "
+                  "to look like a different, familiar address.")
              .arg(address)});
   }
 
@@ -2004,9 +2005,9 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
     if (!reply_domain.isEmpty() && !from_domain.isEmpty() &&
         reply_domain.compare(from_domain, Qt::CaseInsensitive) != 0) {
       findings.append(
-          {EMailFindingLevel::kWARN, QObject::tr("Replies go somewhere else"),
-           QObject::tr("This message is from \"%1\", but replies would be "
-                       "sent to \"%2\", which is a different domain.")
+          {EMailFindingLevel::kWARN, GTrC::tr("Replies go somewhere else"),
+           GTrC::tr("This message is from \"%1\", but replies would be "
+                    "sent to \"%2\", which is a different domain.")
                .arg(from_domain, reply_domain)});
     }
   }
@@ -2019,18 +2020,18 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
     if (part->content_type == "multipart/signed" &&
         part->children.size() != 2) {
       findings.append(
-          {EMailFindingLevel::kRISK, QObject::tr("Malformed signed section"),
-           QObject::tr("A signed section must contain exactly two parts; this "
-                       "one contains %1. It may not verify, and what it "
-                       "covers is ambiguous.")
+          {EMailFindingLevel::kRISK, GTrC::tr("Malformed signed section"),
+           GTrC::tr("A signed section must contain exactly two parts; this "
+                    "one contains %1. It may not verify, and what it "
+                    "covers is ambiguous.")
                .arg(part->children.size())});
     }
     if (part->content_type == "multipart/encrypted" &&
         part->children.size() != 2) {
       findings.append(
-          {EMailFindingLevel::kRISK, QObject::tr("Malformed encrypted section"),
-           QObject::tr("An encrypted section must contain exactly two parts; "
-                       "this one contains %1.")
+          {EMailFindingLevel::kRISK, GTrC::tr("Malformed encrypted section"),
+           GTrC::tr("An encrypted section must contain exactly two parts; "
+                    "this one contains %1.")
                .arg(part->children.size())});
     }
   }
@@ -2041,11 +2042,11 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
     const auto uncovered = CountUnsignedParts(flat, regions);
     if (uncovered > 0) {
       findings.append(
-          {EMailFindingLevel::kWARN, QObject::tr("Not everything is signed"),
-           QObject::tr("%1 part(s) of this message sit outside the signature. "
-                       "They arrived unauthenticated and could have been "
-                       "added or changed by anyone in the path.")
-               .arg(uncovered)});
+          {EMailFindingLevel::kWARN, GTrC::tr("Not everything is signed"),
+           GTrC::tr("%n part(s) of this message sit outside the signature. "
+                    "They arrived unauthenticated and could have been "
+                    "added or changed by anyone in the path.",
+                    nullptr, uncovered)});
     }
   }
 
@@ -2056,12 +2057,12 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
     if (!region.covers_ciphertext_only) continue;
     findings.append(
         {EMailFindingLevel::kWARN,
-         QObject::tr("Signature covers the encrypted data only"),
-         QObject::tr("This signature was made over the encrypted block, not "
-                     "over the message inside it. It shows who sent the "
-                     "ciphertext along; it does not say who wrote what you "
-                     "are reading, and anyone could have signed a copy of "
-                     "this same block.")});
+         GTrC::tr("Signature covers the encrypted data only"),
+         GTrC::tr("This signature was made over the encrypted block, not "
+                  "over the message inside it. It shows who sent the "
+                  "ciphertext along; it does not say who wrote what you "
+                  "are reading, and anyone could have signed a copy of "
+                  "this same block.")});
   }
 
   // --- OpenPGP material carried as attachments -----------------------------
@@ -2088,32 +2089,33 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
 
   if (attached_keys > 0) {
     findings.append(
-        {EMailFindingLevel::kNOTE, QObject::tr("Public key attached"),
-         QObject::tr("This message carries %1 OpenPGP public key(s). A key "
-                     "arriving in a message proves nothing about who sent it: "
-                     "anyone can attach any key, including one they made for "
-                     "the name on the From line.")
-             .arg(attached_keys)});
+        {EMailFindingLevel::kNOTE, GTrC::tr("Public key attached"),
+         GTrC::tr("This message carries %n OpenPGP public key(s). A key "
+                  "arriving in a message proves nothing about who sent it: "
+                  "anyone can attach any key, including one they made for "
+                  "the name on the From line.",
+                  nullptr, attached_keys)});
   }
 
   if (detached_signatures > 0) {
     findings.append(
-        {EMailFindingLevel::kNOTE, QObject::tr("Detached signature attached"),
-         QObject::tr("This message carries %1 signature file(s) that are not "
-                     "part of its own signed structure. Opening the message "
-                     "does not check them; they sign something else.")
-             .arg(detached_signatures)});
+        {EMailFindingLevel::kNOTE, GTrC::tr("Detached signature attached"),
+         GTrC::tr("This message carries %n signature file(s) that are not "
+                  "part of its own signed structure. Opening the message "
+                  "does not check them; they sign something else.",
+                  nullptr, detached_signatures)});
   }
 
   // A Bcc header on a received message means the sender's tooling disclosed
   // recipients who were meant to be blind.
   if (!meta.bcc_header.isEmpty()) {
+    const auto named = static_cast<int>(meta.bcc_header.size());
     findings.append(
-        {EMailFindingLevel::kWARN, QObject::tr("Blind recipients are visible"),
-         QObject::tr("This message carries a Bcc header naming %1 "
-                     "recipient(s). Anyone who received it can see who was "
-                     "blind-copied.")
-             .arg(meta.bcc_header.size())});
+        {EMailFindingLevel::kWARN, GTrC::tr("Blind recipients are visible"),
+         GTrC::tr("This message carries a Bcc header naming %n "
+                  "recipient(s). Anyone who received it can see who was "
+                  "blind-copied.",
+                  nullptr, named)});
   }
 
   return findings;
@@ -2126,10 +2128,10 @@ auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
 
   if (regions.isEmpty()) {
     findings.append(
-        {EMailFindingLevel::kNOTE, QObject::tr("Nothing is signed"),
-         QObject::tr("This message carries no signature, so the recipient "
-                     "cannot tell that it came from you or that it arrived "
-                     "unchanged.")});
+        {EMailFindingLevel::kNOTE, GTrC::tr("Nothing is signed"),
+         GTrC::tr("This message carries no signature, so the recipient "
+                  "cannot tell that it came from you or that it arrived "
+                  "unchanged.")});
   }
 
   const auto flat = FlattenMimeTree(root);
@@ -2143,10 +2145,10 @@ auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
 
   if (unsigned_parts > 0) {
     findings.append(
-        {EMailFindingLevel::kWARN, QObject::tr("Some parts are not signed"),
-         QObject::tr("%1 part(s) of this message would go out without the "
-                     "signature covering them.")
-             .arg(unsigned_parts)});
+        {EMailFindingLevel::kWARN, GTrC::tr("Some parts are not signed"),
+         GTrC::tr("%n part(s) of this message would go out without the "
+                  "signature covering them.",
+                  nullptr, unsigned_parts)});
   }
 
   // The blind recipients are about to become an encryption decision, and the
@@ -2161,25 +2163,25 @@ auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
 
   if (!meta.bcc_header.isEmpty()) {
     findings.append(
-        {EMailFindingLevel::kRISK, QObject::tr("Bcc header present"),
-         QObject::tr("This message carries a Bcc header. Sending it would "
-                     "tell every recipient who was blind-copied.")});
+        {EMailFindingLevel::kRISK, GTrC::tr("Bcc header present"),
+         GTrC::tr("This message carries a Bcc header. Sending it would "
+                  "tell every recipient who was blind-copied.")});
   }
 
   for (const auto& address : QStringList{meta.from} + meta.to + meta.cc) {
     if (address.trimmed().isEmpty()) continue;
     if (!LooksLikeSpoofedAddress(address)) continue;
     findings.append(
-        {EMailFindingLevel::kRISK, QObject::tr("Recipient may be disguised"),
-         QObject::tr("The domain in \"%1\" uses characters that can be made "
-                     "to look like a different address. Check it before "
-                     "sending.")
+        {EMailFindingLevel::kRISK, GTrC::tr("Recipient may be disguised"),
+         GTrC::tr("The domain in \"%1\" uses characters that can be made "
+                  "to look like a different address. Check it before "
+                  "sending.")
              .arg(address)});
   }
 
   if (meta.to.isEmpty() && meta.cc.isEmpty() && compose_bcc.isEmpty()) {
-    findings.append({EMailFindingLevel::kWARN, QObject::tr("No recipients"),
-                     QObject::tr("This message is not addressed to anyone.")});
+    findings.append({EMailFindingLevel::kWARN, GTrC::tr("No recipients"),
+                     GTrC::tr("This message is not addressed to anyone.")});
   }
 
   return findings;
