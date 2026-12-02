@@ -317,7 +317,7 @@ auto BuildMimeEML(const EMailMetaData& meta_data, const QByteArray& body_data,
     // Writing that header tells every recipient exactly who was blind-copied,
     // which is the one thing BCC exists to prevent. Blind recipients belong to
     // EMailComposeState, beside the document rather than inside it; they
-    // select encryption recipients and never reach the message.
+    // reach the SMTP envelope and never the message.
 
     plaintext_msg_builder.setSubject(Q_TEXT(subject));
 
@@ -1171,7 +1171,10 @@ auto ClassifyOpenPGPStructure(const EMailPart& root,
   return EMailSecurityState::kPLAIN;
 }
 
-auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
+namespace {
+
+auto CheckBeforeLeaving(const QByteArray& source,
+                        const QStringList& compose_bcc) -> EMailExportCheck {
   EMailExportCheck check;
 
   vmime::shared_ptr<vmime::message> parsed;
@@ -1184,7 +1187,8 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
   EMailMetaData meta;
   GetEMLMetaData(parsed, meta);
 
-  for (const auto& finding : PreflightMessage(meta, root, regions, {})) {
+  for (const auto& finding :
+       PreflightMessage(meta, root, regions, compose_bcc)) {
     const auto line = QString("%1 - %2").arg(finding.title, finding.detail);
     if (finding.level == EMailFindingLevel::kRISK) {
       check.risks.append(line);
@@ -1197,6 +1201,17 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
   // already carries them.
   check.needs_confirmation = !check.risks.isEmpty();
   return check;
+}
+
+}  // namespace
+
+auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
+  return CheckBeforeLeaving(source, {});
+}
+
+auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt)
+    -> EMailExportCheck {
+  return CheckBeforeLeaving(eml, blind_rcpt);
 }
 
 namespace {
@@ -2151,14 +2166,38 @@ auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
                   nullptr, unsigned_parts)});
   }
 
-  // The blind recipients are about to become an encryption decision, and the
-  // one thing that must never happen is for them to become a header.
+  // Blind recipients never become a header. They are not chosen as
+  // encryption recipients either: the keys are whatever the user picks. And
+  // an encrypted message names the key ID of every key it was encrypted to,
+  // in plain view of every recipient, so a blind recipient whose key was
+  // used is not blind at all. That is worth stopping for.
   if (!compose_bcc.isEmpty()) {
-    findings.append(
-        {EMailFindingLevel::kNOTE, QObject::tr("Blind recipients"),
-         QObject::tr("%1 blind recipient(s) will be included in encryption "
-                     "but will not appear anywhere in the message.")
-             .arg(compose_bcc.size())});
+    const auto blind_count = static_cast<int>(compose_bcc.size());
+    bool encrypted = root.content_type == "multipart/encrypted";
+    for (const auto* part : flat) {
+      if (part->content_type == "multipart/encrypted" ||
+          part->content_type == "application/pgp-encrypted") {
+        encrypted = true;
+      }
+    }
+
+    if (encrypted) {
+      findings.append(
+          {EMailFindingLevel::kRISK,
+           GTrC::tr("Blind recipients may be identifiable"),
+           GTrC::tr("This message is encrypted and has %n blind "
+                    "recipient(s). An encrypted message lists the key ID of "
+                    "every key it was encrypted to, and every recipient can "
+                    "read that list. If a blind recipient's key was used, "
+                    "everyone who receives the message can tell they got it.",
+                    nullptr, blind_count)});
+    } else {
+      findings.append(
+          {EMailFindingLevel::kNOTE, GTrC::tr("Blind recipients"),
+           GTrC::tr("%n blind recipient(s) will receive this message without "
+                    "appearing anywhere in it.",
+                    nullptr, blind_count)});
+    }
   }
 
   if (!meta.bcc_header.isEmpty()) {
@@ -2291,6 +2330,12 @@ auto DecodePartContent(const vmime::shared_ptr<const vmime::bodyPart>& part)
   return DecodePart(part);
 }
 
+void RemoveBlindCopyFields(const vmime::shared_ptr<vmime::header>& header) {
+  if (!header) return;
+  header->removeAllFields(vmime::fields::BCC);
+  header->removeAllFields("Resent-Bcc");
+}
+
 auto BuildInnerPartHeader(const vmime::shared_ptr<vmime::header>& source)
     -> QByteArray {
   // Copied rather than hand-picked field by field. The old code listed five
@@ -2322,6 +2367,26 @@ auto BuildInnerPartHeader(const vmime::shared_ptr<vmime::header>& source)
     if (!is_content_field && !is_descriptive) continue;
 
     header->appendField(vmime::dynamicCast<vmime::headerField>(field->clone()));
+  }
+
+  // Marks the copied descriptive headers as the protected ones. The outer
+  // Subject is replaced by "..." on encryption, and the decrypt side applies
+  // the inner headers only when the part says so; without the marker our own
+  // decrypt showed "..." as the subject. A part with no Content-Type is
+  // text/plain by default, so that is what gets written to carry it.
+  auto content_type =
+      header->findField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
+  if (!content_type) {
+    content_type = vmime::dynamicCast<vmime::contentTypeField>(
+        vmime::headerFieldFactory::getInstance()->create(
+            vmime::fields::CONTENT_TYPE));
+    content_type->setValue(vmime::mediaType(vmime::mediaTypes::TEXT,
+                                            vmime::mediaTypes::TEXT_PLAIN));
+    header->appendField(content_type);
+  }
+  if (content_type && !content_type->hasParameter("protected-headers")) {
+    content_type->appendParameter(
+        vmime::make_shared<vmime::parameter>("protected-headers", "v1"));
   }
 
   // Bytes: this is concatenated with a raw body slice to form the octets a

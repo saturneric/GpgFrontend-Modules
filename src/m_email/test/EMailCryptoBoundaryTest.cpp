@@ -957,6 +957,93 @@ TEST_F(CryptoBoundaryTest, EncryptingStillCarriesItsOwnBoundary) {
   EXPECT_FALSE(line.contains("charset")) << line.constData();
 }
 
+// --- the outer header reaches every recipient -------------------------------
+
+namespace {
+
+auto MessageWithBcc() -> QByteArray {
+  return "From: alice@example.com\r\n"
+         "To: bob@example.com\r\n"
+         "Bcc: carol@example.com,\r\n"
+         " dave@example.com\r\n"
+         "Subject: hi\r\n"
+         "MIME-Version: 1.0\r\n"
+         "Content-Type: text/plain; charset=utf-8\r\n"
+         "\r\n"
+         "hello\r\n";
+}
+
+}  // namespace
+
+TEST_F(CryptoBoundaryTest, EncryptingDropsABccHeader) {
+  const auto source = MessageWithBcc();
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(source, parsed));
+
+  QByteArray eml;
+  uint32_t err = 0;
+  QString capsule;
+  ASSERT_EQ(EncryptEMLData(0, QStringList{"DEADBEEF"}, parsed, source, eml, err,
+                           capsule),
+            kSUCCESS);
+
+  EXPECT_FALSE(eml.contains("carol@example.com")) << eml.constData();
+  EXPECT_FALSE(eml.contains("dave@example.com")) << eml.constData();
+  ASSERT_FALSE(Get().encrypt.isEmpty());
+  EXPECT_FALSE(Get().encrypt.first().data.contains("carol@example.com"));
+}
+
+TEST_F(CryptoBoundaryTest, SigningDropsABccHeader) {
+  const auto source = MessageWithBcc();
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(source, parsed));
+
+  QByteArray eml;
+  uint32_t err = 0;
+  QString capsule;
+  ASSERT_EQ(SignEMLData(0, "DEADBEEF", parsed, eml, err, capsule), kSUCCESS);
+
+  EXPECT_FALSE(eml.contains("carol@example.com")) << eml.constData();
+  EXPECT_TRUE(eml.contains("bob@example.com")) << eml.constData();
+}
+
+TEST_F(CryptoBoundaryTest, ASignedMessageCarriesExactlyTheBytesItSigned) {
+  // A body with bare LF line endings: the entity was normalized to CRLF to be
+  // signed, the message was generated again unnormalized to be sent, and
+  // our own verifier then reported the signature BAD.
+  const QByteArray source =
+      "From: alice@example.com\n"
+      "To: bob@example.com\n"
+      "Subject: lf\n"
+      "MIME-Version: 1.0\n"
+      "Content-Type: text/plain; charset=utf-8\n"
+      "\n"
+      "line one\n"
+      "line two\n";
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(source, parsed));
+
+  QByteArray eml;
+  uint32_t err = 0;
+  QString capsule;
+  ASSERT_EQ(SignEMLData(0, "DEADBEEF", parsed, eml, err, capsule), kSUCCESS)
+      << eml.constData();
+  ASSERT_FALSE(Get().sign.isEmpty());
+  EXPECT_EQ(SignedEntityOf(eml), Get().sign.first().data);
+}
+
+TEST_F(CryptoBoundaryTest, ASignedPlainTextCarriesExactlyTheBytesItSigned) {
+  QByteArray eml;
+  uint32_t err = 0;
+  QString capsule;
+  ASSERT_EQ(SignPlainText(0, "DEADBEEF", MetaForSigning(),
+                          "line one\nline two\n", eml, err, capsule),
+            kSUCCESS)
+      << eml.constData();
+  ASSERT_FALSE(Get().sign.isEmpty());
+  EXPECT_EQ(SignedEntityOf(eml), Get().sign.first().data);
+}
+
 // --- results handed back with a failure -------------------------------------
 //
 // The SDK allocates its result struct before it can know whether the operation

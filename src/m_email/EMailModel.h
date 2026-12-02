@@ -419,11 +419,13 @@ struct EMailFinding {
  * @brief Compose/envelope state.
  *
  * Deliberately NOT part of EMailMetaData: none of it is a property of the
- * serialized message. BCC is the load-bearing case -- it selects encryption
- * recipients and must never reach a header -- but the rule is general.
+ * serialized message. BCC is the load-bearing case -- it must never reach a
+ * header -- but the rule is general.
  */
 struct EMailComposeState {
-  QStringList bcc;  ///< encryption recipients; never emitted as a header
+  /// Blind recipients: envelope only, never emitted as a header, and not
+  /// used to choose encryption keys.
+  QStringList bcc;
   QStringList extra_encrypt_keys;
 };
 

@@ -688,6 +688,18 @@ struct EMailExportCheck {
 auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck;
 
 /**
+ * @brief The same last look, for a frozen message about to be submitted.
+ *
+ * Sending used to skip it, so a message that would have been stopped on its
+ * way to a file went out over SMTP without a word.
+ *
+ * @param eml the exact bytes about to be submitted
+ * @param blind_rcpt the blind recipients in the envelope
+ */
+auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt)
+    -> EMailExportCheck;
+
+/**
  * @brief Which kind of new message to derive from an existing one.
  */
 enum class EMailReplyMode : uint8_t {
@@ -886,6 +898,17 @@ auto IsSafeToOpenAttachment(const EMailAttachment& att) -> bool;
  */
 auto UniqueAttachmentFileNames(const QList<EMailAttachment>& attachments,
                                const QStringList& taken = {}) -> QStringList;
+
+/**
+ * @brief Remove every Bcc and Resent-Bcc field from @p header.
+ *
+ * For the outer header of a message being encrypted or signed: that header
+ * is what every recipient receives, so a blind recipient left there is not
+ * blind. No signature covers it, so removing a field breaks nothing.
+ *
+ * @param header the message's top-level header
+ */
+void RemoveBlindCopyFields(const vmime::shared_ptr<vmime::header>& header);
 
 /**
  * @brief The header for the inner part of a PGP/MIME encrypted message.

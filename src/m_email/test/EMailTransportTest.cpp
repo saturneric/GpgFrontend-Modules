@@ -436,6 +436,44 @@ TEST(EMailOutgoingTest, ABareLfHeaderEndsAtItsFirstBlankLine) {
                   .isEmpty());
 }
 
+TEST(EMailOutgoingTest, SendingAnEncryptedMessageWithBlindRecipientsAsksFirst) {
+  // An encrypted message names every recipient key ID, so a blind recipient
+  // whose key was used is visible to all. That is asked about before sending.
+  const QByteArray encrypted =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/encrypted; "
+      "protocol=\"application/pgp-encrypted\"; boundary=\"b\"\r\n"
+      "\r\n"
+      "--b\r\n"
+      "Content-Type: application/pgp-encrypted\r\n"
+      "\r\n"
+      "Version: 1\r\n"
+      "--b\r\n"
+      "Content-Type: application/octet-stream\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n"
+      "--b--\r\n";
+
+  EXPECT_TRUE(
+      CheckBeforeSend(encrypted, {"hidden@example.org"}).needs_confirmation);
+  EXPECT_FALSE(CheckBeforeSend(encrypted, {}).needs_confirmation);
+}
+
+TEST(EMailOutgoingTest, ThePlainBlindRecipientNoteDoesNotStopASend) {
+  const QByteArray plain =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "hi\r\n";
+  EXPECT_FALSE(
+      CheckBeforeSend(plain, {"hidden@example.org"}).needs_confirmation);
+}
+
 TEST(EMailOutgoingTest, NoMessageIdIsInjectedIntoAnExistingMessage) {
   const QByteArray original =
       "From: sender@example.org\r\n"

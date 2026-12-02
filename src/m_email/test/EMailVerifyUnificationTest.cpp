@@ -499,6 +499,34 @@ TEST_F(VerifyUnificationTest, UnsignedTextBesideAGoodSignatureIsPartial) {
   EXPECT_EQ(result.overall, EMailBadgeState::kSIGNED_PARTIAL);
 }
 
+TEST_F(VerifyUnificationTest,
+       ASenderlessPlaintextIsCheckedAgainstTheShownFrom) {
+  // Decrypted plaintext with no From of its own is shown under the outer,
+  // unauthenticated From. A good signature by Alice must not read as good
+  // under Mallory's name.
+  auto raw = SignedMessage("Content-Type: text/plain\r\n\r\nHello");
+  raw.remove(0, raw.indexOf("To:"));
+
+  Get().verify_info_json.append(SignatureJson(0));
+  EMailVerificationResult result;
+  QString error;
+  ASSERT_EQ(
+      VerifyEMLMessage(0, raw, result, error, "Mallory <mallory@example.com>"),
+      kSUCCESS);
+  ASSERT_EQ(result.verdicts.size(), 1);
+  EXPECT_EQ(result.verdicts.first().verdict, EMailBadgeState::kSIGNED_MISMATCH);
+
+  // The message's own From still wins when it has one.
+  Get().verify_info_json.append(SignatureJson(0));
+  EMailVerificationResult own;
+  ASSERT_EQ(VerifyEMLMessage(
+                0, SignedMessage("Content-Type: text/plain\r\n\r\nHello"), own,
+                error, "Mallory <mallory@example.com>"),
+            kSUCCESS);
+  ASSERT_EQ(own.verdicts.size(), 1);
+  EXPECT_EQ(own.verdicts.first().verdict, EMailBadgeState::kSIGNED_GOOD);
+}
+
 TEST_F(VerifyUnificationTest, TheSameMessageTwiceMeansTheSameThingTwice) {
   const auto raw = SignedMessage("Content-Type: text/plain\r\n\r\nHello");
 

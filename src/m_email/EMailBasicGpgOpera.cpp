@@ -35,6 +35,8 @@
 
 //
 #include <QCryptographicHash>
+#include <QMessageAuthenticationCode>
+#include <QRandomGenerator>
 
 #include "EMailHelper.h"
 #include "GFModule.h"
@@ -45,15 +47,50 @@ namespace {
 ///
 /// This module used to log whole messages at debug level -- the decrypted MIME
 /// body among them -- which put plaintext into the log file and, in one case,
-/// straight onto the console. A size and a short digest is enough to correlate
-/// a blob across a session, and discloses nothing.
+/// straight onto the console. A size and a short tag is enough to correlate a
+/// blob across a session.
+///
+/// The tag is keyed with a secret made fresh for each process. A plain digest
+/// of the plaintext, which this used to log, let anyone holding the log
+/// confirm a guess at what a message said by hashing the guess.
 auto Elide(const QByteArray& data) -> QString {
-  const auto digest =
-      QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex().left(12);
-  return QString("%1 bytes, sha1:%2").arg(data.size()).arg(QString(digest));
+  static const QByteArray kSessionKey = []() {
+    QByteArray key(32, '\0');
+    QRandomGenerator::system()->fillRange(
+        reinterpret_cast<quint32*>(key.data()),
+        key.size() / static_cast<qsizetype>(sizeof(quint32)));
+    return key;
+  }();
+  const auto tag = QMessageAuthenticationCode::hash(data, kSessionKey,
+                                                    QCryptographicHash::Sha256)
+                       .toHex()
+                       .left(12);
+  return QString("%1 bytes, tag:%2").arg(data.size()).arg(QString(tag));
 }
 
 auto Elide(const QString& data) -> QString { return Elide(data.toUtf8()); }
+
+/// Every line ending in @p data made CRLF, the only form a message has on
+/// the wire and the one every RFC 3156 verifier hashes.
+auto ToCrlf(QByteArray data) -> QByteArray {
+  data.replace("\r\n", "\n");
+  data.replace("\n", "\r\n");
+  return data;
+}
+
+/// Finish a signed message: CRLF throughout, and the signed entity present in
+/// it byte for byte. The entity is generated once to be signed and the whole
+/// message once more to be emitted; when the two disagreed -- a body with bare
+/// LF line endings was enough -- the message went out with a signature over
+/// bytes it did not contain, and our own verifier called it BAD.
+auto FinishSignedMessage(const QByteArray& generated,
+                         const QByteArray& signed_entity, QByteArray& eml_data)
+    -> bool {
+  eml_data = ToCrlf(generated);
+  if (eml_data.contains("\r\n" + signed_entity + "\r\n--")) return true;
+  eml_data = "Signed content could not be reproduced in the message";
+  return false;
+}
 
 /// Borrowed argv for the SDK's key-id parameters.
 ///
@@ -165,8 +202,7 @@ auto EncryptPlainText(int channel, const QStringList& keys,
     // No blind recipients are given to the builder: it would write them into
     // a Bcc: header, and these are the bytes that get sent. A blind recipient
     // named in the message is not a blind recipient. They belong to
-    // EMailComposeState, where they select encryption recipients without ever
-    // becoming part of the message.
+    // EMailComposeState and reach the SMTP envelope only.
 
     msg_builder.setSubject(vmime::text("..."));
 
@@ -305,6 +341,9 @@ auto EncryptEMLData(int channel, const QStringList& keys,
       return kGPG_FAILED;
     }
 
+    // The outer header is what every recipient gets, encrypted or not.
+    RemoveBlindCopyFields(header);
+
     // no Content-Transfer-Encoding
     header->removeField(
         header->getField(vmime::fields::CONTENT_TRANSFER_ENCODING));
@@ -442,8 +481,7 @@ auto SignPlainText(int channel, const QString& key,
     // No blind recipients are given to the builder: it would write them into
     // a Bcc: header, and these are the bytes that get sent. A blind recipient
     // named in the message is not a blind recipient. They belong to
-    // EMailComposeState, where they select encryption recipients without ever
-    // becoming part of the message.
+    // EMailComposeState and reach the SMTP envelope only.
 
     if (!subject.isEmpty()) {
       msg_builder.setSubject(Q_TEXT(subject));
@@ -579,13 +617,8 @@ auto SignPlainText(int channel, const QString& key,
     mime_part_body_content->setData(body_data.toStdString());
     mime_part_part_body->setContents(mime_part_body_content);
 
-    auto container_raw_data = QByteArray::fromStdString(
-        container_part->generate(vmime::lineLengthLimits::convenient));
-
-    auto container_raw_data_hash =
-        QCryptographicHash::hash(container_raw_data, QCryptographicHash::Sha1);
-    FLOG_DEBUG("raw content of signature hash: %1",
-               container_raw_data_hash.toHex());
+    auto container_raw_data = ToCrlf(QByteArray::fromStdString(
+        container_part->generate(vmime::lineLengthLimits::convenient)));
 
     FLOG_DEBUG("mime raw data for signature: %1", Elide(container_raw_data));
     FLOG_DEBUG("Signature Channel: %1, Sign Key: %2", channel, key);
@@ -625,8 +658,11 @@ auto SignPlainText(int channel, const QString& key,
             signature.toStdString());
     signature_part_body->setContents(signature_part_body_content);
 
-    eml_data = QByteArray::fromStdString(
-        msg->generate(vmime::lineLengthLimits::convenient));
+    if (!FinishSignedMessage(QByteArray::fromStdString(msg->generate(
+                                 vmime::lineLengthLimits::convenient)),
+                             container_raw_data, eml_data)) {
+      return kEML_FAILED;
+    }
 
     FLOG_DEBUG("eml data: %1", Elide(eml_data));
 
@@ -652,6 +688,9 @@ auto SignEMLData(int channel, const QString& key,
     StripPreviousSignature(message);
 
     auto header = message->getHeader();
+
+    // Outside the signed part, and seen by every recipient.
+    RemoveBlindCopyFields(header);
 
     auto backup_body_component = message->getBody()->clone();
 
@@ -813,13 +852,7 @@ auto SignEMLData(int channel, const QString& key,
     auto container_raw_data = QByteArray::fromStdString(
         container_part->generate(vmime::lineLengthLimits::convenient));
 
-    container_raw_data.replace("\r\n", "\n");
-    container_raw_data.replace("\n", "\r\n");
-
-    auto container_raw_data_hash =
-        QCryptographicHash::hash(container_raw_data, QCryptographicHash::Sha1);
-    FLOG_DEBUG("raw content of signature hash: %1",
-               container_raw_data_hash.toHex());
+    container_raw_data = ToCrlf(container_raw_data);
 
     FLOG_DEBUG("mime raw data for signature: %1", Elide(container_raw_data));
     FLOG_DEBUG("Signature Channel: %1, Sign Key: %2", channel, key);
@@ -859,8 +892,11 @@ auto SignEMLData(int channel, const QString& key,
             signature.toStdString());
     signature_part_body->setContents(signature_part_body_content);
 
-    eml_data = QByteArray::fromStdString(
-        message->generate(vmime::lineLengthLimits::convenient));
+    if (!FinishSignedMessage(QByteArray::fromStdString(message->generate(
+                                 vmime::lineLengthLimits::convenient)),
+                             container_raw_data, eml_data)) {
+      return kEML_FAILED;
+    }
 
     FLOG_DEBUG("eml data: %1", Elide(eml_data));
 
@@ -906,7 +942,7 @@ auto FillMessageMeta(const vmime::shared_ptr<vmime::message>& message,
   meta_data.bcc_header =
       ExtractFieldValueAddressListItems(header, vmime::fields::BCC);
   meta_data.reply_to =
-      ExtractFieldValueMailBox(header, vmime::fields::REPLY_TO);
+      ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
   meta_data.organization =
       ExtractFieldValueText(header, vmime::fields::ORGANIZATION);
   meta_data.subject = ExtractFieldValueText(header, vmime::fields::SUBJECT);
@@ -942,7 +978,7 @@ auto ValidateSignedStructure(const QByteArray& data,
   auto content_type_value =
       Q_SC(content_type_field->getValue()->generate()).trimmed();
 
-  auto prm_protocol = content_type_field->getParameter("protocol");
+  auto prm_protocol = content_type_field->findParameter("protocol");
   if (!prm_protocol) {
     error_string = "Cannot get 'protocol' from 'Content-Type'";
     return kEML_FAILED;
@@ -971,7 +1007,7 @@ auto ValidateSignedStructure(const QByteArray& data,
     return kEML_FAILED;
   }
 
-  auto prm_micalg = content_type_field->getParameter("micalg");
+  auto prm_micalg = content_type_field->findParameter("micalg");
   if (!prm_micalg) {
     error_string = "cannot get 'micalg' from 'Content-Type'";
     return kEML_FAILED;
@@ -1202,8 +1238,8 @@ auto VerifyOneRegion(int channel, const QByteArray& raw,
 }  // namespace
 
 auto VerifyEMLMessage(int channel, const QByteArray& raw,
-                      EMailVerificationResult& out, QString& error_string)
-    -> int {
+                      EMailVerificationResult& out, QString& error_string,
+                      const QString& shown_from) -> int {
   out = {};
 
   // Taken over the bytes as given, before anything looks at them: this is what
@@ -1211,12 +1247,10 @@ auto VerifyEMLMessage(int channel, const QByteArray& raw,
   out.source_length = static_cast<qint64>(raw.size());
   out.source_sha256 = QCryptographicHash::hash(raw, QCryptographicHash::Sha256);
 
-  auto message = vmime::make_shared<vmime::message>();
-  try {
-    vmime::string vmime_data(raw.constData(), raw.size());
-    message->parse(vmime_data);
-  } catch (const vmime::exception& e) {
-    FLOG_DEBUG("error when parsing vmime data: %1", e.what());
+  // Through CheckIfEMLMessage, so the input-size and nesting-depth ceilings
+  // apply here as they do everywhere else; a bare parse() had neither.
+  vmime::shared_ptr<vmime::message> message;
+  if (!CheckIfEMLMessage(raw, message)) {
     error_string = "Error when parsing eml raw data";
     return kEML_FAILED;
   }
@@ -1255,6 +1289,12 @@ auto VerifyEMLMessage(int channel, const QByteArray& raw,
   QList<RegionReport> reports;
   int verified = 0;
 
+  // The identity every signer is held to. A decrypted message that names no
+  // sender of its own is shown under the outer From, which nothing
+  // authenticated; matching against the empty inner one let any good
+  // signature pass as the sender's.
+  const auto& identity = out.meta.from.isEmpty() ? shown_from : out.meta.from;
+
   for (const auto& region : regions) {
     // Each region below costs a blocking GPG call, so the number of them is a
     // multiplier on how long this can be made to take. Stopping here leaves
@@ -1267,8 +1307,8 @@ auto VerifyEMLMessage(int channel, const QByteArray& raw,
     }
 
     RegionReport report;
-    out.verdicts.append(VerifyOneRegion(channel, raw, flat, region,
-                                        out.meta.from, out.signatures, report));
+    out.verdicts.append(VerifyOneRegion(channel, raw, flat, region, identity,
+                                        out.signatures, report));
     if (report.region_id >= 0) reports.append(report);
     ++verified;
   }
@@ -1324,12 +1364,9 @@ auto VerifyEMLMessage(int channel, const QByteArray& raw,
 auto DecryptEMLData(int channel, const QByteArray& data,
                     EMailMetaData& meta_data, QByteArray& eml_data,
                     uint32_t& err, QString& capsule_id) -> int {
-  vmime::string vmime_data(data.constData(), data.size());
-  auto message = vmime::make_shared<vmime::message>();
-  try {
-    message->parse(vmime_data);
-  } catch (const vmime::exception& e) {
-    FLOG_DEBUG("error when parsing vmime data: %1", e.what());
+  // With the same parsing ceilings as every other entry point.
+  vmime::shared_ptr<vmime::message> message;
+  if (!CheckIfEMLMessage(data, message)) {
     eml_data = "Error when parsing EML Data";
     return kEML_FAILED;
   }
@@ -1346,7 +1383,7 @@ auto DecryptEMLData(int channel, const QByteArray& data,
   auto content_type_value =
       Q_SC(content_type_field->getValue()->generate()).trimmed();
 
-  auto prm_protocol = content_type_field->getParameter("protocol");
+  auto prm_protocol = content_type_field->findParameter("protocol");
   if (!prm_protocol) {
     eml_data = "cannot get 'protocol' from 'Content-Type'";
     return kEML_FAILED;
@@ -1387,7 +1424,7 @@ auto DecryptEMLData(int channel, const QByteArray& data,
   auto subject_field_value_text =
       ExtractFieldValueText(header, vmime::fields::SUBJECT);
   auto reply_to_field_value_text =
-      ExtractFieldValueMailBox(header, vmime::fields::REPLY_TO);
+      ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
   auto organization_text =
       ExtractFieldValueText(header, vmime::fields::ORGANIZATION);
 
