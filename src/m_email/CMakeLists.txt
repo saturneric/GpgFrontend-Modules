@@ -48,6 +48,10 @@ set(VMIME_HAVE_MESSAGING_PROTO_MAILDIR OFF CACHE BOOL
     "No Maildir protocol" FORCE)
 set(VMIME_HAVE_MESSAGING_PROTO_SENDMAIL OFF CACHE BOOL
     "No Sendmail protocol" FORCE)
+# vmime picks libidn2, then ICU, when it finds them, so the dependency would
+# change with whatever the build host has installed. Neither is shipped, and
+# the module does its own IDN handling with QUrl::toAce.
+set(VMIME_IDNA_LIB "none" CACHE STRING "No IDNA library" FORCE)
 find_package(OpenSSL REQUIRED)
 
 # The top-level CMakeLists puts /opt/homebrew/include on every target, and that
