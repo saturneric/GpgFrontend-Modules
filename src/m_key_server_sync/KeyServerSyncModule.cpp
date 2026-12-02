@@ -408,7 +408,11 @@ auto OnActivate() -> GFResult {
 
 namespace {
 
-auto UploadKeyToServer(int channel, const QString& key_id) -> int {
+/// Uploads the key @p key_id names; @p fingerprint is what the messages show
+/// under "Fingerprint" (the key id when there is none).
+auto UploadKeyToServer(int channel, const QString& key_id,
+                       const QString& fingerprint) -> int {
+  const auto shown = fingerprint.isEmpty() ? key_id : fingerprint;
   const auto exported =
       gf::sdk::ExportKey(GFModuleSdkContext(), channel, key_id, true);
   if (exported.isEmpty()) {
@@ -431,14 +435,14 @@ auto UploadKeyToServer(int channel, const QString& key_id) -> int {
     QObject::connect(
         pks, &PKSInterface::SignalKeyServerKeyUploadResult,
         QThread::currentThread(),
-        [server, key_id](QNetworkReply::NetworkError error,
-                         const QString& error_string) {
+        [server, shown](QNetworkReply::NetworkError error,
+                        const QString& error_string) {
           if (error != QNetworkReply::NoError) {
             Tell(Severity::kError, GTrC::tr("Key Upload Failed"),
                  GTrC::tr("Failed to upload public key to the server.\n"
                           "Fingerprint: %1\n"
                           "Error: %2")
-                     .arg(key_id, error_string));
+                     .arg(shown, error_string));
             return;
           }
 
@@ -447,7 +451,7 @@ auto UploadKeyToServer(int channel, const QString& key_id) -> int {
                GTrC::tr("The public key was uploaded to the key server %2 over "
                         "HKP.\n"
                         "Fingerprint: %1")
-                   .arg(key_id, QUrl(server).host()));
+                   .arg(shown, QUrl(server).host()));
         });
     QObject::connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, pks,
                      &PKSInterface::deleteLater);
@@ -495,12 +499,12 @@ auto UploadKeyToServer(int channel, const QString& key_id) -> int {
 
   QObject::connect(
       vks, &VKSInterface::SignalErrorOccurred, QThread::currentThread(),
-      [key_id](const QString& error, const QString& data) {
+      [shown](const QString& error, const QString& data) {
         Tell(Severity::kError, GTrC::tr("Key Upload Failed"),
              GTrC::tr("Failed to upload public key to the server.\n"
                       "Fingerprint: %1\n"
                       "Error: %2")
-                 .arg(key_id, error));
+                 .arg(shown, error));
       });
 
   QObject::connect(vks, &VKSInterface::SignalKeyUploaded, vks,
@@ -649,7 +653,7 @@ auto DoPublishKey(const gf::cmd::CommandContext& /*ctx*/, const KeyArgs& a)
   if (keys.isEmpty()) return NoKey();
   if (keys.size() == 1) {
     UploadKeyToServer(static_cast<int>(keys.front().channel),
-                      keys.front().key_id);
+                      keys.front().key_id, keys.front().fingerprint);
   } else {
     StartBatch(KeyServerBatch::Kind::kPublish, keys);
   }
