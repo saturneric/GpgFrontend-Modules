@@ -67,7 +67,7 @@ auto GroupedHex(const QByteArray& bytes) -> QString {
   return out;
 }
 
-auto Time(quint32 seconds) -> QString {
+auto Time(qint64 seconds) -> QString {
   return QDateTime::fromSecsSinceEpoch(seconds).toUTC().toString(
       u"yyyy-MM-dd HH:mm:ss 'UTC'"_s);
 }
@@ -221,14 +221,16 @@ class Reader {
   }
 
   /// Cover the unconsumed octets. With @p expect_end, leftovers after a
-  /// clean decode are themselves the finding.
-  void Finish(bool expect_end = true) {
+  /// clean decode are themselves the finding. With @p redact (a secret key
+  /// packet), they are never shown: a parse that stopped early cannot tell
+  /// where the secret part begins.
+  void Finish(bool expect_end = true, bool redact = false) {
     const auto left = Remaining();
     if (left == 0) return;
     if (!failed_ && expect_end) {
       Fail(u"%1 more than the packet's fields account for"_s.arg(Size(left)));
     }
-    Mark(left, u"unparsed"_s, false);
+    Mark(left, u"unparsed"_s, redact);
   }
 
  private:
@@ -435,9 +437,10 @@ auto ReadS2K(Reader& r) -> PGPInspectField {
       if (t && p && m) {
         group.children << Field(u"Passes"_s, QString::number(*t))
                        << Field(u"Parallelism"_s, QString::number(*p))
-                       << Field(u"Memory"_s,
-                                u"2^%1 KiB (%2 MiB)"_s.arg(*m).arg(
-                                    *m >= 10 ? qint64{1} << (*m - 10) : 0));
+                       << Field(u"Memory"_s, u"2^%1 KiB (%2 MiB)"_s.arg(*m).arg(
+                                                 *m >= 10 && *m - 10 < 63
+                                                     ? qint64{1} << (*m - 10)
+                                                     : 0));
       }
       break;
     }
@@ -1229,7 +1232,9 @@ void ReadSignature(Reader& r, SignatureParts& sig, int depth) {
   if (facts.expires_after && *facts.expires_after != 0) {
     auto expires = Duration(*facts.expires_after);
     if (facts.created) {
-      expires += u" (%1)"_s.arg(Time(*facts.created + *facts.expires_after));
+      // Summed wide: a 32-bit sum would wrap to a date long past.
+      expires += u" (%1)"_s.arg(
+          Time(qint64{*facts.created} + qint64{*facts.expires_after}));
     }
     sig.overview << Field(u"Expires After"_s, expires);
   }
@@ -1614,7 +1619,11 @@ void DecodeEncrypted(Reader& r, int tag, PGPDecodedPacket& out) {
       out.overview << Field(u"Symmetric Algorithm"_s,
                             PGPSymmetricAlgorithmName(*sym))
                    << Field(u"AEAD Mode"_s, PGPAeadAlgorithmName(*aead))
-                   << Field(u"Chunk Size"_s, Size(qint64{1} << (*chunk + 6)));
+                   << Field(u"Chunk Size"_s,
+                            // RFC 9580 caps the octet at 16; past what a
+                            // shift can hold it is shown as written.
+                            *chunk + 6 < 63 ? Size(qint64{1} << (*chunk + 6))
+                                            : u"invalid (%1)"_s.arg(*chunk));
       if (tag == 18) {
         if (const auto salt = r.Take(32, u"salt"_s)) {
           out.overview << Field(u"Salt"_s, Hex(*salt));
@@ -1791,7 +1800,8 @@ auto PGPDecodePacket(const QByteArray& wire, qint64 wire_length)
   Reader reader(framing.body, &body_spans, &error, 0, framing.body_declared,
                 capped);
   DecodeBody(framing.tag, reader, framing.body, out);
-  reader.Finish(!capped);
+  // Of a secret key or subkey, whatever the walk left is redacted.
+  reader.Finish(!capped, framing.tag == 5 || framing.tag == 7);
 
   out.spans = framing.spans + MapToWire(body_spans, framing.segments);
   std::sort(out.spans.begin(), out.spans.end(),
