@@ -316,15 +316,19 @@ constexpr size_t kMasterKdfMem = 128ULL * 1024ULL * 1024ULL;  // 128 MiB
 // halves are only ever moved together, by a test, with nothing else in flight.
 std::atomic<unsigned long long> g_master_kdf_ops{kMasterKdfOps};
 std::atomic<size_t> g_master_kdf_mem{kMasterKdfMem};
+/// Tests only: the phrase derivation fails, as it does out of memory.
+std::atomic<bool> g_fail_book_kdf{false};
 
 auto DeriveBookSeed(const QString& phrase, BookSeed& seed) -> bool {
   if (!EnsureSodiumInit()) return false;
+  if (g_fail_book_kdf.load(std::memory_order_relaxed)) return false;
 
-  const QByteArray pw = phrase.toUtf8();
+  QByteArray pw = phrase.toUtf8();
   const int rc = crypto_pwhash(seed.data(), seed.size(), pw.constData(),
                                static_cast<unsigned long long>(pw.size()),
                                kBookKdfSalt.data(), kBookKdfOps, kBookKdfMem,
                                crypto_pwhash_ALG_ARGON2ID13);
+  sodium_memzero(pw.data(), static_cast<size_t>(pw.size()));
   if (rc != 0) {
     qWarning() << "argon2id derivation for instant-messaging book failed";
     return false;
@@ -358,31 +362,69 @@ auto BuildBook(const BookSeed& seed) -> std::array<uint8_t, 256> {
   return sub;
 }
 
-// The raw book bytes for a phrase. Deriving one runs Argon2id, so results are
-// memoized by phrase: Decode() calls this on every token, and the settings UI
-// previews the fingerprint of phrases the user types.
-auto BookBytesFor(const QString& phrase) -> QByteArray {
-  static QMutex mutex;
-  static QHash<QString, QByteArray> cache;
+// What the book cache is keyed by: a keyed hash of the phrase, never the
+// phrase itself. The key is random for each run.
+auto PhraseCacheKey(const QString& phrase) -> QByteArray {
+  static const auto kKey = [] {
+    std::array<unsigned char, crypto_generichash_KEYBYTES> key{};
+    if (EnsureSodiumInit()) randombytes_buf(key.data(), key.size());
+    return key;
+  }();
+  QByteArray pw = phrase.toUtf8();
+  std::array<unsigned char, crypto_generichash_BYTES> out{};
+  crypto_generichash(out.data(), out.size(),
+                     reinterpret_cast<const unsigned char*>(pw.constData()),
+                     static_cast<unsigned long long>(pw.size()), kKey.data(),
+                     kKey.size());
+  sodium_memzero(pw.data(), static_cast<size_t>(pw.size()));
+  return {reinterpret_cast<const char*>(out.data()),
+          static_cast<qsizetype>(out.size())};
+}
 
+// Overwrites @p bytes only when this is their last reference; a copy still
+// held elsewhere is that holder's to let go of.
+void WipeIfLast(QByteArray& bytes) {
+  if (bytes.isDetached() && !bytes.isEmpty()) {
+    sodium_memzero(bytes.data(), static_cast<size_t>(bytes.size()));
+  }
+  bytes.clear();
+}
+
+// The raw book bytes for a phrase; empty when the phrase's Argon2id failed,
+// never the default book in its place (a message would then go out whitened
+// with the public book while the user believes it is theirs). Deriving one
+// runs Argon2id, so results are memoized: Decode() calls this on every token.
+// With @p remember false (the settings page's preview of what is typed), a
+// book not already known is derived and not kept.
+auto BookBytesFor(const QString& phrase, bool remember = true) -> QByteArray {
+  static QMutex mutex;
+  static QHash<QByteArray, QByteArray> cache;
+
+  const auto key = PhraseCacheKey(phrase);
   QMutexLocker locker(&mutex);
-  if (const auto it = cache.constFind(phrase); it != cache.constEnd()) {
+  if (const auto it = cache.constFind(key); it != cache.constEnd()) {
     return *it;
   }
 
   BookSeed seed = kDefaultBookSeed;
-  if (!phrase.isEmpty()) {
-    BookSeed derived{};
-    if (DeriveBookSeed(phrase, derived)) seed = derived;
+  if (!phrase.isEmpty() && !DeriveBookSeed(phrase, seed)) {
+    sodium_memzero(seed.data(), seed.size());
+    return {};
   }
-  const auto sub = BuildBook(seed);
+  auto sub = BuildBook(seed);
+  sodium_memzero(seed.data(), seed.size());
   auto book = QByteArray(reinterpret_cast<const char*>(sub.data()),
                          static_cast<qsizetype>(sub.size()));
+  sodium_memzero(sub.data(), sub.size());
+  if (!remember) return book;
 
   // Bounded: a user tries a handful of phrases per session, and every entry
   // holds a derived secret we would rather not keep around indefinitely.
-  if (cache.size() >= 8) cache.clear();
-  cache.insert(phrase, book);
+  if (cache.size() >= 8) {
+    for (auto& b : cache) WipeIfLast(b);
+    cache.clear();
+  }
+  cache.insert(key, book);
   return book;
 }
 
@@ -618,6 +660,7 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   }
 
   const auto book = BookBytesFor(phrase.trimmed());
+  if (book.isEmpty()) return {};  // the phrase's book could not be made
 
   const QByteArray seed = RandomBytes(kSeedLen);
   if (seed.size() != kSeedLen) return {};
@@ -703,6 +746,7 @@ auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
   const int m = static_cast<int>(cipher.size());
 
   const auto book = BookBytesFor(phrase.trimmed());
+  if (book.isEmpty()) return r;
   std::array<unsigned char, 32> master{};
   if (!DeriveMaster(book, seed, master)) return r;
 
@@ -743,15 +787,6 @@ auto MaxPayloadBytes() -> int {
   return kMaxPayloadBytes;
 }
 
-// A short, domain-separated digest of the active book, so two peers can
-// eyeball that they are on the same book without revealing the phrase.
-//
-// Truncated on purpose: this value identifies a book, and anyone who learns
-// it can test candidate phrases offline (derive book, hash, compare). Eight
-// hex digits keep it comparable by eye while leaving enough collisions that a
-// match is evidence, not proof. The dictionary attack still costs one
-// Argon2id (64 MiB) per candidate: the same wall the rest of the design
-// leans on. Never put this on the wire.
 auto GeneratePhrase() -> QString {
   constexpr int kPhraseLen = 256;
   // Largest multiple of 58 that fits in a byte: values at or above it are
@@ -776,8 +811,24 @@ auto GeneratePhrase() -> QString {
   return out;
 }
 
+// A short, domain-separated digest of the active book, so two peers can
+// eyeball that they are on the same book without revealing the phrase.
+//
+// Truncated on purpose: this value identifies a book, and anyone who learns
+// it can test candidate phrases offline (derive book, hash, compare). Eight
+// hex digits keep it comparable by eye while leaving enough collisions that a
+// match is evidence, not proof. The dictionary attack still costs one
+// Argon2id (64 MiB) per candidate: the same wall the rest of the design
+// leans on. Never put this on the wire.
+//
+// The settings page previews this for every pause in typing: those books,
+// half-typed phrases' included, are not kept.
 auto BookFingerprintOf(const QString& phrase) -> QString {
-  return FingerprintOfBook(BookBytesFor(phrase.trimmed()));
+  auto book = BookBytesFor(phrase.trimmed(), false);
+  if (book.isEmpty()) return {};
+  const auto fingerprint = FingerprintOfBook(book);
+  WipeIfLast(book);
+  return fingerprint;
 }
 
 auto DefaultKdfCost() -> KdfCost {
@@ -787,6 +838,10 @@ auto DefaultKdfCost() -> KdfCost {
 auto CurrentKdfCost() -> KdfCost {
   return {g_master_kdf_ops.load(std::memory_order_relaxed),
           g_master_kdf_mem.load(std::memory_order_relaxed)};
+}
+
+void FailBookDerivationForTesting(bool fail) {
+  g_fail_book_kdf.store(fail, std::memory_order_relaxed);
 }
 
 void SetKdfCostForTesting(KdfCost cost) {

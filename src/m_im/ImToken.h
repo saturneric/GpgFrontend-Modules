@@ -111,7 +111,8 @@ auto GeneratePhrase() -> QString;
 
 /**
  * @brief A short, domain-separated digest (e.g. "3F9A-1C4E") of the book
- * @p phrase produces, for peers to confirm by eye that they share a book.
+ * @p phrase produces, for peers to confirm by eye that they share a book;
+ * empty when the book could not be made.
  *
  * @warning Identifies the book: anyone who learns it can test candidate
  * phrases offline. Display it locally; never put it on the wire. Costs one
@@ -139,5 +140,10 @@ auto CurrentKdfCost() -> KdfCost;
  * security argument: lowering it anywhere but a test removes the protection.
  */
 void SetKdfCostForTesting(KdfCost cost);
+
+/// Make every phrase's Argon2id fail (as out of memory), or stop. **Tests
+/// only.** Encode() and Decode() then refuse a phrase; never the default book
+/// in its place.
+void FailBookDerivationForTesting(bool fail);
 
 }  // namespace ImToken
