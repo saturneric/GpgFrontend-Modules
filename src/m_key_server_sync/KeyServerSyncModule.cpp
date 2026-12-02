@@ -138,6 +138,12 @@ void FetchKey(const KeyServerList::Route& route, const QString& handle,
           on_error(error_string, QString::fromUtf8(data));
           return;
         }
+        // A 200 that is not a key (a captive portal's page, say) is neither
+        // imported nor taken to mean the key is published.
+        if (!KeyServerBatchLogic::LooksLikePublicKey(data)) {
+          on_error(KeyServerBatchLogic::NotAKeyText(), {});
+          return;
+        }
         on_key(QString::fromUtf8(data));
       });
   QObject::connect(pks, &PKSInterface::SignalKeyServerKeyLookupResult, pks,
@@ -299,9 +305,10 @@ class KeyServerBatch : public QObject {
           GFModuleSdkContext(), static_cast<int>(keys_.front().channel),
           KeyServerBatchLogic::JoinForImport(blocks_), wanted, &dropped);
       if (dropped > 0) {
-        failures_.append(GTrC::tr("the key server also sent %1 key(s) that "
-                                  "were not asked for; they were not imported")
-                             .arg(dropped));
+        failures_.append(
+            GTrC::tr("the key server also sent %n key(s) that "
+                     "were not asked for; they were not imported",
+                     nullptr, dropped));
       }
       if (ret == -2) {
         blocks_.clear();
@@ -751,7 +758,7 @@ auto OnRequestUploadPublicKey(const GFEvent& event) -> GFEventResult {
     return GFEventResult::Bad("key_text is empty");
 
   QByteArray key_text = event.Str("key_text").toLatin1();
-  FLOG_DEBUG("try to get key info of key id: %1", key_text);
+  FLOG_DEBUG("uploading a public key of %1 bytes", key_text.size());
 
   const auto route = KeyServerList::SyncRoute();
   const auto server = route.url;

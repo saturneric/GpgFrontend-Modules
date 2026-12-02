@@ -251,3 +251,20 @@ void KeyServerProber::settle(bool is_hkp, ProbeVerdict verdict) {
 
   emit SignalProbeFinished(result_);
 }
+
+namespace {
+constexpr auto kTooLargeProperty = "gf_reply_too_large";
+}  // namespace
+
+void CapReply(QNetworkReply* reply, qint64 max_bytes) {
+  QObject::connect(reply, &QNetworkReply::downloadProgress, reply,
+                   [reply, max_bytes](qint64 received, qint64 /*total*/) {
+                     if (received <= max_bytes || reply->isFinished()) return;
+                     reply->setProperty(kTooLargeProperty, true);
+                     reply->abort();
+                   });
+}
+
+auto ReplyTooLarge(const QNetworkReply* reply) -> bool {
+  return reply->property(kTooLargeProperty).toBool();
+}

@@ -114,3 +114,19 @@ TEST(KeyServerBatchLogicTest, NotFoundIsItsOwnPlainAnswer) {
       "server replied: "));
   EXPECT_FALSE(KeyServerBatchLogic::NotFoundText().contains("http"));
 }
+
+TEST(KeyServerBatchLogicTest, OnlyAKeyIsAKey) {
+  using KeyServerBatchLogic::LooksLikePublicKey;
+  EXPECT_TRUE(LooksLikePublicKey(
+      "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxjMEZ...\n-----END PGP "
+      "PUBLIC KEY BLOCK-----\n"));
+  // Binary: a public key packet first, new format (0xc6) or old (0x99).
+  EXPECT_TRUE(LooksLikePublicKey(QByteArray::fromHex("c633045f")));
+  EXPECT_TRUE(LooksLikePublicKey(QByteArray::fromHex("99010d04")));
+  // A captive portal's page, an empty answer, or another packet first:
+  // not a key, so never imported, cached, or taken for "published".
+  EXPECT_FALSE(LooksLikePublicKey(
+      "<!DOCTYPE html><html><body>Please log in</body></html>"));
+  EXPECT_FALSE(LooksLikePublicKey({}));
+  EXPECT_FALSE(LooksLikePublicKey(QByteArray::fromHex("c20b")));
+}
