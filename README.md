@@ -50,6 +50,7 @@ here as `…`.
 | `m_pgp_inspect`     | `…module.pgp_inspect`          | Shows the packet structure of OpenPGP data.      |
 | `m_im`              | `…module.im`                   | OpenPGP messages as single-line chat tokens.     |
 | `m_notes`           | `…module.notes`                | Rich-text notes, kept as OpenPGP-encrypted TextPacks. |
+| `m_web_engine`      | `…module.web_engine`           | Renders HTML mail and runs module editors with QtWebEngine, offline. |
 
 ```
 modules/
@@ -61,6 +62,7 @@ modules/
 │   ├── m_pgp_inspect/
 │   ├── m_im/
 │   ├── m_notes/
+│   ├── m_web_engine/
 │   └── CMakeLists.txt      <- lists every module folder
 └── CMakeLists.txt
 ```
@@ -362,6 +364,10 @@ and logs once.
 | `pgp`       | yes       | reading OpenPGP packet structure (no keyring, no engine)                |
 | `ui`        | yes       | a UI script, commands, theme colours                                    |
 | `ui.custom` | yes       | your own Qt widgets, mounted by the script. Needs `ui` too.             |
+| `html.view` | yes       | a read-only HTML view (a mail) inside one of your own widgets           |
+| `html.provider` | yes   | being the engine that renders those views                               |
+| `web.editor` | yes      | an editable page running your own bundled script, in your own widget    |
+| `web.editor.provider` | yes | being the engine behind those editors                             |
 | `editor`    | yes       | reading the document the user has open                                 |
 | `storage`   | yes       | settings, caches, the runtime value table                               |
 | `process`   | yes       | running an external program                                             |
