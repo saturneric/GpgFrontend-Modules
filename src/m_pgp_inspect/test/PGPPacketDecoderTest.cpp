@@ -523,6 +523,55 @@ TEST(PGPPacketDecoderTest, AnUnprotectedSecretNeverReachesTheFieldsOrTheDump) {
   }
 }
 
+TEST(PGPPacketDecoderTest, AMalformedSecretKeyStillHidesItsRest) {
+  // A v4 RSA secret key whose protection names an S2K type nobody knows:
+  // the walk stops there, and the octets after it -- the secret part, for
+  // all the parser can tell -- are redacted, not dumped as "unparsed".
+  QByteArray body = QByteArray::fromHex(
+      "0400000000"
+      "01"
+      "0008ff"
+      "000203");
+  body += QByteArray::fromHex(
+      "fe"
+      "09"
+      "4d");  // SHA-1 check, AES-256, S2K 77
+  const QByteArray secret(40, static_cast<char>(0x5a));
+  const auto wire = Packet(5, body + secret);
+  const auto packet = DecodeWire(wire);
+  EXPECT_FALSE(packet.error.isEmpty());
+  const auto dump = PGPFormatHexDump(wire, packet.spans, wire.size());
+  EXPECT_FALSE(dump.contains("5a 5a")) << dump.toStdString();
+  EXPECT_TRUE(dump.contains("-- -- -- --"));
+  EXPECT_FALSE(AllText(packet).contains("5A5A", Qt::CaseInsensitive));
+}
+
+TEST(PGPPacketDecoderTest, OutOfRangeSizesAreShownNotShifted) {
+  // A chunk size octet and an Argon2 memory exponent far past anything
+  // valid: no shift past 63 bits, and the value is still shown.
+  QByteArray seipd = QByteArray::fromHex(
+      "02"
+      "09"
+      "02"
+      "ff");
+  seipd += QByteArray(32, 0x01);
+  const auto aead = DecodeWire(Packet(18, seipd));
+  EXPECT_EQ(Value(aead.overview, "Chunk Size"), QString("invalid (255)"));
+
+  QByteArray skesk = QByteArray::fromHex(
+      "06"
+      "1e"
+      "09"
+      "02"
+      "14"
+      "04");
+  skesk += QByteArray(16, 0x02);
+  skesk += QByteArray::fromHex("0104ff");
+  skesk += QByteArray(15, 0x03);
+  const auto argon = DecodeWire(Packet(3, skesk));
+  EXPECT_EQ(Value(argon.overview, "Memory"), QString("2^255 KiB (0 MiB)"));
+}
+
 TEST(PGPPacketDecoderTest, AnArgon2ProtectedV6KeyShowsItsAeadAndS2K) {
   const auto material =
       DecodeAll("rfc9580_a5_v6_secret_locked.pgp").at(0).packet.material;
@@ -714,6 +763,11 @@ TEST(PGPPacketDecoderTest, NamesCarryTheirNumberAndNeverComeBackBlank) {
             QString("NIST P-256"));
   EXPECT_EQ(PGPCurveName(QByteArray::fromHex("2b6570")),
             QString("Unknown (1.3.101.112)"));
+  // A first subidentifier of 80 and up is arc 2, however long it is.
+  EXPECT_EQ(PGPCurveName(QByteArray::fromHex("8837")),
+            QString("Unknown (2.999)"));
+  EXPECT_EQ(PGPCurveName(QByteArray::fromHex("5103")),
+            QString("Unknown (2.1.3)"));
   EXPECT_EQ(PGPTagName(60), QString("Private/Experimental"));
   EXPECT_EQ(PGPTagName(42), QString("Unknown"));
 }

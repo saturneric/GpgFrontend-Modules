@@ -136,18 +136,23 @@ auto FindCurve(const QByteArray& oid) -> const Curve* {
 /// An OID's DER body in dotted form, for a curve no table names.
 auto DottedOidOf(const QByteArray& oid) -> QString {
   if (oid.isEmpty()) return u"empty"_s;
-  QStringList arcs;
-  const auto first = static_cast<quint8>(oid.at(0));
-  arcs << QString::number(first / 40) << QString::number(first % 40);
+  QList<quint64> ids;
   quint64 value = 0;
-  for (qsizetype i = 1; i < oid.size(); ++i) {
-    const auto byte = static_cast<quint8>(oid.at(i));
+  for (const auto c : oid) {
+    const auto byte = static_cast<quint8>(c);
     value = (value << 7) | (byte & 0x7f);
     if ((byte & 0x80) == 0) {
-      arcs << QString::number(value);
+      ids << value;
       value = 0;
     }
   }
+  if (ids.isEmpty()) return u"malformed"_s;
+  // The first subidentifier holds two arcs (X.690 8.19.4): 40 * X + Y, X at
+  // most 2, so from 80 up it is 2 and the rest is Y.
+  const auto first = ids.takeFirst();
+  const quint64 x = first < 40 ? 0 : first < 80 ? 1 : 2;
+  QStringList arcs{QString::number(x), QString::number(first - 40 * x)};
+  for (const auto id : ids) arcs << QString::number(id);
   return arcs.join('.');
 }
 
