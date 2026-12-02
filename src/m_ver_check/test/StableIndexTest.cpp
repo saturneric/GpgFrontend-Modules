@@ -242,6 +242,22 @@ TEST(StableIndexTest, AMalformedStableChannelRefusesTheIndex) {
                  Comment(5), "gpgfrontend", kNow));
 }
 
+TEST(StableIndexTest, AStableIndexFromTheFutureIsRefused) {
+  Stable s;
+  s.Series("2.2", "stable", "2.2.4");
+  s.Release("2.2.4", StableDescriptor("2.2.4"));
+  auto extra = s.Extra();
+  const auto later = kNow.addYears(3);
+  extra["generated_at"] = later.toUTC().toString(Qt::ISODate);
+  EXPECT_FALSE(
+      ParseIndex(Index(5, "", "gpgfrontend", later.addDays(14), {}, extra),
+                 Comment(5), "gpgfrontend", kNow));
+  // The same index read on the day it was signed is taken.
+  EXPECT_TRUE(
+      ParseIndex(Index(5, "", "gpgfrontend", later.addDays(14), {}, extra),
+                 Comment(5), "gpgfrontend", later));
+}
+
 TEST(StableIndexTest, AReleaseBuildIsOfferedItsOwnSeriesOnly) {
   Stable s;
   s.Series("2.3", "mainline", "");
@@ -558,6 +574,21 @@ TEST(StableIndexTest, ListedWithdrawnAndUnknownReleases) {
   EXPECT_EQ(ReleaseFact(*f, "v2.2.3"), RemoteFact::kNotFound);
   // Older than the index (2.1.4): unknown, never "unreleased".
   EXPECT_EQ(ReleaseFact(*f, "v2.1.4"), RemoteFact::kUnknown);
+}
+
+TEST(StableIndexTest, AWithdrawnLatestIsNeverOffered) {
+  // An index that names a series' latest and withdraws it too: the
+  // withdrawal wins, nothing is offered.
+  Stable s;
+  s.Series("2.2", "stable", "2.2.4");
+  s.Release("2.2.4", StableDescriptor("2.2.4"));
+  const auto f = ParseIndex(
+      Index(5, "", "gpgfrontend", kNow.addDays(14), {"2.2.4"}, s.Extra()),
+      Comment(5), "gpgfrontend", kNow);
+  ASSERT_TRUE(f);
+  const auto choice = ChooseUpdate(*f, "v2.2.3", false);
+  EXPECT_EQ(choice.list.outcome, ListOutcome::kNoMatch);
+  EXPECT_TRUE(choice.descriptor.isEmpty());
 }
 
 TEST(StableIndexTest, ASeriesNoticeNamesTheSuccessorOnlyWhereItRuns) {
@@ -1025,6 +1056,10 @@ TEST(StableIndexTest, HistoricalBetaVersionsKeepTheirIdentity) {
   EXPECT_TRUE(IsNightlyBuild("v2.2.0-beta.1.dev.4+gabc"));
   EXPECT_TRUE(IsNightlyBuild("v2.3.0-alpha.12+gabc"));
   EXPECT_FALSE(IsNightlyBuild("v2.2.4"));
+  // A build after a candidate follows the candidate's line, not main's
+  // nightly channel.
+  EXPECT_FALSE(IsNightlyBuild("v2.4.0-rc.3.dev.2+gabc"));
+  EXPECT_FALSE(IsNightlyBuild("v2.4.0-rc.3"));
 }
 
 // ------------------------------------------------- successors and offers

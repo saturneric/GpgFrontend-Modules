@@ -188,7 +188,8 @@ auto SelectArtifact(const QByteArray& descriptor, const Platform& platform)
 
 /// A build of the nightly identity follows the nightly channel and nothing
 /// else. Until the Host tells it outright, a nightly is a build whose version
-/// is an untagged one: "X.Y.Z-alpha.N" or "...-beta.K.dev.N".
+/// is an untagged one: "X.Y.Z-alpha.N" or "...-beta.K.dev.N". A build on a
+/// release candidate's line ("X.Y.0-rc.N.dev.M") is not one.
 auto IsNightlyBuild(const QString& version) -> bool;
 
 /// A release candidate tag's version, "X.Y.0-rc.N": only ever of X.Y.0.
@@ -209,8 +210,10 @@ inline constexpr qint64 kMaxIndexLifetimeSeconds = 60LL * 24 * 60 * 60;
  * Refused: another schema, another product (in the document or in the
  * trusted comment, which must be exactly "product=<slug> serial=<n>"), a
  * serial that disagrees with the comment, an index without its
- * `generated_at`, one valid for longer than kMaxIndexLifetimeSeconds, and one
- * expired by more than kExpirySkewSeconds at @p now. @p expired gets the
+ * `generated_at`, one valid for longer than kMaxIndexLifetimeSeconds, one
+ * that expires before it was generated, one generated more than
+ * kExpirySkewSeconds after @p now, and one expired by more than
+ * kExpirySkewSeconds at @p now. @p expired gets the
  * expiry of an index refused for that reason alone.
  *
  * Each series' beta is its `series.<X.Y>.beta`, and nothing else: the one
@@ -245,7 +248,8 @@ struct ChannelChoice {
  * across a cut too (2.3.0-alpha.N to 2.4.0-alpha.M). A release branch's
  * nightly (X.Y.Z-alpha.N with Z > 0; cut.sh branches at X.Y.0) follows its
  * series' beta. Every other build follows the newest release of its own
- * series, as the index lists it (withdrawn ones never are); with
+ * series, as the index lists it (a version it also withdraws is never
+ * offered); with
  * @p follow_beta, its series' beta too when it is newer than both that
  * release and @p current. No build is ever offered another series' beta.
  * A release build of an eol series is offered nothing from its own branch:
