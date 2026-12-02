@@ -31,6 +31,10 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
 #include <QStringList>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
 
 #include "EMailHelper.h"
 #include "EMailModel.h"
@@ -1669,6 +1673,30 @@ TEST(EMailMimeTest, ResultsWithoutAVerifiedStateAreNotTrusted) {
                           EMailVerifyState::kNOT_ATTEMPTED, {Sig(0)}, kFrom),
       EMailBadgeState::kSIGNED_UNVERIFIED);
 }
+
+TEST(EMailMimeTest, BoundariesMadeOnSeveralThreadsAreAllDistinct) {
+  // vmime's generator was one unsynchronized static shared by every thread;
+  // the module builds messages on the GUI thread and on its runner at once.
+  constexpr int kThreads = 8;
+  constexpr int kEach = 2000;
+  std::vector<std::vector<std::string>> made(kThreads);
+  std::vector<std::thread> threads;
+  threads.reserve(kThreads);
+  for (int t = 0; t < kThreads; ++t) {
+    threads.emplace_back([&made, t]() {
+      made[t].reserve(kEach);
+      for (int i = 0; i < kEach; ++i) {
+        made[t].push_back(vmime::body::generateRandomBoundaryString());
+      }
+    });
+  }
+  for (auto& thread : threads) thread.join();
+
+  std::set<std::string> all;
+  for (const auto& list : made) all.insert(list.cbegin(), list.cend());
+  EXPECT_EQ(all.size(), static_cast<size_t>(kThreads) * kEach);
+}
+
 TEST(EMailMimeTest, ALatin1BodyIsReadAsTheCharactersItSays) {
   // Shown and written back as UTF-8; read as UTF-8 it was mojibake, and that
   // mojibake was then saved.
