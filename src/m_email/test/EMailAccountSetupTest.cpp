@@ -183,11 +183,13 @@ TEST(EMailAccountSetupTest, TheGuessIsImapAndSmtpUnderTheDomain) {
 }
 
 TEST(EMailAccountSetupTest, SrvPrefersLowPriorityThenHighWeight) {
-  const auto suggestion = MailServersFromSrv({
-      {u"_imaps._tcp"_s, u"b.example.org."_s, 993, 20, 0},
-      {u"_imaps._tcp"_s, u"a.example.org."_s, 993, 10, 5},
-      {u"_imaps._tcp"_s, u"c.example.org."_s, 993, 10, 50},
-  });
+  const auto suggestion = MailServersFromSrv(
+      {
+          {u"_imaps._tcp"_s, u"b.example.org."_s, 993, 20, 0},
+          {u"_imaps._tcp"_s, u"a.example.org."_s, 993, 10, 5},
+          {u"_imaps._tcp"_s, u"c.example.org."_s, 993, 10, 50},
+      },
+      u"example.org"_s);
   EXPECT_EQ(suggestion.imap.host, u"c.example.org"_s);
   EXPECT_EQ(suggestion.imap.tls, MailTlsMode::kIMPLICIT);
   EXPECT_EQ(suggestion.imap.source, MailServerSource::kDNS);
@@ -230,9 +232,28 @@ TEST(EMailAccountSetupTest, SrvOnAnotherPortIsNotSuggested) {
   EXPECT_EQ(suggestion.smtp.host, u"smtp.example.org"_s);
 }
 
+TEST(EMailAccountSetupTest, ASrvTargetOutsideTheDomainIsMarkedAsSuch) {
+  // RFC 6186 section 6: plain DNS proves nothing, so a target in another
+  // domain must be confirmed by the user rather than called "published".
+  const auto suggestion = MailServersFromSrv(
+      {{u"_imaps._tcp"_s, u"imap.provider.net."_s, 993, 0, 0},
+       {u"_submissions._tcp"_s, u"smtp.example.org"_s, 465, 0, 0}},
+      u"example.org"_s);
+  EXPECT_EQ(suggestion.imap.host, u"imap.provider.net"_s);
+  EXPECT_EQ(suggestion.imap.source, MailServerSource::kDNS_ELSEWHERE);
+  EXPECT_EQ(suggestion.smtp.source, MailServerSource::kDNS);
+
+  // A look-alike is not inside the domain.
+  EXPECT_EQ(
+      MailServersFromSrv({{u"_imaps._tcp"_s, u"evilexample.org"_s, 993, 0, 0}},
+                         u"example.org"_s)
+          .imap.source,
+      MailServerSource::kDNS_ELSEWHERE);
+}
+
 TEST(EMailAccountSetupTest, AMergeFillsOnlyWhatIsMissing) {
-  const auto dns =
-      MailServersFromSrv({{u"_imaps._tcp"_s, u"mx.example.org"_s, 993, 0, 0}});
+  const auto dns = MailServersFromSrv(
+      {{u"_imaps._tcp"_s, u"mx.example.org"_s, 993, 0, 0}}, u"example.org"_s);
   const auto merged =
       MailMergeSuggestions(dns, MailGuessServers(u"example.org"_s));
   EXPECT_EQ(merged.imap.host, u"mx.example.org"_s);

@@ -49,9 +49,14 @@
 /// Where a server suggestion came from. Shown to the user, because "we know
 /// this provider" and "we guessed" deserve different amounts of trust.
 enum class MailServerSource : uint8_t {
-  kNONE,      ///< nothing found; the user has to say
-  kPRESET,    ///< the built-in provider list
-  kDNS,       ///< the domain's own SRV records (RFC 6186 / RFC 8314)
+  kNONE,    ///< nothing found; the user has to say
+  kPRESET,  ///< the built-in provider list
+  kDNS,     ///< the domain's own SRV records (RFC 6186 / RFC 8314)
+  /// SRV records naming a server OUTSIDE the domain. Plain DNS is not
+  /// authenticated, so RFC 6186 section 6 wants the user to confirm such a
+  /// target: a spoofed answer could otherwise send the password to any host
+  /// with a valid certificate for its own name.
+  kDNS_ELSEWHERE,
   kRESOLVED,  ///< a conventional name, imap.<domain> say, that exists in DNS
   kGUESS,     ///< imap.<domain> and smtp.<domain>, not known to exist
 };
@@ -167,9 +172,14 @@ auto MailSrvServices() -> QStringList;
  * record whose port is not the policy port for its connection type is not
  * used: the port is never configurable here, so a server on another port is a
  * server this account cannot reach, and suggesting it would only fail later.
+ *
+ * A target that is neither @p domain nor inside it is still suggested, but as
+ * kDNS_ELSEWHERE, so the wizard asks the user to recognise it.
+ *
+ * @param domain the mail domain the records were looked up for
  */
-auto MailServersFromSrv(const QList<MailSrvRecord>& records)
-    -> MailServerSuggestion;
+auto MailServersFromSrv(const QList<MailSrvRecord>& records,
+                        const QString& domain = {}) -> MailServerSuggestion;
 
 /**
  * @brief Fills in whatever @p primary left open from @p fallback.

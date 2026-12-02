@@ -167,7 +167,8 @@ void EMailServerLookup::finish() {
 
   // SRV where the domain published it, then a name that exists, and only
   // then a guess.
-  const auto published = MailServersFromSrv(records_);
+  const auto published =
+      MailServersFromSrv(records_, QString::fromLatin1(QUrl::toAce(domain_)));
   const auto resolved = MailServersFromResolved(domain_, existing_names_);
   records_.clear();
   existing_names_.clear();
