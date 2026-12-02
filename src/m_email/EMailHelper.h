@@ -709,6 +709,19 @@ enum class EMailReplyMode : uint8_t {
 };
 
 /**
+ * @brief Which of the user's own addresses a reply to @p source is from.
+ *
+ * The recipient of @p source that is one of @p own_addresses, as written
+ * there; otherwise the first of @p own_addresses; otherwise empty. A reply is
+ * never sent "from" an address that is not the user's.
+ *
+ * @param source the message being answered
+ * @param own_addresses the user's configured addresses, preferred one first
+ */
+auto ChooseReplyIdentity(const EMailMetaData& source,
+                         const QStringList& own_addresses) -> QString;
+
+/**
  * @brief Derives a new message from @p source.
  *
  * This generates a fresh document and nothing else: no thread is tracked, no
@@ -950,6 +963,16 @@ auto IsSafeToOpenAttachment(const EMailAttachment& att) -> bool;
  */
 auto UniqueAttachmentFileNames(const QList<EMailAttachment>& attachments,
                                const QStringList& taken = {}) -> QStringList;
+
+/**
+ * @brief The text of a part in UTF-8, converted from its declared charset.
+ *
+ * @param data the part's decoded octets
+ * @param charset the part's charset parameter; empty means UTF-8 / ASCII
+ * @return UTF-8 bytes, or @p data unchanged when it cannot be converted
+ */
+auto TextPartToUtf8(const QByteArray& data, const QString& charset)
+    -> QByteArray;
 
 /**
  * @brief Remove every Bcc and Resent-Bcc field from @p header.
