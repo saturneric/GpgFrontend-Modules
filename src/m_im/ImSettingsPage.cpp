@@ -63,6 +63,39 @@ auto MonospaceFont(const QWidget* widget) -> QFont {
 /// Where the phrase lives: the module's own secret store.
 constexpr auto kPhraseKey = "book_phrase";
 
+/// How long a copied phrase stays on the clipboard.
+constexpr int kClipboardClearMs = 60 * 1000;
+
+/// Copy @p secret, marked for clipboard managers and history to leave out,
+/// and take it off the clipboard again after a while unless something else
+/// was copied meanwhile. Only its hash waits for that, not the phrase.
+void CopySecret(const QString& secret) {
+  if (secret.isEmpty()) return;
+  auto* data = new QMimeData();
+  data->setText(secret);
+  data->setData(QStringLiteral("x-kde-passwordManagerHint"), "secret");
+  data->setData(
+      QStringLiteral("application/x-qt-windows-mime;value="
+                     "\"ExcludeClipboardContentFromMonitorProcessing\""),
+      QByteArray(4, '\0'));
+  QApplication::clipboard()->setMimeData(data);
+  const auto copied =
+      QCryptographicHash::hash(secret.toUtf8(), QCryptographicHash::Sha256);
+  QTimer::singleShot(kClipboardClearMs, qApp, [copied] {
+    auto* clipboard = QApplication::clipboard();
+    if (QCryptographicHash::hash(clipboard->text().toUtf8(),
+                                 QCryptographicHash::Sha256) == copied) {
+      clipboard->clear();
+    }
+  });
+}
+
+/// What the phrase box shows: the phrase, or one dot per character.
+auto Shown(const QString& phrase, bool revealed) -> QString {
+  return revealed || phrase.isEmpty() ? phrase
+                                      : QString(phrase.size(), QChar(u'•'));
+}
+
 }  // namespace
 
 ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
@@ -123,9 +156,11 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
           [this]() { set_revealed(!revealed_); });
 
   auto* copy_button = new QPushButton(GTrC::tr("Copy"), book_box);
-  copy_button->setToolTip(GTrC::tr("Copy the phrase to the clipboard."));
+  copy_button->setToolTip(
+      GTrC::tr("Copy the phrase to the clipboard. It is cleared from the "
+               "clipboard again after a minute."));
   connect(copy_button, &QPushButton::clicked, this,
-          [this]() { QApplication::clipboard()->setText(phrase_); });
+          [this]() { CopySecret(phrase_); });
 
   auto* paste_button = new QPushButton(GTrC::tr("Paste"), book_box);
   paste_button->setToolTip(
@@ -231,17 +266,17 @@ void ImSettingsPage::set_revealed(bool revealed) {
   // Masked, the box is a placeholder rather than an editor: editing dots
   // would only destroy the phrase behind them.
   phrase_edit_->setReadOnly(!revealed);
-  phrase_edit_->setPlainText(revealed || phrase_.isEmpty()
-                                 ? phrase_
-                                 : QString(phrase_.size(), QChar(u'•')));
+  phrase_edit_->setPlainText(Shown(phrase_, revealed));
 }
 
 void ImSettingsPage::set_phrase(const QString& phrase) {
   phrase_ = phrase;
 
-  if (phrase_edit_->toPlainText() != phrase_) {
+  // Masked, a pasted phrase stays masked.
+  if (const auto shown = Shown(phrase_, revealed_);
+      phrase_edit_->toPlainText() != shown) {
     const QScopedValueRollback<bool> guard(syncing_, true);
-    phrase_edit_->setPlainText(phrase_);
+    phrase_edit_->setPlainText(shown);
   }
 
   phrase_state_label_->setText(
@@ -268,14 +303,19 @@ void ImSettingsPage::start_fingerprint_update() {
 
   // One Argon2id (64 MiB): off the GUI thread, back to it with the answer,
   // and dropped if the page is gone or the phrase changed meanwhile.
+  // The page is looked at only on the GUI thread: from this one it may be
+  // going away between a check and its use.
   QThreadPool::globalInstance()->start([self, phrase, request]() {
     const auto result = ImToken::BookFingerprintOf(phrase);
-    if (self.isNull()) return;
     QMetaObject::invokeMethod(
-        self.data(),
+        QCoreApplication::instance(),
         [self, result, request]() {
           if (self.isNull() || self->fingerprint_request_ != request) return;
           self->set_fingerprint(result);
+          if (result.isEmpty()) {
+            self->fingerprint_label_->setText(
+                GTrC::tr("Could not be calculated"));
+          }
         },
         Qt::QueuedConnection);
   });
