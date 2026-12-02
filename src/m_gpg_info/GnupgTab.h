@@ -54,6 +54,9 @@ class GnupgTab : public QWidget {
    */
   void SignalGnuPGInfoGathered();
 
+  /// Gathering failed (no GnuPG here, as in the rPGP-only builds).
+  void SignalGnuPGInfoFailed();
+
  protected:
   /**
    * @brief
@@ -75,8 +78,13 @@ class GnupgTab : public QWidget {
    */
   void slot_gather_gnupg_info();
 
+  /// Says the information is not available, instead of loading for ever.
+  void slot_gathering_failed();
+
  private:
   std::shared_ptr<Ui_GnuPGInfo> ui_;  ///<
+  bool gathering_ = false;            ///< a gathering is under way
+  bool failed_ = false;  ///< it failed; not tried again on every show
 };
 
 class GnupgTabWatcher : public QObject {
@@ -91,4 +99,5 @@ class GnupgTabWatcher : public QObject {
 
  signals:
   void SignalGnuPGInfoGathered();
+  void SignalGnuPGInfoFailed();
 };
