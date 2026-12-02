@@ -3420,6 +3420,11 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <source>Close (%1)</source>
         <translation>Zamknij (%1)</translation>
     </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="663"/>
+        <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
+        <translation>kopia została umieszczona w %1, ale serwer zawiódł, zanim można było ją tam odszukać. Sprawdź folder przed ponownym zapisaniem wiadomości.</translation>
+    </message>
 </context>
 <context>
     <name>EMailStructureView</name>

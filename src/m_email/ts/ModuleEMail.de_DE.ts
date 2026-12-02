@@ -3419,6 +3419,11 @@ Diese Nachricht stammt von anderswo. Sofern diese nicht bereits gespeichert wurd
         <source>Close (%1)</source>
         <translation>Schließen (%1)</translation>
     </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="663"/>
+        <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
+        <translation>Eine Kopie wurde in %1 abgelegt, aber der Server ist ausgefallen, bevor dort nachgesehen werden konnte. Prüfen Sie den Ordner, bevor Sie sie erneut ablegen.</translation>
+    </message>
 </context>
 <context>
     <name>EMailStructureView</name>

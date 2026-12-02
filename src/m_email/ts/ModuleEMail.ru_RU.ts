@@ -3420,6 +3420,11 @@ This message came from somewhere else, so unless these have been saved already t
         <source>Close (%1)</source>
         <translation>Закрыть (%1)</translation>
     </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="663"/>
+        <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
+        <translation>Копия была помещена в %1, но сервер дал сбой, прежде чем её удалось там найти. Проверьте папку, прежде чем снова сохранять её туда.</translation>
+    </message>
 </context>
 <context>
     <name>EMailStructureView</name>
