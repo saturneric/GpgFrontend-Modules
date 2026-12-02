@@ -44,6 +44,10 @@
  */
 
 #include <gtest/gtest.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/x509.h>
+#include <openssl/x509v3.h>
 
 #include <QCoreApplication>
 #include <QThread>
@@ -55,6 +59,7 @@
 #include "EMailFakeSmtpServer.h"
 #include "EMailImapWorker.h"
 #include "EMailSmtpWorker.h"
+#include "EMailTlsSetup.h"
 
 namespace {
 
@@ -1171,4 +1176,285 @@ TEST(EMailSmtpNetTest, TwoConnectionsDoNotShareOneCertificateSlot) {
   // carries its own.
   EXPECT_TRUE(trusted.error.cert_fingerprint.isEmpty());
   EXPECT_EQ(untrusted.error.cert_fingerprint, FakeSmtpServer::Fingerprint());
+}
+
+// --- the chain is verified by signature, the host by RFC 6125 ---------------
+//
+// vmime's own verifier compared issuer and subject NAMES along the chain and
+// never checked the leaf's signature, so a certificate signed by anyone, that
+// merely copied a real intermediate's name as its issuer, verified when it
+// was sent along with that intermediate. Its host match was an unanchored
+// suffix comparison. These tests stand up a throwaway PKI at run time, make
+// its root the only trusted one, and present real chains to the client.
+
+namespace {
+
+using KeyPtr = std::shared_ptr<EVP_PKEY>;
+using CertPtr = std::shared_ptr<X509>;
+
+auto NewKey() -> KeyPtr {
+  return {EVP_PKEY_Q_keygen(nullptr, nullptr, "EC", "P-256"), EVP_PKEY_free};
+}
+
+/// What a test certificate says about itself.
+struct CertSpec {
+  QString cn;
+  /// subjectAltName entries in OpenSSL's syntax, e.g. "DNS:localhost".
+  QString san;
+  bool ca{false};
+  /// Validity window relative to now, in days.
+  int from_days{-1};
+  int to_days{30};
+};
+
+auto Leaf(const QString& cn, const QString& san, int from_days = -1,
+          int to_days = 30) -> CertSpec {
+  return CertSpec{cn, san, false, from_days, to_days};
+}
+
+auto Ca(const QString& cn) -> CertSpec { return CertSpec{cn, {}, true}; }
+
+void AddExtension(X509* cert, X509V3_CTX* ctx, int nid, const char* value) {
+  X509_EXTENSION* ext = X509V3_EXT_conf_nid(nullptr, ctx, nid, value);
+  ASSERT_NE(ext, nullptr) << value;
+  X509_add_ext(cert, ext, -1);
+  X509_EXTENSION_free(ext);
+}
+
+/**
+ * @brief Make a certificate for @p subject_key.
+ *
+ * @param issuer whose NAME goes in the issuer field; null for self-issued
+ * @param signer the key that actually signs it. Normally the issuer's; a
+ *   different key is how a forgery is made.
+ */
+auto Issue(const CertSpec& spec, EVP_PKEY* subject_key, X509* issuer,
+           EVP_PKEY* signer) -> CertPtr {
+  static long serial = 1;
+  CertPtr cert(X509_new(), X509_free);
+  X509_set_version(cert.get(), 2);
+  ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), serial++);
+  X509_gmtime_adj(X509_getm_notBefore(cert.get()), spec.from_days * 86400L);
+  X509_gmtime_adj(X509_getm_notAfter(cert.get()), spec.to_days * 86400L);
+  X509_set_pubkey(cert.get(), subject_key);
+
+  X509_NAME* name = X509_get_subject_name(cert.get());
+  const auto cn = spec.cn.toUtf8();
+  X509_NAME_add_entry_by_txt(
+      name, "CN", MBSTRING_UTF8,
+      reinterpret_cast<const unsigned char*>(cn.constData()), -1, -1, 0);
+  X509_set_issuer_name(
+      cert.get(), issuer != nullptr ? X509_get_subject_name(issuer) : name);
+
+  X509V3_CTX ctx;
+  X509V3_set_ctx_nodb(&ctx);
+  X509V3_set_ctx(&ctx, issuer != nullptr ? issuer : cert.get(), cert.get(),
+                 nullptr, nullptr, 0);
+  if (spec.ca) {
+    AddExtension(cert.get(), &ctx, NID_basic_constraints, "critical,CA:TRUE");
+    AddExtension(cert.get(), &ctx, NID_key_usage,
+                 "critical,keyCertSign,cRLSign");
+  } else {
+    AddExtension(cert.get(), &ctx, NID_basic_constraints, "critical,CA:FALSE");
+    AddExtension(cert.get(), &ctx, NID_ext_key_usage, "serverAuth");
+  }
+  if (!spec.san.isEmpty()) {
+    AddExtension(cert.get(), &ctx, NID_subject_alt_name,
+                 spec.san.toUtf8().constData());
+  }
+
+  X509_sign(cert.get(), signer, EVP_sha256());
+  return cert;
+}
+
+auto ToQt(X509* cert) -> QSslCertificate {
+  BIO* bio = BIO_new(BIO_s_mem());
+  PEM_write_bio_X509(bio, cert);
+  char* data = nullptr;
+  const long size = BIO_get_mem_data(bio, &data);
+  QSslCertificate out(QByteArray(data, static_cast<qsizetype>(size)),
+                      QSsl::Pem);
+  BIO_free(bio);
+  return out;
+}
+
+auto KeyPem(EVP_PKEY* key) -> QByteArray {
+  BIO* bio = BIO_new(BIO_s_mem());
+  PEM_write_bio_PrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr);
+  char* data = nullptr;
+  const long size = BIO_get_mem_data(bio, &data);
+  QByteArray out(data, static_cast<qsizetype>(size));
+  BIO_free(bio);
+  return out;
+}
+
+auto Sha256(const QSslCertificate& cert) -> QString {
+  return QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex())
+      .toLower();
+}
+
+/// A root and an intermediate under it, the root being the only one trusted.
+class EMailTlsChainTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    root_key_ = NewKey();
+    root_ = Issue(Ca("GpgFrontend Test Root"), root_key_.get(), nullptr,
+                  root_key_.get());
+    inter_key_ = NewKey();
+    inter_ = Issue(Ca("GpgFrontend Test Intermediate"), inter_key_.get(),
+                   root_.get(), root_key_.get());
+    leaf_key_ = NewKey();
+    EMailTlsSetup::SetTrustAnchorsForTesting({ToQt(root_.get())});
+  }
+
+  void TearDown() override { EMailTlsSetup::SetTrustAnchorsForTesting({}); }
+
+  /// Connect to a server presenting @p chain (leaf first, its key leaf_key_).
+  auto Connect(const QList<QSslCertificate>& chain, const QString& host,
+               const QString& pin = {}) -> SmtpAttempt {
+    FakeSmtpServer server;
+    server.mechanisms = QStringList{"PLAIN"};
+    server.local_chain = chain;
+    server.local_key_pem = KeyPem(leaf_key_.get());
+    if (!server.listen(QHostAddress::LocalHost, 0)) return {};
+
+    ServerThread<FakeSmtpServer> running(&server);
+
+    MailAccountConfig account;
+    account.id = "test";
+    account.address = "me@example.org";
+    account.smtp.enabled = true;
+    account.smtp.host = host;
+    account.smtp.port = server.serverPort();
+    account.smtp.tls = MailTlsMode::kIMPLICIT;
+    account.smtp.username = "user";
+    account.smtp.pinned_cert_sha256 = pin;
+
+    EMailSmtpWorker worker;
+    SmtpAttempt attempt;
+    QObject::connect(&worker, &EMailSmtpWorker::SignalFinished, &worker,
+                     [&attempt](quint64, const EMailSendReceipt& receipt) {
+                       attempt.accepted = receipt.accepted;
+                       attempt.error = receipt.error;
+                     });
+    worker.TestConnection(1, account, EMailSecret::CopyFrom("correct-horse"));
+    attempt.commands = server.Commands();
+    attempt.seen_password = server.seen_password;
+    return attempt;
+  }
+
+  /// A leaf issued by the intermediate, presented with it.
+  auto IssuedChain(const CertSpec& spec) -> QList<QSslCertificate> {
+    auto leaf = Issue(spec, leaf_key_.get(), inter_.get(), inter_key_.get());
+    return {ToQt(leaf.get()), ToQt(inter_.get())};
+  }
+
+  KeyPtr root_key_, inter_key_, leaf_key_;
+  CertPtr root_, inter_;
+};
+
+}  // namespace
+
+TEST_F(EMailTlsChainTest, AChainToATrustedRootIsAccepted) {
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1")), "127.0.0.1");
+  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
+}
+
+TEST_F(EMailTlsChainTest, AHostNameInTheSanIsAccepted) {
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail", "DNS:localhost")), "localhost");
+  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
+}
+
+TEST_F(EMailTlsChainTest, ALeafSignedByAnotherKeyIsRefused) {
+  // The attack vmime's verifier let through: the issuer NAME is the real
+  // intermediate's, the real intermediate is sent along, but the leaf was
+  // signed with a key the attacker made up.
+  const auto attacker = NewKey();
+  auto forged = Issue(Leaf("mail", "IP:127.0.0.1"), leaf_key_.get(),
+                      inter_.get(), attacker.get());
+  const auto attempt =
+      Connect({ToQt(forged.get()), ToQt(inter_.get())}, "127.0.0.1");
+
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_UNTRUSTED);
+  EXPECT_TRUE(attempt.seen_password.isEmpty())
+      << "the password went to a server with a forged certificate";
+}
+
+TEST_F(EMailTlsChainTest, AnIntermediateNotSignedByTheRootIsRefused) {
+  // The same forgery one level up: an intermediate claiming the root as its
+  // issuer, signed by someone else.
+  const auto attacker = NewKey();
+  auto fake_inter = Issue(Ca("GpgFrontend Test Intermediate"), inter_key_.get(),
+                          root_.get(), attacker.get());
+  auto leaf = Issue(Leaf("mail", "IP:127.0.0.1"), leaf_key_.get(),
+                    fake_inter.get(), inter_key_.get());
+  const auto attempt =
+      Connect({ToQt(leaf.get()), ToQt(fake_inter.get()), ToQt(root_.get())},
+              "127.0.0.1");
+
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_UNTRUSTED);
+}
+
+TEST_F(EMailTlsChainTest, ACertificateForAnotherHostIsRefused) {
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail.example.org", "DNS:mail.example.org")),
+              "127.0.0.1");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailTlsChainTest, ALookAlikeNameIsRefused) {
+  // vmime compared names right to left until either ran out, so a
+  // certificate for "xlocalhost" matched "localhost" (and "agmx.net" matched
+  // "gmx.net").
+  const auto attempt =
+      Connect(IssuedChain(Leaf("xlocalhost", "DNS:xlocalhost")), "localhost");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailTlsChainTest, TheCommonNameIsIgnoredWhenTheSanNamesAHost) {
+  const auto attempt = Connect(
+      IssuedChain(Leaf("localhost", "DNS:mail.example.org")), "localhost");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailTlsChainTest, AnExpiredLeafIsRefused) {
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1", -30, -1)), "127.0.0.1");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_EXPIRED);
+}
+
+TEST_F(EMailTlsChainTest, APinDoesNotExcuseAWrongHost) {
+  // Self-signed, pinned, and for another host: the pin makes the leaf
+  // trusted, and nothing more.
+  auto self = Issue(Leaf("mail.example.org", "DNS:mail.example.org"),
+                    leaf_key_.get(), nullptr, leaf_key_.get());
+  const auto leaf = ToQt(self.get());
+  const auto attempt = Connect({leaf}, "127.0.0.1", Sha256(leaf));
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailTlsChainTest, APinDoesNotExcuseAnExpiredLeaf) {
+  auto self = Issue(Leaf("mail", "IP:127.0.0.1", -30, -1), leaf_key_.get(),
+                    nullptr, leaf_key_.get());
+  const auto leaf = ToQt(self.get());
+  const auto attempt = Connect({leaf}, "127.0.0.1", Sha256(leaf));
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_EXPIRED);
+}
+
+TEST_F(EMailTlsChainTest, APinnedSelfSignedLeafIsAccepted) {
+  auto self = Issue(Leaf("mail", "IP:127.0.0.1"), leaf_key_.get(), nullptr,
+                    leaf_key_.get());
+  const auto leaf = ToQt(self.get());
+  const auto attempt = Connect({leaf}, "127.0.0.1", Sha256(leaf));
+  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
 }

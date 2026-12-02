@@ -28,6 +28,8 @@
 
 #pragma once
 
+#include <QList>
+#include <QSslCertificate>
 #include <QString>
 #include <memory>
 
@@ -101,6 +103,18 @@ auto Apply(const vmime::shared_ptr<vmime::net::session>& session,
     -> SeenCertificatePtr;
 
 /**
+ * @brief Replace the system trust store with @p anchors, for tests only.
+ *
+ * The test servers present chains issued by a throwaway CA made at test
+ * time; this is how that CA becomes the only root. An empty list restores the
+ * system store. Nothing outside a test may call it: it changes what every
+ * connection in the process trusts.
+ *
+ * @param anchors the roots to trust instead of the system's
+ */
+void SetTrustAnchorsForTesting(const QList<QSslCertificate>& anchors);
+
+/**
  * @brief The vmime protocol name for a transport.
  *
  * @param imap true for IMAP, false for SMTP
@@ -152,14 +166,14 @@ class SecureAuthenticator
   // detached and zeroed a fresh buffer, leaving the original intact.
   ~SecureAuthenticator() override = default;
 
-  auto getUsername() const -> const vmime::string override;
-  auto getPassword() const -> const vmime::string override;
+  auto getUsername() const -> vmime::string override;
+  auto getPassword() const -> vmime::string override;
 
   auto getAcceptableMechanisms(
       const std::vector<
           vmime::shared_ptr<vmime::security::sasl::SASLMechanism>>& available,
       const vmime::shared_ptr<vmime::security::sasl::SASLMechanism>& suggested)
-      const -> const std::vector<
+      const -> std::vector<
           vmime::shared_ptr<vmime::security::sasl::SASLMechanism>> override;
 
  private:

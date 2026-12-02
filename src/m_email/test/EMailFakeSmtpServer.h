@@ -62,6 +62,12 @@ class FakeSmtpServer : public QTcpServer {
   /// client refuses to authenticate over one.
   bool use_tls{true};
 
+  /// The chain to present instead of the built-in self-signed certificate,
+  /// leaf first, with the leaf's EC private key in PEM. Lets a test stand up
+  /// a server whose certificate was issued by a CA made at test time.
+  QList<QSslCertificate> local_chain;
+  QByteArray local_key_pem;
+
   QString expect_username{"user"};
   QString expect_password{"correct-horse"};
 
@@ -177,10 +183,15 @@ class FakeSmtpServer : public QTcpServer {
     auto* socket = new QSslSocket(this);
     socket->setSocketDescriptor(descriptor);
 
-    const auto certs = QSslCertificate::fromData(CertificatePem(), QSsl::Pem);
-    socket->setLocalCertificate(certs.isEmpty() ? QSslCertificate()
-                                                : certs.first());
-    socket->setPrivateKey(QSslKey(PrivateKeyPem(), QSsl::Rsa));
+    if (!local_chain.isEmpty()) {
+      socket->setLocalCertificateChain(local_chain);
+      socket->setPrivateKey(QSslKey(local_key_pem, QSsl::Ec));
+    } else {
+      const auto certs = QSslCertificate::fromData(CertificatePem(), QSsl::Pem);
+      socket->setLocalCertificate(certs.isEmpty() ? QSslCertificate()
+                                                  : certs.first());
+      socket->setPrivateKey(QSslKey(PrivateKeyPem(), QSsl::Rsa));
+    }
     socket->setPeerVerifyMode(QSslSocket::VerifyNone);
 
     connect(socket, &QSslSocket::encrypted, this, [this, socket]() {

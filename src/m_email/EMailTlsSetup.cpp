@@ -28,15 +28,26 @@
 
 #include "EMailTlsSetup.h"
 
+#include <openssl/err.h>
+#include <openssl/x509.h>
+#include <openssl/x509_vfy.h>
+#include <openssl/x509v3.h>
+
 #include <QDate>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <vmime/net/tls/TLSSecuredConnectionInfos.hpp>
-#include <vmime/security/cert/defaultCertificateVerifier.hpp>
+#include <vmime/security/cert/certificateExpiredException.hpp>
+#include <vmime/security/cert/certificateNotTrustedException.hpp>
+#include <vmime/security/cert/certificateNotYetValidException.hpp>
+#include <vmime/security/cert/certificateVerifier.hpp>
+#include <vmime/security/cert/serverIdentityException.hpp>
+#include <vmime/security/cert/unsupportedCertificateTypeException.hpp>
 
 #include "GFModule.h"
+#include "GFModuleTr.h"
 
 namespace cert = vmime::security::cert;
 
@@ -44,51 +55,84 @@ namespace {
 
 Q_GLOBAL_STATIC(QMutex, tls_mutex)
 
-/// Parsed once per process. Turning the system trust store into vmime
-/// certificates costs real time -- there are typically well over a hundred --
-/// and it cannot change while we are running.
-auto RootCertificates()
-    -> const std::vector<vmime::shared_ptr<cert::X509Certificate>>& {
-  static std::vector<vmime::shared_ptr<cert::X509Certificate>> roots;
-  static bool loaded = false;
+struct X509Deleter {
+  void operator()(X509* x) const { X509_free(x); }
+};
+struct X509StackDeleter {
+  void operator()(STACK_OF(X509) * s) const { sk_X509_pop_free(s, X509_free); }
+};
+struct X509StoreCtxDeleter {
+  void operator()(X509_STORE_CTX* c) const { X509_STORE_CTX_free(c); }
+};
+
+using X509Ptr = std::unique_ptr<X509, X509Deleter>;
+using X509StackPtr = std::unique_ptr<STACK_OF(X509), X509StackDeleter>;
+using X509StoreCtxPtr = std::unique_ptr<X509_STORE_CTX, X509StoreCtxDeleter>;
+using X509StorePtr = std::shared_ptr<X509_STORE>;
+
+auto X509FromDer(const QByteArray& der) -> X509Ptr {
+  if (der.isEmpty()) return nullptr;
+  const auto* bytes = reinterpret_cast<const unsigned char*>(der.constData());
+  return X509Ptr(d2i_X509(nullptr, &bytes, static_cast<long>(der.size())));
+}
+
+/// An OpenSSL copy of a certificate vmime handed us, made from its DER
+/// encoding so that nothing here depends on vmime's private OpenSSL class.
+auto X509FromVmime(const vmime::shared_ptr<cert::X509Certificate>& certificate)
+    -> X509Ptr {
+  if (!certificate) return nullptr;
+  const auto der = certificate->getEncoded();
+  return X509FromDer(QByteArray(reinterpret_cast<const char*>(der.data()),
+                                static_cast<qsizetype>(der.size())));
+}
+
+auto BuildStore(const QList<QSslCertificate>& anchors) -> X509StorePtr {
+  X509StorePtr store(X509_STORE_new(), X509_STORE_free);
+  if (!store) return nullptr;
+
+  int added = 0;
+  for (const auto& anchor : anchors) {
+    auto x509 = X509FromDer(anchor.toDer());
+    // X509_STORE_add_cert takes its own reference; ours is released here.
+    if (x509 && X509_STORE_add_cert(store.get(), x509.get()) == 1) ++added;
+  }
+  // A duplicate in the system list leaves an entry on the error queue that
+  // would otherwise be blamed on the next, unrelated, OpenSSL call.
+  ERR_clear_error();
+
+  FLOG_DEBUG("loaded %1 root certificates for mail TLS", added);
+  return store;
+}
+
+/// Set when a test replaced the system roots; see SetTrustAnchorsForTesting.
+auto TestAnchors() -> X509StorePtr& {
+  static X509StorePtr store;
+  return store;
+}
+
+/// The trust store, built once per process. Turning the system trust store
+/// into OpenSSL certificates costs real time -- there are typically well over
+/// a hundred -- and it cannot change while we are running. A populated
+/// X509_STORE is safe to verify against from several threads at once.
+auto RootStore() -> X509StorePtr {
+  static X509StorePtr system;
 
   QMutexLocker locker(tls_mutex());
-  if (loaded) return roots;
-  loaded = true;
+  if (TestAnchors()) return TestAnchors();
+  if (system) return system;
 
   // Qt's system store is the only source that works on all three platforms:
   // the Windows and macOS stores have no file to read, and a bundled CA list
   // would make us responsible for distrust events we cannot react to quickly.
   const auto system_certs = QSslConfiguration::systemCaCertificates();
-
-  // vmime's batch import is PEM-only in practice -- it loops on
-  // PEM_read_bio_X509 and stops at the first failure -- despite its comment
-  // claiming it accepts DER as well.
-  QByteArray bundle;
-  for (const auto& certificate : system_certs) {
-    bundle.append(certificate.toPem());
-  }
-
-  if (bundle.isEmpty()) {
+  if (system_certs.isEmpty()) {
     LOG_ERROR("system certificate store is empty; mail TLS will fail closed");
-    return roots;
   }
-
-  cert::X509Certificate::import(
-      reinterpret_cast<const vmime::byte_t*>(bundle.constData()),
-      static_cast<size_t>(bundle.size()), roots);
-
-  // %1, not %d: FormatString() is built on QString::arg, so a printf-style
-  // placeholder is left in the text and the argument is dropped with a
-  // runtime warning.
-  FLOG_DEBUG("loaded %1 root certificates for mail TLS",
-             static_cast<int>(roots.size()));
-  return roots;
+  system = BuildStore(system_certs);
+  return system;
 }
 
-/// The certificate the last failed verification saw, so it can be shown and
-/// offered for pinning. Guarded because a worker thread writes it and the GUI
-/// thread reads it.
+/// Lowercase hex SHA-256 of a certificate's DER encoding.
 auto FingerprintOf(const vmime::shared_ptr<cert::X509Certificate>& certificate)
     -> QString {
   if (!certificate) return {};
@@ -106,22 +150,121 @@ auto FingerprintOf(const vmime::shared_ptr<cert::X509Certificate>& certificate)
   return QString::fromLatin1(bytes).remove(':').trimmed().toLower();
 }
 
+/// Whether @p leaf is valid for @p host, by OpenSSL's RFC 6125 matcher: an IP
+/// address must match an IP SAN, a name must match a DNS SAN exactly or by a
+/// whole-label wildcard, and the subject CN is consulted only when the
+/// certificate carries no DNS SAN at all.
+auto NamesHost(X509* leaf, const std::string& host) -> bool {
+  if (leaf == nullptr || host.empty()) return false;
+  const int ip = X509_check_ip_asc(leaf, host.c_str(), 0);
+  if (ip != -2) return ip == 1;
+  return X509_check_host(leaf, host.data(), host.size(),
+                         X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS, nullptr) == 1;
+}
+
 /**
- * @brief The application's verifier: the default one, plus a memory.
+ * @brief Run OpenSSL's chain verification of @p leaf against @p store.
  *
- * It deliberately does NOT relax any rule. Pinning is expressed by handing the
- * pinned certificate to the base class as a trusted certificate, which the
- * base class checks only after validity and before hostname -- so a pinned
- * certificate that has expired, or that names another host, still fails. That
- * ordering is what keeps a pin from becoming "ignore TLS errors".
+ * Every link is checked by signature, not by comparing issuer and subject
+ * names, and the reference identity is checked with the same matcher a
+ * browser would use. vmime's own verifier did neither: it accepted a leaf
+ * whose issuer NAME matched a real certificate in the chain whatever key had
+ * signed it, and matched host names by an unanchored suffix comparison.
  *
- * Covered by EMailNetTest: an untrusted chain with no pin is refused, a wrong
- * pin does not rescue it, and the right one is accepted. The expiry and
- * hostname orderings are NOT covered -- a comment here used to claim they
- * were, which is worse than saying nothing, because it is the kind of claim
- * someone relies on instead of writing the test.
+ * @param partial accept a chain that ends at any certificate in @p store
+ *   rather than only at a self-signed root; used for a pinned leaf, which is
+ *   its own trust anchor
+ * @return an X509_V_ERR_* code, X509_V_OK when the chain verified
  */
-class RememberingVerifier : public cert::defaultCertificateVerifier {
+auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
+                   const std::string& host, bool partial) -> int {
+  X509StoreCtxPtr ctx(X509_STORE_CTX_new());
+  if (!ctx || X509_STORE_CTX_init(ctx.get(), store, leaf, untrusted) != 1) {
+    ERR_clear_error();
+    return X509_V_ERR_UNSPECIFIED;
+  }
+
+  // Purpose and trust settings of a TLS client checking a server.
+  X509_STORE_CTX_set_default(ctx.get(), "ssl_server");
+
+  auto* param = X509_STORE_CTX_get0_param(ctx.get());
+  if (partial) X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_PARTIAL_CHAIN);
+
+  // The reference identity is the name the user typed, never one derived
+  // from the connection; an IP literal is matched as an address.
+  X509_VERIFY_PARAM_set_hostflags(param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
+  if (X509_VERIFY_PARAM_set1_ip_asc(param, host.c_str()) != 1) {
+    ERR_clear_error();
+    if (X509_VERIFY_PARAM_set1_host(param, host.data(), host.size()) != 1) {
+      ERR_clear_error();
+      return X509_V_ERR_HOSTNAME_MISMATCH;
+    }
+  }
+
+  const int ok = X509_verify_cert(ctx.get());
+  const int error = X509_STORE_CTX_get_error(ctx.get());
+  ERR_clear_error();
+  if (ok == 1) return X509_V_OK;
+  return error == X509_V_OK ? X509_V_ERR_UNSPECIFIED : error;
+}
+
+/// Raise the vmime exception the error classifier (EMailNetError.cpp) maps
+/// to the right message for @p error. Anything that is not about dates or the
+/// host name is "not trusted", which is the one case a pin can answer.
+[[noreturn]] void ThrowFor(
+    int error, const vmime::shared_ptr<cert::X509Certificate>& leaf) {
+  switch (error) {
+    case X509_V_ERR_CERT_HAS_EXPIRED: {
+      cert::certificateExpiredException ex;
+      ex.setCertificate(leaf);
+      throw ex;
+    }
+    case X509_V_ERR_CERT_NOT_YET_VALID: {
+      cert::certificateNotYetValidException ex;
+      ex.setCertificate(leaf);
+      throw ex;
+    }
+    case X509_V_ERR_HOSTNAME_MISMATCH:
+    case X509_V_ERR_IP_ADDRESS_MISMATCH: {
+      cert::serverIdentityException ex;
+      ex.setCertificate(leaf);
+      throw ex;
+    }
+    default: {
+      cert::certificateNotTrustedException ex;
+      ex.setCertificate(leaf);
+      throw ex;
+    }
+  }
+}
+
+/**
+ * @brief The application's verifier: OpenSSL's chain verification, plus a
+ * memory of what was offered, plus the user's pin.
+ *
+ * It replaces vmime's defaultCertificateVerifier outright rather than
+ * extending it. That class checked each link of the chain by comparing names,
+ * not signatures, so a leaf signed by anyone, carrying a real intermediate's
+ * name as its issuer and sent along with that real intermediate, verified --
+ * a complete man in the middle for every IMAP and SMTP password. Its host
+ * name check was an unanchored suffix match that also consulted the CN when
+ * SANs were present. Here the chain is built and every signature checked by
+ * X509_verify_cert, and the name by X509_check_host.
+ *
+ * A pin is an explicit override for one leaf, typically a self-signed or
+ * privately-issued certificate that no system root vouches for. It does NOT
+ * relax anything else: the pinned leaf becomes its own trust anchor and goes
+ * through the same verification, so a pinned certificate that has expired,
+ * is not yet valid, or names another host still fails. That is what keeps a
+ * pin from becoming "ignore TLS errors".
+ *
+ * Covered by EMailNetTest: a CA-issued chain is accepted, a forged leaf with
+ * a copied issuer name, a look-alike or wrong host name and an expired leaf
+ * are refused, an untrusted chain with no pin is refused, a wrong pin does
+ * not rescue it, the right one is accepted, and a pin does not excuse a
+ * wrong host name.
+ */
+class RememberingVerifier : public cert::certificateVerifier {
  public:
   /// @param pin lowercase hex SHA-256 of the one certificate this transport
   ///   trusts beyond the system roots, or empty for "system roots only".
@@ -133,77 +276,88 @@ class RememberingVerifier : public cert::defaultCertificateVerifier {
 
   void verify(const vmime::shared_ptr<cert::certificateChain>& chain,
               const vmime::string& hostname) override {
-    remember(chain, hostname);
-    apply_pin(chain);
-    cert::defaultCertificateVerifier::verify(chain, hostname);
+    if (!chain || chain->getCount() == 0) {
+      throw cert::certificateNotTrustedException();
+    }
+
+    const auto type = chain->getAt(0)->getType();
+    auto leaf = vmime::dynamicCast<cert::X509Certificate>(chain->getAt(0));
+    if (type != "X.509" || !leaf) {
+      throw cert::unsupportedCertificateTypeException(type);
+    }
+
+    auto leaf_x509 = X509FromVmime(leaf);
+    if (!leaf_x509) throw cert::unsupportedCertificateTypeException(type);
+
+    remember(leaf, leaf_x509.get(), hostname);
+
+    // An empty reference identity would switch the host check off.
+    if (hostname.empty()) ThrowFor(X509_V_ERR_HOSTNAME_MISMATCH, leaf);
+
+    // The pinned path: the leaf the user chose to trust is its own anchor.
+    if (!pin_.isEmpty() && FingerprintOf(leaf) == pin_) {
+      X509StorePtr pinned(X509_STORE_new(), X509_STORE_free);
+      if (!pinned || X509_STORE_add_cert(pinned.get(), leaf_x509.get()) != 1) {
+        ERR_clear_error();
+        ThrowFor(X509_V_ERR_UNSPECIFIED, leaf);
+      }
+      const int error =
+          VerifyAgainst(pinned.get(), leaf_x509.get(), nullptr, hostname, true);
+      if (error != X509_V_OK) ThrowFor(error, leaf);
+      return;
+    }
+
+    // Everything after the leaf is only a hint for building the path: none
+    // of it is trusted for being sent, and each link is checked by signature.
+    X509StackPtr untrusted(sk_X509_new_null());
+    if (!untrusted) ThrowFor(X509_V_ERR_UNSPECIFIED, leaf);
+    for (size_t i = 1; i < chain->getCount(); ++i) {
+      auto x509 = X509FromVmime(
+          vmime::dynamicCast<cert::X509Certificate>(chain->getAt(i)));
+      if (x509 && sk_X509_push(untrusted.get(), x509.get()) > 0) {
+        static_cast<void>(x509.release());
+      }
+    }
+
+    const auto store = RootStore();
+    if (!store) ThrowFor(X509_V_ERR_UNSPECIFIED, leaf);
+
+    const int error = VerifyAgainst(store.get(), leaf_x509.get(),
+                                    untrusted.get(), hostname, false);
+    if (error != X509_V_OK) ThrowFor(error, leaf);
   }
 
  private:
   QString pin_;
 
-  /// A pin names the certificate the SERVER PRESENTS, which is the whole point
-  /// of pinning: the case it exists for is a self-signed or privately-issued
-  /// certificate, and such a certificate is by definition not in the system
-  /// root store. Matching the pin against the roots -- as this once did --
-  /// could therefore only ever match a certificate that already verified, so
-  /// pinning silently did nothing at all.
-  ///
-  /// Trust is still expressed by handing the leaf to the base class as a
-  /// trusted certificate rather than by skipping any check, so the base
-  /// class's ordering continues to hold: expiry is judged BEFORE the trusted
-  /// comparison and the hostname AFTER it. A pinned certificate that has
-  /// expired, is not yet valid, or names another host still fails. That is
-  /// what keeps a pin from degrading into "ignore TLS errors".
-  void apply_pin(const vmime::shared_ptr<cert::certificateChain>& chain) {
-    if (pin_.isEmpty() || !chain || chain->getCount() == 0) return;
-
-    auto leaf = vmime::dynamicCast<cert::X509Certificate>(chain->getAt(0));
-    if (!leaf || FingerprintOf(leaf) != pin_) return;
-
-    std::vector<vmime::shared_ptr<cert::X509Certificate>> trusted;
-    trusted.push_back(leaf);
-    setX509TrustedCerts(trusted);
-  }
-
-  void remember(const vmime::shared_ptr<cert::certificateChain>& chain,
-                const vmime::string& hostname) {
-    if (!chain || chain->getCount() == 0) return;
-
-    auto leaf = vmime::dynamicCast<cert::X509Certificate>(chain->getAt(0));
-    if (!leaf) return;
+  void remember(const vmime::shared_ptr<cert::X509Certificate>& leaf,
+                X509* leaf_x509, const vmime::string& hostname) {
+    if (!seen_) return;
 
     // The issuer alone is a poor basis for a decision: for an interception
     // certificate it is whatever the attacker's CA calls itself, and it says
-    // nothing about WHICH host the certificate claims to be. vmime exposes no
-    // subject accessor, but it can answer the question that actually matters
-    // -- whether this certificate is valid for the host being connected to --
-    // so that is recorded alongside, alone with the validity window.
+    // nothing about WHICH host the certificate claims to be. So whether the
+    // certificate is valid for the host being connected to is recorded
+    // alongside, along with the validity window.
     const auto issuer =
         QString::fromStdString(leaf->getIssuerString()).trimmed();
     const auto host = QString::fromStdString(hostname);
-
-    bool names_host = false;
-    try {
-      names_host = leaf->verifyHostName(hostname);
-    } catch (...) {
-      names_host = false;
-    }
+    const bool names_host = NamesHost(leaf_x509, hostname);
 
     const auto format = [](const vmime::datetime& d) {
       return QDate(d.getYear(), d.getMonth(), d.getDay()).toString(Qt::ISODate);
     };
 
     QStringList lines;
-    lines << QObject::tr("Issued by: %1").arg(issuer);
-    lines << (names_host ? QObject::tr("Valid for: %1").arg(host)
-                         : QObject::tr("NOT valid for %1: it names a different "
-                                       "host")
+    lines << GTrC::tr("Issued by: %1").arg(issuer);
+    lines << (names_host ? GTrC::tr("Valid for: %1").arg(host)
+                         : GTrC::tr("NOT valid for %1: it names a different "
+                                    "host")
                                .arg(host));
-    lines << QObject::tr("Valid from %1 to %2")
+    lines << GTrC::tr("Valid from %1 to %2")
                  .arg(format(leaf->getActivationDate()))
                  .arg(format(leaf->getExpirationDate()));
 
-    if (!seen_) return;
     seen_->fingerprint = FingerprintOf(leaf);
     seen_->summary = lines.join('\n');
   }
@@ -266,6 +420,13 @@ auto Apply(const vmime::shared_ptr<vmime::net::session>& session,
     // any other host.
     properties.setProperty(tls_key, false);
     properties.setProperty(required_key, false);
+    // vmime refuses IMAP LOGIN on an unsecured link unless this is set. The
+    // loopback rule above is the gate here, and SecureAuthenticator checks it
+    // again before handing out the password.
+    if (imap) {
+      properties.setProperty(
+          QString("%1.auth.allow-plaintext").arg(prefix).toStdString(), true);
+    }
     return seen;
   }
 
@@ -276,12 +437,15 @@ auto Apply(const vmime::shared_ptr<vmime::net::session>& session,
   // that then carries the password. Setting it makes that failure fatal.
   properties.setProperty(required_key, true);
 
-  auto verifier =
-      vmime::make_shared<RememberingVerifier>(config.pinned_cert_sha256, seen);
-  verifier->setX509RootCAs(RootCertificates());
-
-  service->setCertificateVerifier(verifier);
+  service->setCertificateVerifier(
+      vmime::make_shared<RememberingVerifier>(config.pinned_cert_sha256, seen));
   return seen;
+}
+
+void SetTrustAnchorsForTesting(const QList<QSslCertificate>& anchors) {
+  auto store = anchors.isEmpty() ? nullptr : BuildStore(anchors);
+  QMutexLocker locker(tls_mutex());
+  TestAnchors() = std::move(store);
 }
 
 auto IsSecured(const vmime::shared_ptr<vmime::net::service>& service) -> bool {
@@ -303,11 +467,11 @@ SecureAuthenticator::SecureAuthenticator(QString username,
       password_(std::move(password)),
       allow_cleartext_(allow_cleartext) {}
 
-auto SecureAuthenticator::getUsername() const -> const vmime::string {
+auto SecureAuthenticator::getUsername() const -> vmime::string {
   return username_.toStdString();
 }
 
-auto SecureAuthenticator::getPassword() const -> const vmime::string {
+auto SecureAuthenticator::getPassword() const -> vmime::string {
   if (!allow_cleartext_) {
     auto service = getService().lock();
     if (!IsSecured(service)) {
@@ -325,8 +489,8 @@ auto SecureAuthenticator::getAcceptableMechanisms(
     const std::vector<vmime::shared_ptr<vmime::security::sasl::SASLMechanism>>&
         available,
     const vmime::shared_ptr<
-        vmime::security::sasl::SASLMechanism>& /*suggested*/) const -> const
-    std::vector<vmime::shared_ptr<vmime::security::sasl::SASLMechanism>> {
+        vmime::security::sasl::SASLMechanism>& /*suggested*/) const
+    -> std::vector<vmime::shared_ptr<vmime::security::sasl::SASLMechanism>> {
   // SASL is used for SMTP only (IMAP keeps its LOGIN command), and SMTP never
   // authenticates over a cleartext link, loopback included. vmime used to
   // refuse that itself; its SASL path does not, so offer nothing to pick.
