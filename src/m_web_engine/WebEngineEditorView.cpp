@@ -28,6 +28,7 @@
 
 #include "WebEngineEditorView.h"
 
+#include <QDateTime>
 #include <QFile>
 #include <QVBoxLayout>
 #include <QWebChannel>
@@ -181,10 +182,21 @@ WebEngineEditorView::WebEngineEditorView(const QString& session, Host host,
     awaiting_load_ = false;
     if (ok && host_.ready) host_.ready();
   });
-  // A crashed renderer took the document with it: say so, then start again.
+  // A crashed renderer took the document with it: say so, then start again
+  // -- a few times. A renderer that keeps crashing is not reloaded for ever:
+  // the editor says it failed and stays down.
   connect(page_, &QWebEnginePage::renderProcessTerminated, this,
           [this](QWebEnginePage::RenderProcessTerminationStatus status, int) {
             if (status == QWebEnginePage::NormalTerminationStatus) return;
+            const auto now = QDateTime::currentMSecsSinceEpoch();
+            if (crashes_ == 0 || now - first_crash_ms_ > kCrashWindowMs) {
+              crashes_ = 0;
+              first_crash_ms_ = now;
+            }
+            if (++crashes_ > kMaxRestarts) {
+              if (host_.message) host_.message(R"({"type":"engine.failed"})");
+              return;
+            }
             if (host_.message) host_.message(R"({"type":"engine.crashed"})");
             load();
           });

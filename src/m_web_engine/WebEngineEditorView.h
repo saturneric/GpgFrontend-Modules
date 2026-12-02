@@ -82,7 +82,13 @@ class WebEngineEditorView : public QWidget {
  private:
   void load();
 
+  /// Restarts after a renderer crash, at most this many in kCrashWindowMs.
+  static constexpr int kMaxRestarts = 3;
+  static constexpr qint64 kCrashWindowMs = 60 * 1000;
+
   Host host_;
+  int crashes_ = 0;
+  qint64 first_crash_ms_ = 0;
   QUrl index_;
   QUrl expected_main_;
   bool awaiting_load_ = false;
