@@ -1326,6 +1326,13 @@ void EMailPageView::mark_dirty() {
   // than merely unused.
   if (forensic_) return;
   dirty_ = true;
+  // Edited since a protected layer was lifted off: the bytes taken out of
+  // the original no longer say what the fields do, so the next save or send
+  // builds from the fields, as for any edited message.
+  if (!pending_replacement_.isEmpty()) {
+    pending_replacement_.fill('\0');
+    pending_replacement_.clear();
+  }
   // The inspection tabs are built from the document, and the document just
   // changed. They are not rebuilt here: that waits until one is actually
   // looked at, so typing does not pay for a full reserialization per keystroke.
@@ -3024,8 +3031,13 @@ auto EMailPageView::BuildOutgoing(EMailOutgoingMessage& out) -> bool {
   // and preserving it protected nothing while costing the message its
   // Message-ID -- which is the one handle a Sent-folder check has to search
   // on. Those are rebuilt, and FreezeOutgoing() mints the identifier.
+  //
+  // Bytes lifted out of the original (Remove Signature) that the host has not
+  // collected yet are the document too: dirty only because the host still has
+  // to take them, not edited, and a nested signature may cover them.
+  const bool edited = dirty_ && pending_replacement_.isEmpty();
   const auto reuse_source = MailShouldReuseSource(
-      source_is_original_, dirty_, forensic_, last_source_.isEmpty());
+      source_is_original_, edited, forensic_, last_source_.isEmpty());
 
   const auto result =
       FreezeOutgoing(message_, compose_, message_.body, message_.attachments,
