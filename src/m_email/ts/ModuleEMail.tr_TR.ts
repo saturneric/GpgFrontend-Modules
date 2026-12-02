@@ -3290,6 +3290,11 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <source>Close (%1)</source>
         <translation>Kapat (%1)</translation>
     </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="663"/>
+        <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
+        <translation>bir kopya %1 içine konuldu, ancak sunucu orada aranamadan önce başarısız oldu. Yeniden dosyalamadan önce klasörü kontrol edin.</translation>
+    </message>
 </context>
 <context>
     <name>EMailStructureView</name>
