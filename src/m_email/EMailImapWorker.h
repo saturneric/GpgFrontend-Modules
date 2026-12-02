@@ -192,7 +192,8 @@ Q_DECLARE_METATYPE(EMailMessagePage)
 enum class MailSentSaveOutcome : uint8_t {
   kALREADY_THERE,     ///< the server had filed a copy itself; nothing appended
   kSAVED,             ///< appended by us, and found afterwards
-  kSAVED_UNVERIFIED,  ///< appended, and we cannot prove it: no Message-ID
+  kSAVED_UNVERIFIED,  ///< appended, and we cannot prove it: no Message-ID,
+                      ///< or the session failed after the append
   kUNRESOLVED,        ///< no Sent folder could be identified
   kFAILED,            ///< the append itself failed; see the error
 };
