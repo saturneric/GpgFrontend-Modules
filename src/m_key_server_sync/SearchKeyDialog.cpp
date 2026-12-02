@@ -164,11 +164,6 @@ void SearchKeyDialog::slot_search() {
     return;
   }
 
-  auto* task = new PKSInterface(this);
-
-  connect(task, &PKSInterface::SignalKeyServerSearchResultParsed, this,
-          &SearchKeyDialog::slot_search_finished_pks);
-
   slot_set_error_message("");
   slot_set_loading(true);
   ui_->tableWidget->clearContents();
@@ -238,16 +233,31 @@ void SearchKeyDialog::slot_search() {
     return;
   }
 
-  task->Search(keyserver_url.toString(), search_type, search_value);
+  // Made only once the search is sound, and gone with its answer.
+  auto* task = new PKSInterface(this);
+  connect(task, &PKSInterface::SignalKeyServerSearchResultParsed, this,
+          &SearchKeyDialog::slot_search_finished_pks);
+  connect(task, &PKSInterface::SignalKeyServerSearchResultParsed, task,
+          &PKSInterface::deleteLater);
+
+  // The import asks the server that answered, for the key that was asked
+  // for when it was asked by fingerprint.
+  searched_server_ = keyserver_url.toString();
+  searched_fpr_ = search_type == "fpr" && search_value.size() >= 40
+                      ? search_value
+                      : QString();
+  task->Search(searched_server_, search_type, search_value);
 }
 
+// The message may be the server's or the transport's words: shown as text.
 void SearchKeyDialog::slot_set_error_message(const QString& message) {
-  ui_->errorLabel->setText("<h4 style='color:red;'>" + message + "</h4>");
+  ui_->errorLabel->setText("<h4 style='color:red;'>" + message.toHtmlEscaped() +
+                           "</h4>");
 }
 
 void SearchKeyDialog::slot_set_info_message(const QString& message) {
   // Neutral (non-red) status line for benign outcomes such as an empty result.
-  ui_->errorLabel->setText("<h4>" + message + "</h4>");
+  ui_->errorLabel->setText("<h4>" + message.toHtmlEscaped() + "</h4>");
 }
 
 void SearchKeyDialog::slot_set_loading(bool loading) {
@@ -349,14 +359,22 @@ void SearchKeyDialog::slot_import(int row, int column) {
   auto handle = keyid_item->data(kKeyHandleRole).toString();
   if (handle.isEmpty()) handle = keyid_item->text();
   FLOG_DEBUG("importing key with handle %1", handle);
-  pending_handle_ = handle;
+  // Searched by a full fingerprint: that is the key to import, whatever the
+  // server reported on the row.
+  pending_handle_ = searched_fpr_.isEmpty() ? handle : searched_fpr_;
 
   auto* task = new PKSInterface(this);
 
   connect(task, &PKSInterface::SignalKeyServerKeyLookupResult, this,
           &SearchKeyDialog::slot_lookup_finished_pks);
+  connect(task, &PKSInterface::SignalKeyServerKeyLookupResult, task,
+          &PKSInterface::deleteLater);
 
-  task->LookupKeyById(ui_->keyServerComboBox->currentText(), handle);
+  // The server the row came from, not whatever the box says now.
+  task->LookupKeyById(searched_server_.isEmpty()
+                          ? ui_->keyServerComboBox->currentText()
+                          : searched_server_,
+                      handle);
 }
 
 void SearchKeyDialog::slot_lookup_finished_pks(
@@ -367,8 +385,7 @@ void SearchKeyDialog::slot_lookup_finished_pks(
     return;
   }
 
-  FLOG_DEBUG("importing key data of size %1, data: %2", key_data.size(),
-             QString::fromUtf8(key_data));
+  FLOG_DEBUG("importing key data of size %1", key_data.size());
 
   auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
   if (channel < 0) {
