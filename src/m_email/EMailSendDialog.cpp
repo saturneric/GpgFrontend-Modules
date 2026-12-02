@@ -90,12 +90,20 @@ EMailSendDialog::EMailSendDialog(EMailOutgoingMessage message, QWidget* parent)
                                                       : account.Label());
   }
 
+  // The account the message is from, when one matches its sender; the
+  // default account otherwise. Preselecting the default regardless sent mail
+  // written as one identity through another identity's server.
   const auto preferred = EMailAccountStore::DefaultAccount();
+  int chosen = -1;
   for (int i = 0; i < accounts_.size(); ++i) {
-    if (accounts_.at(i).id != preferred.id) continue;
-    account_combo_->setCurrentIndex(i);
-    break;
+    if (accounts_.at(i).address.trimmed().compare(message_.envelope_from,
+                                                  Qt::CaseInsensitive) == 0) {
+      chosen = i;
+      break;
+    }
+    if (chosen < 0 && accounts_.at(i).id == preferred.id) chosen = i;
   }
+  if (chosen >= 0) account_combo_->setCurrentIndex(chosen);
 
   refresh_account_state();
   // Paints the three result lines in their "nothing has happened yet" state,
@@ -193,6 +201,18 @@ auto EMailSendDialog::build_summary_card() -> QWidget* {
     contents = tr("%1, %n attachment(s)", nullptr, attachments).arg(contents);
   }
   add_row(tr("Contains"))->setText(contents);
+
+  // Said every time, so that a message whose encryption failed, or was never
+  // asked for, does not go out looking like one that was protected.
+  auto* protection = add_row(tr("Protection"));
+  if (message_.encrypted) {
+    protection->setText(tr("Encrypted"));
+  } else if (message_.is_signed) {
+    protection->setText(tr("Signed, not encrypted"));
+  } else {
+    protection->setText(tr("Not encrypted or signed"));
+    gf::ui::SetLabelColor(protection, gf::ui::WarningColor(protection));
+  }
 
   qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);
   return card;
@@ -468,8 +488,8 @@ void EMailSendDialog::refresh_account_state() {
     // on a credential the application never actually keeps.
     account_detail_label_->setText(
         tr("No password is stored for this account, so nothing can be sent "
-           "through it. Set the password in Settings, under Mail Accounts, "
-           "and turn on the option to remember it."));
+           "through it. Set the password in Settings, under Mail "
+           "Accounts."));
     gf::ui::SetLabelColor(account_detail_label_,
                           gf::ui::WarningColor(account_detail_label_));
     send_button_->setEnabled(false);
@@ -684,11 +704,8 @@ void EMailSendDialog::slot_stop_sending() {
   stop_send_button_->setText(tr("Stopping..."));
 }
 
-void EMailSendDialog::closeEvent(QCloseEvent* event) {
-  if (submit_state_ != SubmitState::kSUBMITTING) {
-    QDialog::closeEvent(event);
-    return;
-  }
+auto EMailSendDialog::confirm_abandon() -> bool {
+  if (submit_state_ != SubmitState::kSUBMITTING) return true;
 
   // The bytes may already be at the server. This window is the only place the
   // answer will ever appear, so closing it now is a decision to never find
@@ -706,10 +723,7 @@ void EMailSendDialog::closeEvent(QCloseEvent* event) {
   box.setDefaultButton(wait);
   box.exec();
 
-  if (box.clickedButton() != close) {
-    event->ignore();
-    return;
-  }
+  if (box.clickedButton() != close) return false;
 
   // Recorded rather than merely dropped: an abandoned submission is exactly
   // the thing someone will later need to explain a duplicate.
@@ -717,7 +731,23 @@ void EMailSendDialog::closeEvent(QCloseEvent* event) {
   LOG_WARN(
       "send dialog closed while a submission was in flight; the outcome "
       "will not be reported");
+  return true;
+}
+
+void EMailSendDialog::closeEvent(QCloseEvent* event) {
+  if (!confirm_abandon()) {
+    event->ignore();
+    return;
+  }
   QDialog::closeEvent(event);
+}
+
+void EMailSendDialog::reject() {
+  // Esc and the Cancel/Close button arrive here, not at closeEvent(): since
+  // Qt 6.3 QDialog::done() closes the dialog with its own close event
+  // filtered out, so the guard there never saw them.
+  if (!confirm_abandon()) return;
+  QDialog::reject();
 }
 
 void EMailSendDialog::slot_stop_confirming() {

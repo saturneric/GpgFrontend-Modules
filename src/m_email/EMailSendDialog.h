@@ -110,13 +110,22 @@ class EMailSendDialog : public QDialog {
    * @brief Refuses to throw away a submission's verdict.
    *
    * While a submission is in flight this window is the only thing that will
-   * ever learn what happened to it. Esc and the window's close button both
-   * reach here, and destroying the dialog mid-submit used to discard the
-   * receipt silently -- including an ambiguous one, which is precisely the
-   * outcome a user must be told about, because resending after it delivers
-   * twice.
+   * ever learn what happened to it. The title bar's close button reaches
+   * here (Esc and Cancel reach reject()), and closing mid-submit used to
+   * discard the receipt silently -- including an ambiguous one, which is
+   * precisely the outcome a user must be told about, because resending after it
+   * delivers twice.
    */
   void closeEvent(QCloseEvent* event) override;
+
+ public slots:
+  /// Esc and the Cancel/Close button: the same guard as closeEvent().
+  void reject() override;
+
+ private:
+  /// Asks before a submission in flight is abandoned.
+  /// @return true when the window may close
+  auto confirm_abandon() -> bool;
 
  private:
   EMailOutgoingMessage message_;
