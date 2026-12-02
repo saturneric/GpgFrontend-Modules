@@ -934,6 +934,18 @@ auto TextPartToUtf8(const QByteArray& data, const QString& charset)
 void RemoveBlindCopyFields(const vmime::shared_ptr<vmime::header>& header);
 
 /**
+ * @brief Removes every Content-* field but Content-Type from @p header.
+ *
+ * For the outer header of a message being encrypted: BuildInnerPartHeader()
+ * carried those fields into the encrypted part, and left outside they tell
+ * every reader of the envelope what is inside it (an attachment's file name,
+ * say) and describe a body that is no longer there.
+ *
+ * @param header the message's top-level header
+ */
+void RemoveMovedContentFields(const vmime::shared_ptr<vmime::header>& header);
+
+/**
  * @brief The header for the inner part of a PGP/MIME encrypted message.
  *
  * Encryption wraps the original message as a part inside multipart/encrypted,

@@ -40,6 +40,7 @@
 #include <QUrl>
 #include <algorithm>
 #include <limits>
+#include <vector>
 
 #include "GFModuleTr.h"
 
@@ -2398,6 +2399,19 @@ void RemoveBlindCopyFields(const vmime::shared_ptr<vmime::header>& header) {
   if (!header) return;
   header->removeAllFields(vmime::fields::BCC);
   header->removeAllFields("Resent-Bcc");
+}
+
+void RemoveMovedContentFields(const vmime::shared_ptr<vmime::header>& header) {
+  if (!header) return;
+  std::vector<vmime::shared_ptr<vmime::headerField>> moved;
+  for (const auto& field : header->getFieldList()) {
+    const auto name = Q_SC(field->getName());
+    if (name.startsWith("Content-", Qt::CaseInsensitive) &&
+        name.compare(vmime::fields::CONTENT_TYPE, Qt::CaseInsensitive) != 0) {
+      moved.push_back(field);
+    }
+  }
+  for (const auto& field : moved) header->removeField(field);
 }
 
 auto BuildInnerPartHeader(const vmime::shared_ptr<vmime::header>& source)

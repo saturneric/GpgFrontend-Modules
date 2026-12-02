@@ -993,6 +993,40 @@ TEST_F(CryptoBoundaryTest, EncryptingDropsABccHeader) {
   EXPECT_FALSE(Get().encrypt.first().data.contains("carol@example.com"));
 }
 
+TEST_F(CryptoBoundaryTest, EncryptingLeavesNoContentFieldOutside) {
+  // A message that is one attachment: its file name and description must not
+  // stay readable in the outer header once the body is encrypted.
+  const QByteArray source =
+      "From: alice@example.com\r\n"
+      "To: bob@example.com\r\n"
+      "Subject: plan\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: application/pdf; name=\"merger-plan.pdf\"\r\n"
+      "Content-Disposition: attachment; filename=\"merger-plan.pdf\"\r\n"
+      "Content-Description: the merger plan\r\n"
+      "Content-Transfer-Encoding: base64\r\n"
+      "\r\n"
+      "JVBERi0xLjQK\r\n";
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(source, parsed));
+
+  QByteArray eml;
+  uint32_t err = 0;
+  QString capsule;
+  ASSERT_EQ(EncryptEMLData(0, QStringList{"DEADBEEF"}, parsed, source, eml, err,
+                           capsule),
+            kSUCCESS);
+
+  EXPECT_FALSE(eml.contains("merger")) << eml.constData();
+  EXPECT_TRUE(eml.contains("multipart/encrypted")) << eml.constData();
+  // ...because they travel inside, with the body they describe.
+  ASSERT_FALSE(Get().encrypt.isEmpty());
+  const auto& inner = Get().encrypt.first().data;
+  EXPECT_TRUE(inner.contains("filename=")) << inner.constData();
+  EXPECT_TRUE(inner.contains("merger-plan.pdf")) << inner.constData();
+  EXPECT_TRUE(inner.contains("Content-Description: the merger plan"));
+}
+
 TEST_F(CryptoBoundaryTest, SigningDropsABccHeader) {
   const auto source = MessageWithBcc();
   vmime::shared_ptr<vmime::message> parsed;

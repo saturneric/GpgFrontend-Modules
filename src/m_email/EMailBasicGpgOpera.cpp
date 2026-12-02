@@ -344,9 +344,9 @@ auto EncryptEMLData(int channel, const QStringList& keys,
     // The outer header is what every recipient gets, encrypted or not.
     RemoveBlindCopyFields(header);
 
-    // no Content-Transfer-Encoding
-    header->removeField(
-        header->getField(vmime::fields::CONTENT_TRANSFER_ENCODING));
+    // The Content-* fields went inside with the body (BuildInnerPartHeader),
+    // Content-Transfer-Encoding included; Content-Type is rewritten below.
+    RemoveMovedContentFields(header);
 
     auto content_type_header_field =
         header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
