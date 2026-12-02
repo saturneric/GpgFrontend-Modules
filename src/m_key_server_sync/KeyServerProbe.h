@@ -35,6 +35,17 @@
 class QNetworkAccessManager;
 
 /**
+ * @brief Stop @p reply once it has brought more than @p max_bytes.
+ *
+ * A reply is otherwise buffered whole, however much the server sends. One
+ * stopped this way finishes with an error, and ReplyTooLarge() says why.
+ */
+void CapReply(QNetworkReply* reply, qint64 max_bytes);
+
+/// Whether CapReply() stopped @p reply.
+auto ReplyTooLarge(const QNetworkReply* reply) -> bool;
+
+/**
  * @brief What a single protocol probe concluded.
  */
 enum class ProbeVerdict {

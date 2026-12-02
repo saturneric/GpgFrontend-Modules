@@ -41,6 +41,7 @@
 #include "GFModule.h"
 #include "GFModuleTr.h"
 #include "KeyServerBatchLogic.h"
+#include "KeyServerProbe.h"
 
 namespace {
 /// Matches the HKP side; without it a stalled server hangs the caller forever.
@@ -78,8 +79,9 @@ void VKSInterface::GetByFingerprint(const QString& fingerprint) {
 
   QUrl url(QString("%1/vks/v1/by-fingerprint/%2")
                .arg(target_key_server_)
-               .arg(fingerprint));
-  network_manager_->get(make_request(url));
+               .arg(QString::fromLatin1(QUrl::toPercentEncoding(fingerprint))));
+  CapReply(network_manager_->get(make_request(url)),
+           KeyServerBatchLogic::kMaxReplyBytes);
 }
 
 void VKSInterface::GetByKeyId(const QString& key_id) {
@@ -93,9 +95,11 @@ void VKSInterface::GetByKeyId(const QString& key_id) {
     return;
   }
 
-  QUrl url(
-      QString("%1/vks/v1/by-keyid/%2").arg(target_key_server_).arg(key_id));
-  network_manager_->get(make_request(url));
+  QUrl url(QString("%1/vks/v1/by-keyid/%2")
+               .arg(target_key_server_)
+               .arg(QString::fromLatin1(QUrl::toPercentEncoding(key_id))));
+  CapReply(network_manager_->get(make_request(url)),
+           KeyServerBatchLogic::kMaxReplyBytes);
 }
 
 void VKSInterface::UploadKey(const QString& key_text) {
@@ -106,7 +110,8 @@ void VKSInterface::UploadKey(const QString& key_text) {
   QJsonObject json;
   json["keytext"] = key_text;
 
-  network_manager_->post(request, QJsonDocument(json).toJson());
+  CapReply(network_manager_->post(request, QJsonDocument(json).toJson()),
+           KeyServerBatchLogic::kMaxReplyBytes);
 }
 
 void VKSInterface::on_reply_finished(QNetworkReply* reply) {
@@ -115,18 +120,31 @@ void VKSInterface::on_reply_finished(QNetworkReply* reply) {
     // such key. Said plainly, rather than as Qt's transfer error.
     const auto error = reply->error() == QNetworkReply::ContentNotFoundError
                            ? KeyServerBatchLogic::NotFoundText()
+                       : ReplyTooLarge(reply)
+                           ? GTrC::tr("The key server's reply was too large.")
                            : reply->errorString();
-    emit SignalErrorOccurred(error, reply->readAll());
+    emit SignalErrorOccurred(error,
+                             reply->read(KeyServerBatchLogic::kMaxReplyBytes));
     reply->deleteLater();
     return;
   }
 
   QUrl url = reply->url();
-  QByteArray response_data = reply->readAll();
+  QByteArray response_data = reply->read(KeyServerBatchLogic::kMaxReplyBytes);
   QJsonDocument json_response = QJsonDocument::fromJson(response_data);
 
   if (url.path().contains("/vks/v1/by-fingerprint") ||
       url.path().contains("/vks/v1/by-keyid")) {
+    // A 200 that is not a key (a captive portal's page, say) is neither
+    // kept nor taken for the key.
+    if (!KeyServerBatchLogic::LooksLikePublicKey(response_data)) {
+      emit SignalErrorOccurred(response_data.trimmed().isEmpty()
+                                   ? KeyServerBatchLogic::NotFoundText()
+                                   : KeyServerBatchLogic::NotAKeyText(),
+                               {});
+      reply->deleteLater();
+      return;
+    }
     gf::sdk::SetCacheText(GFModuleSdkContext(), GF_STORE_SESSION,
                           (cache_key_).toUtf8().constData(),
                           (QString(response_data)).toUtf8().constData(), 300);

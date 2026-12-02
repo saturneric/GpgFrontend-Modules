@@ -29,6 +29,9 @@
 #include "PKSInterface.h"
 
 #include "GFModule.h"
+#include "GFModuleTr.h"
+#include "KeyServerBatchLogic.h"
+#include "KeyServerProbe.h"
 
 namespace {
 
@@ -60,7 +63,7 @@ auto GetAlgorithmName(const QString& algo_id) -> QString {
       {"40", "SLH-DSA-SHAKE-128f"},
       {"41", "SLH-DSA-SHAKE-256s"}};
 
-  return algo_map.value(algo_id, QString("Unknown (%1)").arg(algo_id));
+  return algo_map.value(algo_id, GTrC::tr("Unknown (%1)").arg(algo_id));
 }
 
 auto GetKeySizeDescription(const QString& algo_id, const QString& key_size)
@@ -86,17 +89,18 @@ auto GetKeySizeDescription(const QString& algo_id, const QString& key_size)
   const auto bits = key_size.toInt(&ok);
   if (!ok || bits <= 0) return "-";
 
-  return QString("%1 bits").arg(bits);
+  return GTrC::tr("%1 bits").arg(bits);
 }
 
 auto GetFlagsDescription(const QString& flags) -> QString {
   QStringList descriptions;
 
-  if (flags.contains('r')) descriptions << "Revoked";
-  if (flags.contains('d')) descriptions << "Disabled";
-  if (flags.contains('e')) descriptions << "Expired";
+  if (flags.contains('r')) descriptions << GTrC::tr("Revoked");
+  if (flags.contains('d')) descriptions << GTrC::tr("Disabled");
+  if (flags.contains('e')) descriptions << GTrC::tr("Expired");
 
-  return descriptions.isEmpty() ? "Valid" : descriptions.join(", ");
+  return descriptions.isEmpty() ? GTrC::tr("Valid")
+                                : descriptions.join(GTrC::tr(", "));
 }
 
 auto Parse(const QByteArray& response) -> QList<KeyServerKeyInfo> {
@@ -178,7 +182,8 @@ PKSInterface::PKSInterface(QObject* parent)
 
 auto PKSInterface::Search(const QString& url, const QString& type,
                           const QString& value) -> void {
-  FLOG_DEBUG("searching keyserver %1 for type %2 value %3", url, type, value);
+  // Never the value itself: an address or a key the user looks for.
+  FLOG_DEBUG("searching keyserver %1 for type %2", url, type);
 
   // Fingerprints and key IDs must be looked up as a hex handle prefixed with
   // 0x; free-text (email) is percent-encoded as-is. Always use the keyserver
@@ -187,7 +192,7 @@ auto PKSInterface::Search(const QString& url, const QString& type,
   if (type == "fpr" || type == "keyid") {
     auto handle = value;
     if (handle.startsWith("0x", Qt::CaseInsensitive)) handle = handle.mid(2);
-    search_param = "0x" + handle;
+    search_param = "0x" + QString::fromLatin1(QUrl::toPercentEncoding(handle));
   } else {
     search_param = QUrl::toPercentEncoding(value);
   }
@@ -204,6 +209,7 @@ auto PKSInterface::Search(const QString& url, const QString& type,
   request.setTransferTimeout(15000);  // 15 seconds
 
   reply_ = manager_->get(request);
+  CapReply(reply_, KeyServerBatchLogic::kMaxReplyBytes);
   connect(reply_, &QNetworkReply::finished, this,
           &PKSInterface::dealing_reply_from_server);
 }
@@ -212,16 +218,21 @@ void PKSInterface::dealing_reply_from_server() {
   QByteArray buffer;
   QNetworkReply::NetworkError network_reply = reply_->error();
   if (network_reply == QNetworkReply::NoError) {
-    buffer = reply_->readAll();
+    buffer = reply_->read(KeyServerBatchLogic::kMaxReplyBytes);
   }
+  const auto error_string = ReplyTooLarge(reply_)
+                                ? GTrC::tr(
+                                      "The key server's reply was too "
+                                      "large.")
+                                : reply_->errorString();
 
-  FLOG_DEBUG("reply from key server: %1, err string: %2, reply: %3",
-             static_cast<int>(network_reply), reply_->errorString(),
-             QString::fromLatin1(buffer));
+  // The size only: the reply names keys and addresses.
+  FLOG_DEBUG("reply from key server: %1, err string: %2, size: %3",
+             static_cast<int>(network_reply), error_string, buffer.size());
 
   // Parse the response
   auto parsed_keys = Parse(buffer);
-  emit SignalKeyServerSearchResultParsed(network_reply, reply_->errorString(),
+  emit SignalKeyServerSearchResultParsed(network_reply, error_string,
                                          parsed_keys);
 }
 
@@ -233,8 +244,9 @@ void PKSInterface::LookupKeyById(const QString& url, const QString& keyid) {
   auto handle = keyid.trimmed();
   if (handle.startsWith("0x", Qt::CaseInsensitive)) handle = handle.mid(2);
 
-  QUrl url_from_remote =
-      url + "/pks/lookup?search=0x" + handle + "&op=get&options=mr";
+  QUrl url_from_remote = url + "/pks/lookup?search=0x" +
+                         QString::fromLatin1(QUrl::toPercentEncoding(handle)) +
+                         "&op=get&options=mr";
 
   auto request = QNetworkRequest(url_from_remote);
   request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -242,41 +254,33 @@ void PKSInterface::LookupKeyById(const QString& url, const QString& keyid) {
   request.setTransferTimeout(15000);
 
   auto* reply = manager_->get(request);
+  CapReply(reply, KeyServerBatchLogic::kMaxReplyBytes);
   connect(reply, &QNetworkReply::finished, this, [this, reply]() {
     QByteArray buffer;
     QNetworkReply::NetworkError network_reply = reply->error();
 
     if (network_reply == QNetworkReply::NoError) {
-      buffer = reply->readAll();
+      buffer = reply->read(KeyServerBatchLogic::kMaxReplyBytes);
     }
+    const auto error_string =
+        ReplyTooLarge(reply) ? GTrC::tr("The key server's reply was too large.")
+                             : reply->errorString();
 
     FLOG_DEBUG("key lookup reply from server: %1, err string: %2",
-               static_cast<int>(network_reply), reply->errorString());
+               static_cast<int>(network_reply), error_string);
 
-    emit SignalKeyServerKeyLookupResult(network_reply, reply->errorString(),
-                                        buffer);
+    emit SignalKeyServerKeyLookupResult(network_reply, error_string, buffer);
     reply->deleteLater();
   });
 }
 
 void PKSInterface::UploadKey(const QString& url, const QByteArray& key_data) {
   QUrl req_url(url + "/pks/add");
-  auto* q_nam = new QNetworkAccessManager(this);
 
-  // Building Post Data
+  // Form-encoded: every octet but the unreserved ones escaped, '%' and '&'
+  // included, so the key reaches the server exactly as it was armored.
   QByteArray post_data;
-
-  auto data = key_data;
-
-  data.replace("\n", "%0A");
-  data.replace("\r", "%0D");
-  data.replace("(", "%28");
-  data.replace(")", "%29");
-  data.replace("/", "%2F");
-  data.replace(":", "%3A");
-  data.replace("+", "%2B");
-  data.replace("=", "%3D");
-  data.replace(" ", "+");
+  const auto data = QUrl::toPercentEncoding(QString::fromLatin1(key_data));
 
   QNetworkRequest request(req_url);
   request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -290,7 +294,8 @@ void PKSInterface::UploadKey(const QString& url, const QByteArray& key_data) {
   post_data.append("keytext").append("=").append(data);
 
   // Send Post Data
-  QNetworkReply* reply = q_nam->post(request, post_data);
+  QNetworkReply* reply = manager_->post(request, post_data);
+  CapReply(reply, KeyServerBatchLogic::kMaxReplyBytes);
 
   connect(reply, &QNetworkReply::finished, this, [this, reply]() {
     QNetworkReply::NetworkError network_reply = reply->error();

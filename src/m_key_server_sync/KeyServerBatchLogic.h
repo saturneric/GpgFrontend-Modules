@@ -68,6 +68,24 @@ auto Normalise(const std::optional<BatchKey>& key,
  */
 auto JoinForImport(const QList<QByteArray>& blocks) -> QByteArray;
 
+/// The most a key server's reply is read to: far past any real key or search
+/// result, and a bound on what a server (or something posing as one, such
+/// as a captive portal) can make this hold.
+inline constexpr qint64 kMaxReplyBytes = 16LL * 1024 * 1024;
+
+/**
+ * @brief Whether a lookup's reply is an OpenPGP public key at all.
+ *
+ * A key server answers with an armored key block (or, rarely, binary
+ * packets). Anything else with a 200 -- a captive portal's login page, an
+ * error page -- is not a key, and must neither be imported, cached, nor
+ * taken to mean the key is published.
+ */
+auto LooksLikePublicKey(const QByteArray& data) -> bool;
+
+/// What a lookup failure says when the reply was not a key.
+auto NotAKeyText() -> QString;
+
 /// What a lookup failure says when the server simply does not have the key:
 /// not an error, and never the transport's own wording.
 auto NotFoundText() -> QString;

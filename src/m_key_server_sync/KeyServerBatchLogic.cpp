@@ -112,4 +112,18 @@ auto InterruptedSummary(int handled, int total) -> QString {
       .arg(total);
 }
 
+auto LooksLikePublicKey(const QByteArray& data) -> bool {
+  if (data.contains("-----BEGIN PGP PUBLIC KEY BLOCK-----")) return true;
+  if (data.isEmpty()) return false;
+  // Binary: the first packet is a public key (tag 6), new or old format.
+  const auto first = static_cast<quint8>(data.at(0));
+  if ((first & 0x80) == 0) return false;
+  const int tag = (first & 0x40) != 0 ? (first & 0x3f) : ((first >> 2) & 0x0f);
+  return tag == 6;
+}
+
+auto NotAKeyText() -> QString {
+  return GTrC::tr("The key server's reply was not a key.");
+}
+
 }  // namespace KeyServerBatchLogic
