@@ -216,9 +216,13 @@ To get that, set a phrase and share it privately with the person you are writing
         <translation>複製</translation>
     </message>
     <message>
-        <location filename="../ImSettingsPage.cpp" line="126"/>
         <source>Copy the phrase to the clipboard.</source>
-        <translation>將密語複製到剪貼簿。</translation>
+        <translation type="vanished">將密語複製到剪貼簿。</translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="160"/>
+        <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -274,6 +278,11 @@ To get that, set a phrase and share it privately with the person you are writing
         <location filename="../ImSettingsPage.cpp" line="260"/>
         <source>Calculating…</source>
         <translation>計算中…</translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="317"/>
+        <source>Could not be calculated</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>

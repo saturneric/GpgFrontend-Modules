@@ -141,9 +141,9 @@
     <message numerus="yes">
         <location filename="../NotePageView.cpp" line="476"/>
         <source>and %n more</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>and %n more</numerusform>
+            <numerusform>and %n more</numerusform>
         </translation>
     </message>
     <message>
@@ -610,6 +610,23 @@ Delete it?</source>
         <source>The note was not saved. The file on disk is unchanged, and your changes are still here.
 
 %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1586"/>
+        <source>Save Without Encryption?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1587"/>
+        <source>This note&apos;s file is encrypted, but the note has no encrypted version now. Saving writes it without encryption, as a .textpack file.
+
+To keep it encrypted, cancel and press Encrypt first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1593"/>
+        <source>Save Unencrypted</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

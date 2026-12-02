@@ -292,9 +292,8 @@ Publier sur %1 quand même ?</translation>
         <translation>Publication des clés arrêtée</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="302"/>
         <source>the key server also sent %1 key(s) that were not asked for; they were not imported</source>
-        <translation>Le serveur de clés a également envoyé %1 clé(s) non demandée(s) ; elles n&apos;ont pas été importées</translation>
+        <translation type="vanished">Le serveur de clés a également envoyé %1 clé(s) non demandée(s) ; elles n&apos;ont pas été importées</translation>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="312"/>
@@ -434,6 +433,14 @@ Erreur : %2</translation>
         <source>Key Server Operations</source>
         <translation>Opérations du serveur de clés</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../KeyServerSyncModule.cpp" line="309"/>
+        <source>the key server also sent %n key(s) that were not asked for; they were not imported</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="581"/>
         <source>Publish Public Key to Key Server</source>
@@ -480,9 +487,56 @@ Erreur : %2</translation>
         <translation>Les bases de données de clés ont été modifiées pendant l&apos;exécution ; l&apos;opération a donc été arrêtée après %1 clés sur %2. Aucune clé récupérée n&apos;a été importée. Veuillez la relancer.</translation>
     </message>
     <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="126"/>
+        <source>The key server&apos;s reply was not a key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../VKSInterface.cpp" line="144"/>
         <source>The key server sent a reply that could not be read.</source>
         <translation>Le serveur de clés a envoyé une réponse qui n&apos;a pas pu être lue.</translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="66"/>
+        <source>Unknown (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="92"/>
+        <source>%1 bits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="98"/>
+        <source>Revoked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="99"/>
+        <source>Disabled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="100"/>
+        <source>Expired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="102"/>
+        <source>Valid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="103"/>
+        <source>, </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="224"/>
+        <location filename="../PKSInterface.cpp" line="266"/>
+        <location filename="../VKSInterface.cpp" line="124"/>
+        <source>The key server&apos;s reply was too large.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

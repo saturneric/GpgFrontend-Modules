@@ -83,6 +83,16 @@
         <translation>Chemin</translation>
     </message>
     <message>
+        <location filename="../GnupgTab.cpp" line="123"/>
+        <source>Version: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../GnupgTab.cpp" line="324"/>
+        <source>Information about GnuPG is not available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Configurations</source>
         <translation type="obsolete">Configurations</translation>
     </message>

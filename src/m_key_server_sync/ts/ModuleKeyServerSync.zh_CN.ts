@@ -292,9 +292,8 @@ Publish to %1 anyway?</source>
         <translation>密钥发布已停止</translation>
     </message>
     <message>
-        <location filename="../KeyServerSyncModule.cpp" line="302"/>
         <source>the key server also sent %1 key(s) that were not asked for; they were not imported</source>
-        <translation>密钥服务器还发送了 %1 个未请求的密钥；这些密钥未被导入</translation>
+        <translation type="vanished">密钥服务器还发送了 %1 个未请求的密钥；这些密钥未被导入</translation>
     </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="312"/>
@@ -434,6 +433,13 @@ Error: %2</source>
         <source>Key Server Operations</source>
         <translation>密钥服务器操作</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../KeyServerSyncModule.cpp" line="309"/>
+        <source>the key server also sent %n key(s) that were not asked for; they were not imported</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <location filename="../KeyServerSyncModule.cpp" line="581"/>
         <source>Publish Public Key to Key Server</source>
@@ -480,9 +486,56 @@ Error: %2</source>
         <translation>运行期间密钥数据库发生了更改，因此在处理 %2 个密钥中的 %1 个后停止。已获取的内容均未导入。请重新启动。</translation>
     </message>
     <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="126"/>
+        <source>The key server&apos;s reply was not a key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../VKSInterface.cpp" line="144"/>
         <source>The key server sent a reply that could not be read.</source>
         <translation>密钥服务器发送了无法读取的回复。</translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="66"/>
+        <source>Unknown (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="92"/>
+        <source>%1 bits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="98"/>
+        <source>Revoked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="99"/>
+        <source>Disabled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="100"/>
+        <source>Expired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="102"/>
+        <source>Valid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="103"/>
+        <source>, </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="224"/>
+        <location filename="../PKSInterface.cpp" line="266"/>
+        <location filename="../VKSInterface.cpp" line="124"/>
+        <source>The key server&apos;s reply was too large.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

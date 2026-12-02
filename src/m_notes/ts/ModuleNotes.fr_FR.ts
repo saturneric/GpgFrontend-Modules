@@ -621,6 +621,23 @@ La supprimer ?</translation>
 %1</translation>
     </message>
     <message>
+        <location filename="../NotePageView.cpp" line="1586"/>
+        <source>Save Without Encryption?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1587"/>
+        <source>This note&apos;s file is encrypted, but the note has no encrypted version now. Saving writes it without encryption, as a .textpack file.
+
+To keep it encrypted, cancel and press Encrypt first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1593"/>
+        <source>Save Unencrypted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../NotePageView.cpp" line="1579"/>
         <source>This note has unsaved changes. Save them before closing?</source>
         <translation>Cette note contient des modifications non enregistrées. Les enregistrer avant de fermer ?</translation>

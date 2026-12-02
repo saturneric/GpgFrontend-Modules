@@ -759,6 +759,11 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <translation>%1, posta programlarının kendi web sayfası üzerinden oturum açmasını ister; GpgFrontend bunu henüz yapamaz. Oturum açma yalnızca hesabınız uygulama parolasına izin veriyorsa çalışır.</translation>
     </message>
     <message>
+        <location filename="../EMailAccountWizard.cpp" line="764"/>
+        <source>Found in DNS for %1, pointing to a server in another domain (%2). Continue only if that is your mail provider.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../EMailAccountWizard.cpp" line="759"/>
         <source>Partly found in DNS for %1, partly guessed</source>
         <translation>%1 için kısmen DNS&apos;te bulundu, kısmen tahmin edildi</translation>
@@ -1379,9 +1384,8 @@ Yeniden denemek için Yenile&apos;yi kullanın.</translation>
         <translation>AYRINTILAR</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="378"/>
         <source>Decrypt</source>
-        <translation>Şifresini çöz</translation>
+        <translation type="vanished">Şifresini çöz</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="380"/>
@@ -1389,14 +1393,12 @@ Yeniden denemek için Yenile&apos;yi kullanın.</translation>
         <translation>ALICI</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="382"/>
         <source>Sign</source>
-        <translation>İmzala</translation>
+        <translation type="vanished">İmzala</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="385"/>
         <source>Verify</source>
-        <translation>Doğrula</translation>
+        <translation type="vanished">Doğrula</translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="387"/>
@@ -1404,14 +1406,29 @@ Yeniden denemek için Yenile&apos;yi kullanın.</translation>
         <translation>İMZALAYAN</translation>
     </message>
     <message>
+        <location filename="../EMailModule.cpp" line="526"/>
+        <source>Check before sending</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../EMailModule.cpp" line="524"/>
         <source>Check before exporting</source>
         <translation>Dışa aktarmadan önce kontrol et</translation>
     </message>
     <message>
+        <location filename="../EMailModule.cpp" line="530"/>
+        <source>Something about this message is worth checking before you send it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../EMailModule.cpp" line="525"/>
         <source>Something about this message is worth checking before you save it.</source>
         <translation>Bu iletide kaydetmeden önce kontrol etmeye değer bir şey var.</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="543"/>
+        <source>Continue to Send</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../EMailModule.cpp" line="552"/>
@@ -1640,11 +1657,10 @@ Sorun sürerse teknik desteğe başvurmayı veya belgelere bakmayı değerlendir
         <translation>Birden fazla adresi &quot;;&quot; ile ayırın</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="579"/>
         <source>%1.
 
 Blind recipients are never written into the message: a Bcc header would tell every recipient who was blind-copied. They are used to choose encryption recipients and are not saved with the file.</source>
-        <translation>%1.
+        <translation type="vanished">%1.
 
 Gizli alıcılar iletiye hiç yazılmaz: bir Bcc başlığı her alıcıya gizli kopyanın kime gittiğini gösterirdi. Şifreleme alıcılarını seçmek için kullanılırlar ve dosyayla birlikte kaydedilmezler.</translation>
     </message>
@@ -2109,6 +2125,15 @@ Remove the signature and make it an ordinary message?</source>
         <translation type="vanished">Biçimlendirilmişi Göster</translation>
     </message>
     <message>
+        <location filename="../EMailPageView.cpp" line="579"/>
+        <source>%1.
+
+Blind recipients are never written into the message: a Bcc header would tell every recipient who was blind-copied. They are not saved with the file, and they do not choose encryption keys.
+
+An encrypted message lists the key ID of every key it was encrypted to, where every recipient can read it. Encrypting to a blind recipient&apos;s key therefore reveals that they received it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../EMailPageView.cpp" line="2149"/>
         <source>Restart to Show Preview</source>
         <translation>Önizlemeyi Göstermek için Yeniden Başlat</translation>
@@ -2329,6 +2354,23 @@ The signature is discarded and the message becomes an ordinary, unsigned one. Th
         <source>Show every attachment</source>
         <translation>Tüm ekleri göster</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../EMailPageView.cpp" line="3560"/>
+        <source>Saved %n file(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3611"/>
+        <source>Cannot Save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3612"/>
+        <source>This message could not be assembled from what is in the window, most often because an attachment could not be encoded. Saving now would write an older version of it, so nothing was saved. Your changes are still here.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>E-Mail Message (*.eml);;All Files (*)</source>
         <translation type="vanished">E-posta iletisi (*.eml);;Tüm dosyalar (*)</translation>
@@ -2485,14 +2527,12 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
 %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3531"/>
         <source>Saved 1 file.</source>
-        <translation>1 dosya kaydedildi.</translation>
+        <translation type="vanished">1 dosya kaydedildi.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3532"/>
         <source>Saved %1 files.</source>
-        <translation>%1 dosya kaydedildi.</translation>
+        <translation type="vanished">%1 dosya kaydedildi.</translation>
     </message>
     <message>
         <location filename="../EMailViewLayout.cpp" line="122"/>
@@ -2859,15 +2899,20 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <source>no key found</source>
         <translation>anahtar bulunamadı</translation>
     </message>
-    <message>
+    <message numerus="yes">
         <location filename="../EMailSecurityView.cpp" line="563"/>
-        <source>1 key</source>
-        <translation>1 anahtar</translation>
+        <source>%n key(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
-        <location filename="../EMailSecurityView.cpp" line="563"/>
+        <source>1 key</source>
+        <translation type="vanished">1 anahtar</translation>
+    </message>
+    <message>
         <source>%1 keys</source>
-        <translation>%1 anahtar</translation>
+        <translation type="vanished">%1 anahtar</translation>
     </message>
     <message>
         <location filename="../EMailSecurityView.cpp" line="578"/>
@@ -2990,6 +3035,26 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>İçerir</translation>
     </message>
     <message>
+        <location filename="../EMailSendDialog.cpp" line="207"/>
+        <source>Protection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="209"/>
+        <source>Encrypted</source>
+        <translation>Şifrelenmiş</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="211"/>
+        <source>Signed, not encrypted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="213"/>
+        <source>Not encrypted or signed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location filename="../EMailSendDialog.cpp" line="218"/>
         <source>Send using</source>
         <translation>Şununla gönder</translation>
@@ -3046,9 +3111,13 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>Giden bir hesap yapılandırılmamış.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="470"/>
         <source>No password is stored for this account, so nothing can be sent through it. Set the password in Settings, under Mail Accounts, and turn on the option to remember it.</source>
-        <translation>Bu hesap için saklanmış bir parola yok, bu yüzden bu hesap üzerinden hiçbir şey gönderilemez. Parolayı Ayarlar&apos;da, E-posta Hesapları altında belirleyin ve parolayı hatırlama seçeneğini açın.</translation>
+        <translation type="vanished">Bu hesap için saklanmış bir parola yok, bu yüzden bu hesap üzerinden hiçbir şey gönderilemez. Parolayı Ayarlar&apos;da, E-posta Hesapları altında belirleyin ve parolayı hatırlama seçeneğini açın.</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="490"/>
+        <source>No password is stored for this account, so nothing can be sent through it. Set the password in Settings, under Mail Accounts.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../EMailSendDialog.cpp" line="480"/>
@@ -3296,6 +3365,11 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <location filename="../EMailStructureView.cpp" line="273"/>
         <source>signature %1</source>
         <translation>imza %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailStructureView.cpp" line="308"/>
+        <source>Where the signature sits in the message, not whether it is valid. The Security tab shows that.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../EMailStructureView.cpp" line="307"/>
@@ -3650,9 +3724,6 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <source>Configure a mail account with IMAP enabled in Settings first.</source>
         <translation>Önce Ayarlar&apos;da IMAP etkin bir e-posta hesabı yapılandırın.</translation>
     </message>
-</context>
-<context>
-    <name>QObject</name>
     <message>
         <location filename="../EMailHelper.cpp" line="2023"/>
         <source>On %1, %2 wrote:</source>
@@ -3728,10 +3799,63 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <source>Not everything is signed</source>
         <translation>Her şey imzalı değil</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2262"/>
+        <source>%n part(s) of this message sit outside the signature. They arrived unauthenticated and could have been added or changed by anyone in the path.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2309"/>
+        <source>This message carries %n OpenPGP public key(s). A key arriving in a message proves nothing about who sent it: anyone can attach any key, including one they made for the name on the From line.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2319"/>
+        <source>This message carries %n signature file(s) that are not part of its own signed structure. Opening the message does not check them; they sign something else.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2331"/>
+        <source>This message carries a Bcc header naming %n recipient(s). Anyone who received it can see who was blind-copied.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2365"/>
+        <source>%n part(s) of this message would go out without the signature covering them.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2205"/>
+        <location filename="../EMailHelper.cpp" line="2388"/>
+        <source>Blind recipients may be identifiable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2389"/>
+        <source>This message is encrypted and has %n blind recipient(s). An encrypted message lists the key ID of every key it was encrypted to, and every recipient can read that list. If a blind recipient&apos;s key was used, everyone who receives the message can tell they got it.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailHelper.cpp" line="2398"/>
+        <source>%n blind recipient(s) will receive this message without appearing anywhere in it.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>%1 part(s) of this message sit outside the signature. They arrived unauthenticated and could have been added or changed by anyone in the path.</source>
-        <translation>%1 parça bu iletide imzanın dışında duruyor. Kimlik doğrulaması olmadan ulaştı ve iletim yolundaki herkes tarafından eklenmiş veya değiştirilmiş olabilir.</translation>
+        <translation type="vanished">%1 parça bu iletide imzanın dışında duruyor. Kimlik doğrulaması olmadan ulaştı ve iletim yolundaki herkes tarafından eklenmiş veya değiştirilmiş olabilir.</translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2219"/>
@@ -3749,9 +3873,8 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>Açık anahtar ekli</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2252"/>
         <source>This message carries %1 OpenPGP public key(s). A key arriving in a message proves nothing about who sent it: anyone can attach any key, including one they made for the name on the From line.</source>
-        <translation>Bu ileti %1 OpenPGP açık anahtarı taşıyor. İletide gelen bir anahtar, onu kimin gönderdiği hakkında hiçbir şey kanıtlamaz: herkes herhangi bir anahtarı ekleyebilir, Kimden satırındaki ad için kendisinin ürettiği bir anahtar dahil.</translation>
+        <translation type="vanished">Bu ileti %1 OpenPGP açık anahtarı taşıyor. İletide gelen bir anahtar, onu kimin gönderdiği hakkında hiçbir şey kanıtlamaz: herkes herhangi bir anahtarı ekleyebilir, Kimden satırındaki ad için kendisinin ürettiği bir anahtar dahil.</translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2261"/>
@@ -3759,9 +3882,8 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>Ayrık imza ekli</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2262"/>
         <source>This message carries %1 signature file(s) that are not part of its own signed structure. Opening the message does not check them; they sign something else.</source>
-        <translation>Bu ileti, kendi imzalı yapısının parçası olmayan %1 imza dosyası taşıyor. İletiyi açmak bunları kontrol etmez; başka bir şeyi imzalarlar.</translation>
+        <translation type="vanished">Bu ileti, kendi imzalı yapısının parçası olmayan %1 imza dosyası taşıyor. İletiyi açmak bunları kontrol etmez; başka bir şeyi imzalarlar.</translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2272"/>
@@ -3769,9 +3891,8 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>Gizli kopya alıcıları görünür</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2273"/>
         <source>This message carries a Bcc header naming %1 recipient(s). Anyone who received it can see who was blind-copied.</source>
-        <translation>Bu ileti, %1 alıcı belirten bir Bcc başlığı taşıyor. Onu alan herkes kime gizli kopya gönderildiğini görebilir.</translation>
+        <translation type="vanished">Bu ileti, %1 alıcı belirten bir Bcc başlığı taşıyor. Onu alan herkes kime gizli kopya gönderildiğini görebilir.</translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2289"/>
@@ -3789,9 +3910,8 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>Bazı parçalar imzalı değil</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2307"/>
         <source>%1 part(s) of this message would go out without the signature covering them.</source>
-        <translation>Bu iletinin %1 parçası, imzanın kapsamı dışında gönderilecek.</translation>
+        <translation type="vanished">Bu iletinin %1 parçası, imzanın kapsamı dışında gönderilecek.</translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2316"/>
@@ -3799,9 +3919,8 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <translation>Gizli kopya alıcıları</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2317"/>
         <source>%1 blind recipient(s) will be included in encryption but will not appear anywhere in the message.</source>
-        <translation>%1 gizli kopya alıcısı şifrelemeye dahil edilecek, ancak iletinin hiçbir yerinde görünmeyecek.</translation>
+        <translation type="vanished">%1 gizli kopya alıcısı şifrelemeye dahil edilecek, ancak iletinin hiçbir yerinde görünmeyecek.</translation>
     </message>
     <message>
         <location filename="../EMailHelper.cpp" line="2324"/>

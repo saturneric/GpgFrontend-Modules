@@ -216,9 +216,13 @@ Per ottenere ciò, imposta una frase e condividila privatamente con la persona a
         <translation>Copia</translation>
     </message>
     <message>
-        <location filename="../ImSettingsPage.cpp" line="126"/>
         <source>Copy the phrase to the clipboard.</source>
-        <translation>Copia la frase negli appunti.</translation>
+        <translation type="vanished">Copia la frase negli appunti.</translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="160"/>
+        <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -274,6 +278,11 @@ Per ottenere ciò, imposta una frase e condividila privatamente con la persona a
         <location filename="../ImSettingsPage.cpp" line="260"/>
         <source>Calculating…</source>
         <translation>Calcolo in corso…</translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="317"/>
+        <source>Could not be calculated</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>

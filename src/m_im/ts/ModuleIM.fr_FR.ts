@@ -216,9 +216,13 @@ Pour y parvenir, définissez une phrase et partagez-la en privé avec votre corr
         <translation>Copier</translation>
     </message>
     <message>
-        <location filename="../ImSettingsPage.cpp" line="126"/>
         <source>Copy the phrase to the clipboard.</source>
-        <translation>Copier la phrase dans le presse-papiers.</translation>
+        <translation type="vanished">Copier la phrase dans le presse-papiers.</translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="160"/>
+        <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../ImSettingsPage.cpp" line="130"/>
@@ -274,6 +278,11 @@ Pour y parvenir, définissez une phrase et partagez-la en privé avec votre corr
         <location filename="../ImSettingsPage.cpp" line="260"/>
         <source>Calculating…</source>
         <translation>Calcul en cours…</translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="317"/>
+        <source>Could not be calculated</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 </TS>
