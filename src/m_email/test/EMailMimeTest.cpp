@@ -264,6 +264,18 @@ TEST(EMailMimeTest, NoAttachmentsProducesTheSameBytesAsBefore) {
   EXPECT_FALSE(via_mime.contains("multipart/mixed"));
 }
 
+// The body is not written as flowed text (RFC 3676), so it must not say it
+// is: a reader would join a line ending in a space to the next one.
+TEST(EMailMimeTest, TheBodyIsNotDeclaredFlowed) {
+  QByteArray plain;
+  QByteArray mime;
+  ASSERT_EQ(BuildPlainTextEML(BasicMeta(), "Dear \nBob", plain), 0);
+  ASSERT_EQ(BuildMimeEML(BasicMeta(), "Dear \nBob", {}, mime), 0);
+  EXPECT_FALSE(plain.toLower().contains("format=flowed"))
+      << plain.toStdString();
+  EXPECT_FALSE(mime.toLower().contains("format=flowed")) << mime.toStdString();
+}
+
 TEST(EMailMimeTest, AttachmentsRoundTripThroughMultipartMixed) {
   const QByteArray pdf("%PDF-1.4 fake pdf bytes");
   const QList<EMailAttachment> attachments{
