@@ -652,11 +652,18 @@ void EMailSendDialog::handle_sent_saved(quint64 seq,
       // asserting something we did not check.
       confirm_state_ = ConfirmState::kUNAVAILABLE;
       confirm_note_ =
-          tr("a copy was put in %1, but it cannot be looked up afterwards: "
-             "this message carries no Message-ID. A message sent exactly as it "
-             "arrived is never given one, because adding it would change bytes "
-             "a signature may cover.")
-              .arg(folder);
+          message_.message_id.trimmed().isEmpty()
+              ? tr("a copy was put in %1, but it cannot be looked up "
+                   "afterwards: this message carries no Message-ID. A message "
+                   "sent exactly as it arrived is never given one, because "
+                   "adding it would change bytes a signature may cover.")
+                    .arg(folder)
+              // The server took the copy, then failed before it could be
+              // read back.
+              : tr("a copy was put in %1, but the server failed before it "
+                   "could be looked up there. Check the folder before filing "
+                   "it again.")
+                    .arg(folder);
       break;
 
     case MailSentSaveOutcome::kUNRESOLVED:

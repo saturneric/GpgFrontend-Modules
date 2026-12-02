@@ -110,6 +110,10 @@ class FakeImapServer : public QTcpServer {
   /// rather than only that the command was sent.
   bool appended = false;
 
+  /// Every command after a successful APPEND is answered NO: a session that
+  /// fails between filing a copy and reading it back.
+  bool refuse_after_append = false;
+
   /// The literal an APPEND carried, byte for byte. The whole point of the
   /// stream overload is that these octets are untouched, so a test has to be
   /// able to compare them.
@@ -191,7 +195,9 @@ class FakeImapServer : public QTcpServer {
 
       QByteArray out;
 
-      if (verb == "CAPABILITY") {
+      if (refuse_after_append && appended && verb != "LOGOUT") {
+        out += (tag + " NO refused\r\n").toUtf8();
+      } else if (verb == "CAPABILITY") {
         out += "* CAPABILITY IMAP4rev1 SPECIAL-USE\r\n";
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "LOGIN") {

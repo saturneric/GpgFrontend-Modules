@@ -857,6 +857,24 @@ TEST_F(EMailImapNetTest, AMessageWithNoIdIsFiledButReportedUnverified) {
   EXPECT_EQ(outcome, MailSentSaveOutcome::kSAVED_UNVERIFIED);
 }
 
+TEST_F(EMailImapNetTest, AFailureAfterTheAppendIsNotAFailureToFile) {
+  worker_.ListFolders(2);
+  server_.search_finds = false;
+  // The copy is accepted, then the read-back and the close are refused.
+  server_.refuse_after_append = true;
+
+  MailSentSaveOutcome outcome{};
+  QObject::connect(&worker_, &EMailImapWorker::SignalSentSaved, &worker_,
+                   [&](quint64, MailSentSaveOutcome o, const QString&,
+                       const MailError&) { outcome = o; });
+
+  worker_.SaveToSentFolder(3, "filed-1@example.org", SentCopyEml());
+
+  // Filed, only not confirmed: "failed" would have the user file it again.
+  EXPECT_TRUE(server_.appended);
+  EXPECT_EQ(outcome, MailSentSaveOutcome::kSAVED_UNVERIFIED);
+}
+
 TEST_F(EMailImapNetTest, FilingACopyIsTheOnlyThingOpenedForWriting) {
   worker_.ListFolders(2);
   server_.search_finds = false;

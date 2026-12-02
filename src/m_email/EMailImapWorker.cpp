@@ -1023,6 +1023,10 @@ void EMailImapWorker::SaveToSentFolder(quint64 seq, const QString& message_id,
   // over the resolved name -- losing the one fact the user needs to go and
   // look for the message themselves.
   QString path;
+  // Once the server accepted the copy, a failure after it (the read-back, the
+  // close) is not a failure to file it: reported as one, the user would file
+  // a second copy by hand.
+  bool appended = false;
 
   try {
     path = ResolveSentFolder();
@@ -1060,6 +1064,7 @@ void EMailImapWorker::SaveToSentFolder(quint64 seq, const QString& message_id,
     // on a folder nobody reads.
     folder->addMessage(input, static_cast<size_t>(eml.size()),
                        vmime::net::message::FLAG_SEEN, nullptr, nullptr);
+    appended = true;
 
     // Read back rather than trusted. The append reported success, but what
     // matters to the user is that the copy is findable in the folder, and a
@@ -1078,6 +1083,12 @@ void EMailImapWorker::SaveToSentFolder(quint64 seq, const QString& message_id,
         if (folder->isOpen()) folder->close(false);
       } catch (...) {
       }
+    }
+
+    if (appended) {
+      emit SignalSentSaved(seq, MailSentSaveOutcome::kSAVED_UNVERIFIED, path,
+                           {});
+      return;
     }
 
     // Reported as a failure to FILE the message, never as a failure to send
