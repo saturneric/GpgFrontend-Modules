@@ -37,3 +37,7 @@ class QWidget;
 /// something worth saying. false: they chose not to write the file.
 auto EMailConfirmExport(QWidget* parent, const EMailExportCheck& check)
     -> bool;
+
+/// The same look before a message is handed to the send dialog. false: they
+/// chose not to send it.
+auto EMailConfirmSend(QWidget* parent, const EMailExportCheck& check) -> bool;

@@ -573,6 +573,15 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// pristine. The two answer different questions and diverge the moment an
   /// opened message is edited.
   bool document_is_received_{false};
+  /// Whether the document had no Message-ID when it was loaded, i.e. nobody
+  /// has sent it yet. Decided at load and kept, like document_is_received_:
+  /// collect_fields() mints a Message-ID as soon as a draft has a sender, so
+  /// asking "has it got one?" later made a reply being written look like a
+  /// received message, and its Send button vanished.
+  bool loaded_without_id_{false};
+  /// The last SaveToSource() could not build the message and handed back
+  /// the previous bytes instead; PrepareSave() refuses to write those.
+  bool serialize_failed_{false};
   /// Whether @ref last_source_ holds bytes this program did NOT produce --
   /// a message as it was loaded, or an entity lifted out of one. Only those
   /// may be submitted verbatim; bytes our own serializer wrote carry nothing
