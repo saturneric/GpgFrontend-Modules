@@ -69,4 +69,6 @@ class SearchKeyDialog : public QDialog, public gf::ui::DialogWidget {
  private:
   std::shared_ptr<Ui_SearchKeyDialog> ui_;
   QString pending_handle_;  ///< the key the last import asked for
+  QString searched_server_;  ///< where the rows on show came from
+  QString searched_fpr_;     ///< the fingerprint searched for, if one was
 };
