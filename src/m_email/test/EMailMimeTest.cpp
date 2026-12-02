@@ -717,6 +717,24 @@ TEST(EMailMimeTest, InnerPartHeaderKeepsMultipartBoundary) {
   EXPECT_TRUE(header.contains("boundary="));
 }
 
+TEST(EMailMimeTest, InnerPartHeaderMarksItsHeadersAsProtected) {
+  // Encryption hides the outer Subject; the decrypt applies the inner
+  // headers only when the part is marked, so an unmarked one decrypted to a
+  // message whose subject was "...".
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(
+      ParseLiteral("From: a@example.com\n"
+                   "Subject: the real subject\n"
+                   "\n"
+                   "body\n",
+                   message));
+
+  const auto header = BuildInnerPartHeader(message->getHeader());
+  EXPECT_TRUE(header.contains("protected-headers=")) << header.constData();
+  EXPECT_TRUE(header.contains("text/plain")) << header.constData();
+  EXPECT_TRUE(header.contains("Subject: the real subject"));
+}
+
 TEST(EMailMimeTest, InnerPartHeaderDropsRoutingAndTraceHeaders) {
   vmime::shared_ptr<vmime::message> message;
   ASSERT_TRUE(

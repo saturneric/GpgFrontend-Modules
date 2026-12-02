@@ -130,11 +130,15 @@ auto SignEMLData(int channel, const QString& key,
  * @param channel GPG context channel
  * @param raw the message, exactly as it is to be judged
  * @param out receives everything this pass found
+ * @param shown_from the sender the message will be SHOWN under when @p raw
+ *   names none itself: the outer, unauthenticated From of a message that was
+ *   decrypted to get @p raw. Every signer is checked against it, so a valid
+ *   signature by anyone cannot read as good under a sender it never matched.
  * @return kSUCCESS, or one of the EMailGpgOperaResult failures
  */
 auto VerifyEMLMessage(int channel, const QByteArray& raw,
-                      EMailVerificationResult& out, QString& error_string)
-    -> int;
+                      EMailVerificationResult& out, QString& error_string,
+                      const QString& shown_from = {}) -> int;
 
 /**
  * @brief
