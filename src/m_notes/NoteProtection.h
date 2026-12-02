@@ -60,16 +60,29 @@ struct ProtectionConfig {
   void Normalise();
 };
 
+/// The key packets of one ciphertext, as far as they say who can read it.
+struct KeyPackets {
+  /// Primary fingerprints (upper case) of the certificates owning the keys
+  /// the named packets are for, when this key database has them.
+  QStringList readers;
+  /// Packets naming a key here whose certificate the host did not say (a
+  /// host older than GFGpgRecipientRow::primary_fingerprint).
+  qsizetype unresolved = 0;
+  /// Packets naming no key at all (the key ids withheld, as gpg's
+  /// throw-keyids does): each may be any reader's.
+  qsizetype hidden = 0;
+};
+
 /**
  * @brief Whether an encryption to @p config reached every reader, from the
- * key packets of the ciphertext: @p named those naming a key found here,
- * @p hidden those naming none (the key ids withheld, as gpg's throw-keyids
- * does). A packet names a reader's encryption subkey, not the key the reader
- * was chosen by, so packets are counted, not matched; a hidden one may be
- * any reader's. A passphrase snapshot has no key packets to count.
+ * key packets of the ciphertext. A reader counts when a named packet is for
+ * its certificate; the readers left over must be covered by the hidden and
+ * unresolved packets. A packet for a key that is not a reader (gpg.conf's
+ * encrypt-to, say) covers nobody. A passphrase snapshot has no key packets
+ * to count.
  */
-auto EveryReaderHasAPacket(const ProtectionConfig& config, qsizetype named,
-                           qsizetype hidden) -> bool;
+auto EveryReaderHasAPacket(const ProtectionConfig& config,
+                           const KeyPackets& packets) -> bool;
 
 /// What is known of a key here (GFGpgKeyPrimaryUid).
 struct KeyFacts {

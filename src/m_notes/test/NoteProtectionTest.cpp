@@ -64,14 +64,32 @@ TEST(NoteProtectionTest, TheSameSelectionInAnotherOrderIsTheSameReaders) {
 TEST(NoteProtectionTest, HiddenKeyPacketsCanBeAnyReaders) {
   const auto two = ProtectionConfig::ForCheckedKeys({kAlice, kBob});
   // Named packets, one per reader.
-  EXPECT_TRUE(EveryReaderHasAPacket(two, 2, 0));
+  EXPECT_TRUE(EveryReaderHasAPacket(two, {.readers = {kAlice, kBob}}));
   // The key ids withheld (throw-keyids): the packets are still there.
-  EXPECT_TRUE(EveryReaderHasAPacket(two, 0, 2));
-  EXPECT_TRUE(EveryReaderHasAPacket(two, 1, 1));
+  EXPECT_TRUE(EveryReaderHasAPacket(two, {.hidden = 2}));
+  EXPECT_TRUE(EveryReaderHasAPacket(two, {.readers = {kBob}, .hidden = 1}));
   // One packet short, named or not: a reader was left out.
-  EXPECT_FALSE(EveryReaderHasAPacket(two, 1, 0));
-  EXPECT_FALSE(EveryReaderHasAPacket(two, 0, 1));
+  EXPECT_FALSE(EveryReaderHasAPacket(two, {.readers = {kAlice}}));
+  EXPECT_FALSE(EveryReaderHasAPacket(two, {.hidden = 1}));
   // A passphrase snapshot has no key packets at all.
+  EXPECT_TRUE(EveryReaderHasAPacket(ProtectionConfig::ForCheckedKeys({}), {}));
+}
+
+TEST(NoteProtectionTest, APacketForAnotherKeyDoesNotStandInForAReader) {
+  const auto two = ProtectionConfig::ForCheckedKeys({kAlice, kBob});
+  const QString carol = u"CCCC000000000000000000000000000000000003"_s;
+  // gpg.conf's encrypt-to added Carol while Bob was dropped: two packets,
+  // but Bob cannot read it.
+  EXPECT_FALSE(EveryReaderHasAPacket(two, {.readers = {kAlice, carol}}));
+  // Matched whatever the case the host gives.
   EXPECT_TRUE(
-      EveryReaderHasAPacket(ProtectionConfig::ForCheckedKeys({}), 0, 0));
+      EveryReaderHasAPacket(two, {.readers = {kAlice.toLower(), kBob, carol}}));
+}
+
+TEST(NoteProtectionTest, AHostThatDoesNotNameCertificatesIsCountedOnly) {
+  const auto two = ProtectionConfig::ForCheckedKeys({kAlice, kBob});
+  EXPECT_TRUE(EveryReaderHasAPacket(two, {.unresolved = 2}));
+  EXPECT_TRUE(
+      EveryReaderHasAPacket(two, {.readers = {kAlice}, .unresolved = 1}));
+  EXPECT_FALSE(EveryReaderHasAPacket(two, {.unresolved = 1}));
 }

@@ -46,10 +46,13 @@ void ProtectionConfig::Normalise() {
   recipients.removeDuplicates();
 }
 
-auto EveryReaderHasAPacket(const ProtectionConfig& config, qsizetype named,
-                           qsizetype hidden) -> bool {
-  if (config.recipients.isEmpty()) return true;
-  return named + hidden >= config.recipients.size();
+auto EveryReaderHasAPacket(const ProtectionConfig& config,
+                           const KeyPackets& packets) -> bool {
+  qsizetype missing = 0;
+  for (const auto& reader : config.recipients) {
+    if (!packets.readers.contains(reader, Qt::CaseInsensitive)) ++missing;
+  }
+  return missing <= packets.hidden + packets.unresolved;
 }
 
 }  // namespace gf::notes

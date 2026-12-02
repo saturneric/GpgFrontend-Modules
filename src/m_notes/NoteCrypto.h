@@ -83,6 +83,8 @@ struct FileRecipient {
   bool hidden = false;      ///< the file does not say whose key it is
   bool found = false;       ///< the key is in this key database
   bool has_secret = false;  ///< and can open the file here
+  /// The certificate owning that key (upper case); empty when unknown.
+  QString primary_fingerprint;
 };
 
 /// Who an encrypted file is for: the keys it names, and whether a password

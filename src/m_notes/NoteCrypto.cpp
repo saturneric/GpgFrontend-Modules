@@ -44,6 +44,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
+#include <cstddef>
 
 using namespace Qt::StringLiterals;
 
@@ -109,6 +110,12 @@ auto ReadersOf(int channel, const QByteArray& file) -> FileReaders {
     r.hidden = row->hidden != 0;
     r.found = row->key_found != 0;
     r.has_secret = row->has_secret != 0;
+    if (row->struct_size >= offsetof(GFGpgRecipientRow, primary_fingerprint) +
+                                sizeof(row->primary_fingerprint) &&
+        row->primary_fingerprint != nullptr) {
+      r.primary_fingerprint =
+          QString::fromUtf8(row->primary_fingerprint).toUpper();
+    }
     readers.keys << r;
   }
   GFGpgRecipientRelease(GFModuleSdkContext(), list);
@@ -120,14 +127,17 @@ namespace {
 /// Whether every reader of @p config got a key packet in @p file.
 auto ReachesEveryReader(int channel, const ProtectionConfig& config,
                         const QByteArray& file) -> bool {
-  const auto keys = ReadersOf(channel, file).keys;
-  const auto named = std::count_if(
-      keys.cbegin(), keys.cend(),
-      [](const FileRecipient& r) { return r.found && !r.hidden; });
-  const auto hidden =
-      std::count_if(keys.cbegin(), keys.cend(),
-                    [](const FileRecipient& r) { return r.hidden; });
-  return EveryReaderHasAPacket(config, named, hidden);
+  KeyPackets packets;
+  for (const auto& r : ReadersOf(channel, file).keys) {
+    if (r.hidden) {
+      ++packets.hidden;
+    } else if (r.found && r.primary_fingerprint.isEmpty()) {
+      ++packets.unresolved;
+    } else if (r.found) {
+      packets.readers << r.primary_fingerprint;
+    }
+  }
+  return EveryReaderHasAPacket(config, packets);
 }
 
 }  // namespace
@@ -214,8 +224,8 @@ auto Encrypt(int channel, const ProtectionConfig& config,
   if (!r.ok) return r;
   r.data = result.DataCopy();
 
-  // And each one got a packet. A packet names the encryption subkey, so this
-  // counts them rather than matching primary fingerprints.
+  // And each one got a packet, matched by the certificate owning the key
+  // the packet is for.
   if (!config.recipients.isEmpty()) {
     if (!ReachesEveryReader(channel, config, r.data)) {
       r.ok = false;
