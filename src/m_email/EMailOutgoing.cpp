@@ -209,6 +209,16 @@ auto MailTopLevelType(const QByteArray& eml) -> QString {
                           : QStringLiteral("text/plain");
 }
 
+auto MailBytesToSave(const QByteArray& bytes, bool forensic) -> QByteArray {
+  if (forensic) return bytes;
+  // Normalised to LF first: the document may already hold CRLF, and
+  // expanding every "\n" then makes CRCRLF.
+  auto text = bytes;
+  text.replace("\r\n", "\n");
+  text.replace("\n", "\r\n");
+  return text;
+}
+
 auto MailShouldReuseSource(bool source_is_original, bool dirty, bool forensic,
                            bool source_empty) -> bool {
   if (source_empty) return false;

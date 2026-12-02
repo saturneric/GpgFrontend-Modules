@@ -635,6 +635,13 @@ TEST(EMailOutgoingTest, ThereIsNothingToReuseWhenNoBytesAreStored) {
   EXPECT_FALSE(MailShouldReuseSource(true, false, true, true));
 }
 
+TEST(EMailOutgoingTest, ASavedMessageIsCrlfButAForensicOneIsKeptAsLoaded) {
+  const QByteArray mixed = "Subject: x\r\n\r\nline one\nline two\r\n";
+  EXPECT_EQ(MailBytesToSave(mixed, false),
+            QByteArray("Subject: x\r\n\r\nline one\r\nline two\r\n"));
+  EXPECT_EQ(MailBytesToSave(mixed, true), mixed);
+}
+
 // ---------------------------------------------------------------------------
 // Summary fields for the send confirmation
 // ---------------------------------------------------------------------------

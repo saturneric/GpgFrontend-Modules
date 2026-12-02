@@ -3613,11 +3613,8 @@ auto EMailPageView::PrepareSave(const QByteArray& bytes) -> SaveDecision {
     return decision;
   }
 
-  // A message is CRLF on disk. Normalised to LF first: the document may
-  // already hold CRLF, and expanding every "\n" then makes CRCRLF.
-  auto text = bytes;
-  text.replace("\r\n", "\n");
-  text.replace("\n", "\r\n");
+  // A message is CRLF on disk; one locked for inspection is kept as loaded.
+  const auto text = MailBytesToSave(bytes, forensic_);
 
   // The last look before the bytes leave, at exactly what would be written.
   const auto check = CheckBeforeExport(text);

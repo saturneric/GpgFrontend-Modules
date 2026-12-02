@@ -187,6 +187,14 @@ auto MailShouldReuseSource(bool source_is_original, bool dirty, bool forensic,
                            bool source_empty) -> bool;
 
 /**
+ * @brief The bytes a save writes to a file: CRLF line ends, as a message is
+ * on disk, unless the document is locked for inspection, which is written as
+ * it was loaded, octet for octet (a bare LF in it may be the very thing being
+ * examined).
+ */
+auto MailBytesToSave(const QByteArray& bytes, bool forensic) -> QByteArray;
+
+/**
  * @brief Produce the final, unchanging form of a message about to be sent.
  *
  * Pure: no widgets, no network, no SDK. This is where every rule about
