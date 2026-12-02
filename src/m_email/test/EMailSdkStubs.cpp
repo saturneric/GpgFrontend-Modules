@@ -19,6 +19,7 @@
 #include <QCborValue>
 #include <QSettings>
 #include <QString>
+#include <QTemporaryDir>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -176,8 +177,17 @@ auto UiCreate(GFHostContextRef, QObjectFactory, void*) -> void* {
   return nullptr;
 }
 auto UiShow(GFHostContextRef, void*, void*) -> int { return 0; }
+/// A directory of this run's own. A fixed path under /tmp was shared by every
+/// run and every user on the machine: two runs at once read each other's
+/// settings, and another user could plant the file first.
+auto HarnessDir() -> const QTemporaryDir& {
+  static const QTemporaryDir dir;
+  return dir;
+}
+
 auto UiPath(GFHostContextRef ctx) -> GFBufferRef {
-  return BufNew(ctx, "/tmp", 4);
+  const auto path = HarnessDir().path().toUtf8();
+  return BufNew(ctx, path.constData(), static_cast<size_t>(path.size()));
 }
 auto UiRegSettings(GFHostContextRef, const GFUISettingsPageSpec*) -> int {
   return 0;
@@ -201,7 +211,8 @@ const GFHostUiApi kUi = {
 auto SettingsRoot(GFHostContextRef) -> void* {
   static QSettings* settings = nullptr;
   if (settings == nullptr) {
-    settings = new QSettings("/tmp/gf-focus-harness.ini", QSettings::IniFormat);
+    settings = new QSettings(HarnessDir().filePath(u"gf-focus-harness.ini"_s),
+                             QSettings::IniFormat);
   }
   return settings;
 }
