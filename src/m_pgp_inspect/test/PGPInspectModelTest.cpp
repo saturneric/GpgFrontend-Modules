@@ -352,3 +352,13 @@ TEST(PGPInspectModelTest, ABlockCountsNestedPacketsAndSaysSo) {
   flat.packets.first().children.clear();
   EXPECT_FALSE(PGPInspectBlockSummary(flat, 1).contains("nested"));
 }
+
+TEST(PGPInspectModelTest, ATooltipShowsPacketTextAsWritten) {
+  // A literal data file name or user ID that looks like HTML is shown as
+  // its characters, never rendered.
+  const auto tip = PGPInspectPlainToolTip("<img src=x> & <b>bold</b>\nline");
+  EXPECT_FALSE(tip.contains("<img"));
+  EXPECT_FALSE(tip.contains("<b>"));
+  EXPECT_TRUE(tip.contains("&lt;img src=x&gt; &amp; &lt;b&gt;bold&lt;/b&gt;"));
+  EXPECT_TRUE(PGPInspectPlainToolTip({}).isEmpty());
+}

@@ -98,7 +98,12 @@ auto OnActivate() -> GFResult {
        660},
       [](const QCborMap& /*args*/) {
         const auto bytes = PGPInspectCurrentTabBytes();
-        return new PGPInspectDialog(PGPInspectBytes(bytes), bytes.size());
+        // Bounded as the menu entry is: a view opened another way walks no
+        // more than it would.
+        return new PGPInspectDialog(bytes.size() > kMaxInspectSize
+                                        ? PGPInspectDocument{}
+                                        : PGPInspectBytes(bytes),
+                                    bytes.size());
       });
   return ok ? GFResult::Ok()
             : GFResult::Fail("the inspector widget was not registered");

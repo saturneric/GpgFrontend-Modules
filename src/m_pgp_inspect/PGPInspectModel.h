@@ -161,3 +161,8 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index) -> QString;
  * the user open a window to be told nothing.
  */
 auto PGPInspectHasStructure(const PGPInspectDocument& document) -> bool;
+
+/// @p text as a tooltip that is shown as written: a tooltip that looks like
+/// HTML is rendered as HTML, and packet contents (file names, user IDs,
+/// notations) are the sender's to choose.
+auto PGPInspectPlainToolTip(const QString& text) -> QString;
