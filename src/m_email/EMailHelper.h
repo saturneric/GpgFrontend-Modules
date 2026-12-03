@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJsonObject>
 #include <QString>
 
 #include "EMailModel.h"
@@ -911,6 +912,52 @@ auto MatchRecipients(const QStringList& to, const QStringList& cc,
  */
 auto SanitizeAttachmentFileName(const QString& raw,
                                 const QString& mime_type = {}) -> QString;
+
+/**
+ * @brief One field of a Status Panel card, as the module builds it.
+ *
+ * The panel shows the label in a narrow column and the value beside it, so
+ * the label is a short name and the value is the data. Anything that explains
+ * the value goes in the note, set under it.
+ */
+struct EMailCardField {
+  QString label;
+  QString value;
+  QString note;           ///< secondary line under the value; may be empty
+  bool technical{false};  ///< a key ID or hash: shown monospaced
+};
+
+/**
+ * @brief One Status Panel card, in the JSON shape the host decodes.
+ *
+ * Fields with an empty value are dropped so the card stays compact.
+ *
+ * @param status "ok", "warn", "critical" or "neutral"
+ */
+auto MakeEMailCardJson(const QString& title, const QString& status,
+                       const QList<EMailCardField>& fields) -> QJsonObject;
+
+/**
+ * @brief The card listing what a message carries besides its body.
+ *
+ * One "File" field per attachment: the file name as the value, its type and
+ * size in the note. In PGP/MIME only the multipart/signed subtree is
+ * authenticated, so a part outside it is marked as not covered.
+ */
+auto BuildAttachmentCard(const EMailMetaData& m) -> QJsonObject;
+
+/**
+ * @brief The recipient cross-check of a decrypted message, as a card.
+ *
+ * Asymmetric on purpose, like MatchRecipients(): only someone addressed but
+ * not encrypted to turns the card into a warning.
+ *
+ * @param decrypt_info_json the GFAnalyse*ResultInfoByCapsule payload
+ * @return the card, or an empty object when there is nothing to show
+ */
+auto BuildRecipientCheckCard(const EMailMetaData& m,
+                             const QByteArray& decrypt_info_json)
+    -> QJsonObject;
 
 /**
  * @brief A file name for a message with subject @p subject.

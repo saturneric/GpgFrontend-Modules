@@ -31,6 +31,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTemporaryDir>
@@ -1041,6 +1043,95 @@ TEST(EMailCorpusTest, OneKeyIsNotCreditedToTwoAddresses) {
     if (row.match == RecipientMatch::kMATCHED) ++matched;
   }
   EXPECT_EQ(matched, 1);
+}
+
+// --- recipient check card --------------------------------------------------
+
+namespace {
+
+/// One field of a card as the panel gets it: label, value, and its meta.
+struct CardField {
+  QString label;
+  QString value;
+  QString note;
+  bool technical{false};
+};
+
+auto CardFields(const QJsonObject& card) -> QList<CardField> {
+  QList<CardField> out;
+  const auto fields = card.value("fields").toArray();
+  const auto meta = card.value("meta").toArray();
+  for (qsizetype i = 0; i < fields.size(); ++i) {
+    const auto pair = fields.at(i).toArray();
+    const auto m = meta.at(i).toObject();
+    out.append({pair.at(0).toString(), pair.at(1).toString(),
+                m.value("note").toString(), m.value("technical").toBool()});
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST(EMailCorpusTest, RecipientCardPutsTheAddressInTheValue) {
+  EMailMetaData m;
+  m.to = {"Bob <bob@example.com>"};
+  m.cc = {"Carol <carol@example.com>"};
+
+  const auto card = BuildRecipientCheckCard(m, RecipientInfoJson());
+  // Carol was addressed and cannot read it: the one warning.
+  EXPECT_EQ(card.value("status").toString(), QString("warn"));
+
+  const auto fields = CardFields(card);
+  ASSERT_EQ(fields.size(), 4);
+
+  // The panel's label column is narrow: it holds a short name, never the
+  // address, which goes in the value where it has room.
+  EXPECT_EQ(fields[0].label, QString("Encrypted to"));
+  EXPECT_EQ(fields[0].value, QString("Bob <bob@example.com>"));
+  EXPECT_TRUE(fields[0].note.isEmpty());
+
+  EXPECT_EQ(fields[1].label, QString("Not encrypted to"));
+  EXPECT_EQ(fields[1].value, QString("Carol <carol@example.com>"));
+  EXPECT_EQ(fields[1].note, QString("in Cc: they cannot read this message"));
+
+  // The two unaddressed keys, in the order the engine reported them.
+  EXPECT_EQ(fields[2].label, QString("Encrypted to"));
+  EXPECT_EQ(fields[2].value, QString("Hidden recipient"));
+  EXPECT_EQ(fields[2].note, QString("the sender withheld this key ID"));
+
+  EXPECT_EQ(fields[3].label, QString("Encrypted to"));
+  EXPECT_EQ(fields[3].value, QString("Archive <archive@example.com>"));
+  EXPECT_EQ(fields[3].note, QString("not listed in the headers"));
+  EXPECT_FALSE(fields[3].technical);
+}
+
+TEST(EMailCorpusTest, RecipientCardIsOkWhenEveryAddressCanRead) {
+  EMailMetaData m;
+  m.to = {"Bob <bob@example.com>"};
+
+  // Extra keys are ordinary (a blind copy, an archive key): no warning.
+  const auto card = BuildRecipientCheckCard(m, RecipientInfoJson());
+  EXPECT_EQ(card.value("status").toString(), QString("ok"));
+}
+
+TEST(EMailCorpusTest, RecipientCardShowsAnUnknownKeyByItsKeyId) {
+  const QByteArray info(R"({
+    "status": 1, "operation": "Decrypt",
+    "recipients": [
+      {"uid": "", "fingerprint": "", "keyId": "4444AAAA4444AAAA",
+       "pubkeyAlgo": "RSA", "keyFound": false, "algoIsPrimaryKey": false}
+    ]})");
+
+  const auto fields = CardFields(BuildRecipientCheckCard({}, info));
+  ASSERT_EQ(fields.size(), 1);
+  EXPECT_EQ(fields[0].label, QString("Encrypted to"));
+  EXPECT_EQ(fields[0].value, QString("4444AAAA4444AAAA"));
+  // A key ID is an identifier: set monospaced, like the native Key ID field.
+  EXPECT_TRUE(fields[0].technical);
+}
+
+TEST(EMailCorpusTest, NoRecipientCardWithoutRecipients) {
+  EXPECT_TRUE(BuildRecipientCheckCard({}, "[]").isEmpty());
 }
 
 TEST(EMailCorpusTest, AddressExtractionHandlesTheUidForms) {

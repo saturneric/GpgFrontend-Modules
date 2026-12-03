@@ -29,6 +29,8 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QStringList>
 #include <set>
@@ -386,6 +388,42 @@ TEST(EMailMimeTest, SanitizerContainsPathTraversal) {
 TEST(EMailMimeTest, SanitizerKeepsTheLastComponent) {
   EXPECT_EQ(SanitizeAttachmentFileName("../../etc/passwd"), QString("passwd"));
   EXPECT_EQ(SanitizeAttachmentFileName("foo/bar.pdf"), QString("bar.pdf"));
+}
+
+TEST(EMailMimeTest, AttachmentCardPutsTheFileNameInTheValue) {
+  EMailMetaData m;
+  EMailAttachment key;
+  key.filename = "OpenPGP_0xA28C5E3D1F2B4A69.asc";
+  key.mime_type = "application/pgp-keys";
+  key.data = "key";
+  key.is_openpgp_key = true;
+  key.inside_signed_part = true;
+  EMailAttachment doc;
+  doc.filename = "../report.pdf";
+  doc.mime_type = "application/pdf";
+  doc.data = "pdf";
+  m.attachments = {key, doc};
+
+  const auto card = BuildAttachmentCard(m);
+  const auto fields = card.value("fields").toArray();
+  const auto meta = card.value("meta").toArray();
+  ASSERT_EQ(fields.size(), 2);
+  ASSERT_EQ(meta.size(), 2);
+
+  // The panel's label column is narrow: a short name there, the (often long)
+  // file name in the value, and what the file is in the note under it.
+  EXPECT_EQ(fields[0].toArray().at(0).toString(), QString("File"));
+  EXPECT_EQ(fields[0].toArray().at(1).toString(),
+            QString("OpenPGP_0xA28C5E3D1F2B4A69.asc"));
+  const auto key_note = meta[0].toObject().value("note").toString();
+  EXPECT_TRUE(key_note.startsWith("application/pgp-keys, "))
+      << key_note.toStdString();
+  EXPECT_TRUE(key_note.endsWith(", an OpenPGP key")) << key_note.toStdString();
+
+  // Shown as it would be saved, and marked when outside the signature.
+  EXPECT_EQ(fields[1].toArray().at(1).toString(), QString("report.pdf"));
+  EXPECT_TRUE(meta[1].toObject().value("note").toString().endsWith(
+      ", not covered by the signature"));
 }
 
 TEST(EMailMimeTest, SanitizerRenamesReservedDeviceNames) {

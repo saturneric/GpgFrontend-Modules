@@ -92,13 +92,9 @@ namespace {
 // stays compact, matching how the native operations render.
 auto MakeCardJson(const QString& title, const QString& status,
                   const QList<QPair<QString, QString>>& fields) -> QJsonObject {
-  QJsonArray field_array;
-  for (const auto& f : fields) {
-    if (f.second.isEmpty()) continue;
-    field_array.append(QJsonArray{f.first, f.second});
-  }
-  return QJsonObject{
-      {"title", title}, {"status", status}, {"fields", field_array}};
+  QList<EMailCardField> card_fields;
+  for (const auto& f : fields) card_fields.append({f.first, f.second});
+  return MakeEMailCardJson(title, status, card_fields);
 }
 
 // Structured E-Mail header card from parsed metadata.
@@ -127,41 +123,6 @@ auto BuildOpenPGPMetaCard(const EMailMetaData& m) -> QJsonObject {
        {QApplication::translate("EMailModule",
                                 "Declared Signature Hash (micalg)"),
         m.micalg}});
-}
-
-// Human-readable byte size for an attachment row.
-auto FormatSize(qint64 bytes) -> QString {
-  return QLocale().formattedDataSize(bytes);
-}
-
-// One card listing what the message carries besides its body.
-//
-// Attachments used to be enumerated and then dropped on the floor, so a signed
-// or encrypted message with a document in it looked, to the user, exactly like
-// one without. The unsigned marker matters: in PGP/MIME only the
-// multipart/signed subtree is authenticated, so a part outside it arrived
-// unverified however good the signature on the rest is.
-auto BuildAttachmentCard(const EMailMetaData& m) -> QJsonObject {
-  QList<QPair<QString, QString>> fields;
-
-  for (const auto& att : m.attachments) {
-    const auto name = SanitizeAttachmentFileName(att.filename, att.mime_type);
-
-    auto description =
-        QString("%1, %2").arg(att.mime_type, FormatSize(att.data.size()));
-    if (att.is_openpgp_key) {
-      description += QApplication::translate("EMailModule", ", an OpenPGP key");
-    }
-    if (!att.inside_signed_part) {
-      description += QApplication::translate("EMailModule",
-                                             ", not covered by the signature");
-    }
-
-    fields.append({name, description});
-  }
-
-  return MakeCardJson(QApplication::translate("EMailModule", "Attachments"),
-                      "neutral", fields);
 }
 
 // Build "Encryption Recipient" cards from the selected recipient keys. The
@@ -245,62 +206,6 @@ auto MergeCardArrays(const QString& a, const QString& b) -> QString {
   }
   return QString::fromUtf8(
       QJsonDocument(merged).toJson(QJsonDocument::Compact));
-}
-
-// The recipient cross-check, as a card.
-//
-// Asymmetric on purpose. Someone in To or Cc who was not encrypted to has a
-// real problem: they were told the message is for them and cannot open it.
-// The reverse -- a key that is not in the headers -- is ordinary (a blind
-// copy, an archive key, the sender's own key, or a deliberately hidden
-// recipient) and is reported without alarm. Treating it as suspicious would
-// raise a warning on most correct messages.
-auto BuildRecipientCheckCard(const EMailMetaData& m,
-                             const QByteArray& decrypt_info_json)
-    -> QJsonObject {
-  const auto encrypted = ParseRecipientInfos(decrypt_info_json);
-  if (encrypted.isEmpty()) return {};
-
-  const auto rows = MatchRecipients(m.to, m.cc, m.bcc_header, encrypted);
-
-  QList<QPair<QString, QString>> fields;
-  bool any_warning = false;
-
-  for (const auto& row : rows) {
-    switch (row.match) {
-      case RecipientMatch::kMATCHED:
-        fields.append({row.address,
-                       QApplication::translate("EMailModule", "encrypted to")});
-        break;
-      case RecipientMatch::kADDRESSED_NOT_ENCRYPTED:
-        any_warning = true;
-        fields.append(
-            {row.address,
-             QApplication::translate(
-                 "EMailModule",
-                 "in %1, but not encrypted to it: they cannot read this "
-                 "message")
-                 .arg(row.header_field)});
-        break;
-      case RecipientMatch::kENCRYPTED_NOT_ADDRESSED:
-        fields.append({row.info.uid.isEmpty() ? row.info.key_id : row.info.uid,
-                       QApplication::translate(
-                           "EMailModule",
-                           "encrypted to, but not listed in the headers")});
-        break;
-      case RecipientMatch::kHIDDEN_RECIPIENT:
-        fields.append(
-            {QApplication::translate("EMailModule", "Hidden recipient"),
-             QApplication::translate("EMailModule",
-                                     "the sender withheld this key ID")});
-        break;
-    }
-  }
-
-  if (fields.isEmpty()) return {};
-
-  return MakeCardJson(QApplication::translate("EMailModule", "Recipient Check"),
-                      any_warning ? "warn" : "ok", fields);
 }
 
 // Assemble the `result_cards` payload the UI decodes: the module's own metadata
