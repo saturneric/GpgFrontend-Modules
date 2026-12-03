@@ -1752,6 +1752,31 @@ Wenn das Problem weiterhin besteht, wenden Sie sich an den technischen Support o
         <translation type="vanished">Datei %1 kann nicht gelesen werden:
 %2.</translation>
     </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1733"/>
+        <source>File</source>
+        <translation>Datei</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1752"/>
+        <source>Encrypted to</source>
+        <translation>Verschlüsselt an</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1765"/>
+        <source>Not encrypted to</source>
+        <translation>Nicht verschlüsselt an</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1767"/>
+        <source>in %1: they cannot read this message</source>
+        <translation>in %1: Diese Empfänger können diese Nachricht nicht lesen</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1776"/>
+        <source>not listed in the headers</source>
+        <translation>nicht in den Kopfzeilen aufgeführt</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>

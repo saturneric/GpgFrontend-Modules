@@ -1752,6 +1752,31 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">无法读取文件 %1：
 %2。</translation>
     </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1733"/>
+        <source>File</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1752"/>
+        <source>Encrypted to</source>
+        <translation>加密至</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1765"/>
+        <source>Not encrypted to</source>
+        <translation>未加密至</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1767"/>
+        <source>in %1: they cannot read this message</source>
+        <translation>在 %1 中：对方无法阅读此消息</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1776"/>
+        <source>not listed in the headers</source>
+        <translation>未在消息头中列出</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>

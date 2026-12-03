@@ -1752,6 +1752,31 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Nie można odczytać pliku %1:
 %2.</translation>
     </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1733"/>
+        <source>File</source>
+        <translation>Plik</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1752"/>
+        <source>Encrypted to</source>
+        <translation>Zaszyfrowano do</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1765"/>
+        <source>Not encrypted to</source>
+        <translation>Nie zaszyfrowano do</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1767"/>
+        <source>in %1: they cannot read this message</source>
+        <translation>w %1: nie mogą odczytać tej wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1776"/>
+        <source>not listed in the headers</source>
+        <translation>nie wymieniono w nagłówkach</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>
