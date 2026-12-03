@@ -1769,6 +1769,31 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">Не удается прочитать файл %1:
 %2.</translation>
     </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1733"/>
+        <source>File</source>
+        <translation>Файл</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1752"/>
+        <source>Encrypted to</source>
+        <translation>Зашифровано для</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1765"/>
+        <source>Not encrypted to</source>
+        <translation>Не зашифровано для</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1767"/>
+        <source>in %1: they cannot read this message</source>
+        <translation>в %1: они не могут прочитать это сообщение</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1776"/>
+        <source>not listed in the headers</source>
+        <translation>не указано в заголовках</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>

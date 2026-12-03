@@ -1628,6 +1628,31 @@ Sorun sürerse teknik desteğe başvurmayı veya belgelere bakmayı değerlendir
         <source>Decrypt and Verify E-Mail</source>
         <translation>E-postanın şifresini çöz ve doğrula</translation>
     </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1733"/>
+        <source>File</source>
+        <translation>Dosya</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1752"/>
+        <source>Encrypted to</source>
+        <translation>Şifrelendiği alıcı</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1765"/>
+        <source>Not encrypted to</source>
+        <translation>Şifrelenmediği alıcı</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1767"/>
+        <source>in %1: they cannot read this message</source>
+        <translation>%1 başlığında: bu iletiyi okuyamazlar</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1776"/>
+        <source>not listed in the headers</source>
+        <translation>başlıklarda listelenmemiş</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>
