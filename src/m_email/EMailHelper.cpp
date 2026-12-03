@@ -28,6 +28,7 @@
 
 #include "EMailHelper.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
@@ -1686,6 +1687,104 @@ auto MatchRecipients(const QStringList& to, const QStringList& cc,
   }
 
   return rows;
+}
+
+auto MakeEMailCardJson(const QString& title, const QString& status,
+                       const QList<EMailCardField>& fields) -> QJsonObject {
+  QJsonArray field_array;
+  QJsonArray meta_array;
+  bool any_meta = false;
+  for (const auto& f : fields) {
+    if (f.value.isEmpty()) continue;
+    field_array.append(QJsonArray{f.label, f.value});
+    meta_array.append(
+        QJsonObject{{"note", f.note}, {"technical", f.technical}});
+    any_meta = any_meta || !f.note.isEmpty() || f.technical;
+  }
+
+  QJsonObject card{
+      {"title", title}, {"status", status}, {"fields", field_array}};
+  if (any_meta) card.insert("meta", meta_array);
+  return card;
+}
+
+auto BuildAttachmentCard(const EMailMetaData& m) -> QJsonObject {
+  QList<EMailCardField> fields;
+
+  for (const auto& att : m.attachments) {
+    auto note = QString("%1, %2").arg(
+        att.mime_type, QLocale().formattedDataSize(att.data.size()));
+    if (att.is_openpgp_key) {
+      note += QCoreApplication::translate("EMailModule", ", an OpenPGP key");
+    }
+    if (!att.inside_signed_part) {
+      note += QCoreApplication::translate("EMailModule",
+                                          ", not covered by the signature");
+    }
+
+    fields.append({QCoreApplication::translate("EMailModule", "File"),
+                   SanitizeAttachmentFileName(att.filename, att.mime_type),
+                   note});
+  }
+
+  return MakeEMailCardJson(
+      QCoreApplication::translate("EMailModule", "Attachments"), "neutral",
+      fields);
+}
+
+auto BuildRecipientCheckCard(const EMailMetaData& m,
+                             const QByteArray& decrypt_info_json)
+    -> QJsonObject {
+  const auto encrypted = ParseRecipientInfos(decrypt_info_json);
+  if (encrypted.isEmpty()) return {};
+
+  const auto rows = MatchRecipients(m.to, m.cc, m.bcc_header, encrypted);
+
+  const auto encrypted_to =
+      QCoreApplication::translate("EMailModule", "Encrypted to");
+
+  QList<EMailCardField> fields;
+  bool any_warning = false;
+
+  for (const auto& row : rows) {
+    switch (row.match) {
+      case RecipientMatch::kMATCHED:
+        fields.append({encrypted_to, row.address});
+        break;
+      case RecipientMatch::kADDRESSED_NOT_ENCRYPTED:
+        any_warning = true;
+        fields.append(
+            {QCoreApplication::translate("EMailModule", "Not encrypted to"),
+             row.address,
+             QCoreApplication::translate("EMailModule",
+                                         "in %1: they cannot read this message")
+                 .arg(row.header_field)});
+        break;
+      case RecipientMatch::kENCRYPTED_NOT_ADDRESSED: {
+        // A key that is not in the keyring has no UID; its key ID is all
+        // there is to show.
+        const bool by_key_id = row.info.uid.isEmpty();
+        fields.append({encrypted_to, by_key_id ? row.info.key_id : row.info.uid,
+                       QCoreApplication::translate("EMailModule",
+                                                   "not listed in the headers"),
+                       by_key_id});
+        break;
+      }
+      case RecipientMatch::kHIDDEN_RECIPIENT:
+        fields.append(
+            {encrypted_to,
+             QCoreApplication::translate("EMailModule", "Hidden recipient"),
+             QCoreApplication::translate("EMailModule",
+                                         "the sender withheld this key ID")});
+        break;
+    }
+  }
+
+  if (fields.isEmpty()) return {};
+
+  return MakeEMailCardJson(
+      QCoreApplication::translate("EMailModule", "Recipient Check"),
+      any_warning ? "warn" : "ok", fields);
 }
 
 namespace {
