@@ -50,6 +50,8 @@
 #include <openssl/x509v3.h>
 
 #include <QCoreApplication>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QThread>
 #include <atomic>
 #include <chrono>
@@ -60,6 +62,15 @@
 #include "EMailImapWorker.h"
 #include "EMailSmtpWorker.h"
 #include "EMailTlsSetup.h"
+
+// The fake system certificate verifier, in EMailSdkStubs.cpp.
+namespace harness {
+extern std::atomic<int> SystemTlsVerdict;
+extern std::atomic<int> SystemTlsCalls;
+extern QMutex SystemTlsMutex;
+extern QByteArray SystemTlsLeaf;
+extern QString SystemTlsHost;
+}  // namespace harness
 
 namespace {
 
@@ -1213,14 +1224,16 @@ TEST(EMailSmtpNetTest, TwoConnectionsDoNotShareOneCertificateSlot) {
   EXPECT_EQ(untrusted.error.cert_fingerprint, FakeSmtpServer::Fingerprint());
 }
 
-// --- the chain is verified by signature, the host by RFC 6125 ---------------
+// --- the Host judges the chain, the module the name and the pin ------------
 //
 // vmime's own verifier compared issuer and subject NAMES along the chain and
-// never checked the leaf's signature, so a certificate signed by anyone, that
-// merely copied a real intermediate's name as its issuer, verified when it
-// was sent along with that intermediate. Its host match was an unanchored
-// suffix comparison. These tests stand up a throwaway PKI at run time, make
-// its root the only trusted one, and present real chains to the client.
+// never checked the leaf's signature, and matched hosts by an unanchored
+// suffix comparison. The chain is now the Host's decision (GFSDKTls.h; its
+// signature, expiry and purpose checks are tested in PlatformTlsTrustTest).
+// What is left here, and tested below against a fake Host, is what the
+// module adds: the RFC 6125 name check on a Host's yes, the pin, and keeping
+// each of the Host's answers. The tests stand up a throwaway PKI at run time
+// and present real chains to the client.
 
 namespace {
 
@@ -1339,10 +1352,13 @@ class EMailTlsChainTest : public ::testing::Test {
     inter_ = Issue(Ca("GpgFrontend Test Intermediate"), inter_key_.get(),
                    root_.get(), root_key_.get());
     leaf_key_ = NewKey();
-    EMailTlsSetup::SetTrustAnchorsForTesting({ToQt(root_.get())});
   }
 
-  void TearDown() override { EMailTlsSetup::SetTrustAnchorsForTesting({}); }
+  // The fake Host answers "no verifier" unless a test says otherwise.
+  void TearDown() override {
+    harness::SystemTlsVerdict = GF_TLS_VERDICT_UNAVAILABLE;
+    harness::SystemTlsCalls = 0;
+  }
 
   /// Connect to a server presenting @p chain (leaf first, its key leaf_key_).
   auto Connect(const QList<QSslCertificate>& chain, const QString& host,
@@ -1390,82 +1406,6 @@ class EMailTlsChainTest : public ::testing::Test {
 
 }  // namespace
 
-TEST_F(EMailTlsChainTest, AChainToATrustedRootIsAccepted) {
-  const auto attempt =
-      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1")), "127.0.0.1");
-  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
-}
-
-TEST_F(EMailTlsChainTest, AHostNameInTheSanIsAccepted) {
-  const auto attempt =
-      Connect(IssuedChain(Leaf("mail", "DNS:localhost")), "localhost");
-  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
-}
-
-TEST_F(EMailTlsChainTest, ALeafSignedByAnotherKeyIsRefused) {
-  // The attack vmime's verifier let through: the issuer NAME is the real
-  // intermediate's, the real intermediate is sent along, but the leaf was
-  // signed with a key the attacker made up.
-  const auto attacker = NewKey();
-  auto forged = Issue(Leaf("mail", "IP:127.0.0.1"), leaf_key_.get(),
-                      inter_.get(), attacker.get());
-  const auto attempt =
-      Connect({ToQt(forged.get()), ToQt(inter_.get())}, "127.0.0.1");
-
-  EXPECT_FALSE(attempt.accepted);
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_UNTRUSTED);
-  EXPECT_TRUE(attempt.seen_password.isEmpty())
-      << "the password went to a server with a forged certificate";
-}
-
-TEST_F(EMailTlsChainTest, AnIntermediateNotSignedByTheRootIsRefused) {
-  // The same forgery one level up: an intermediate claiming the root as its
-  // issuer, signed by someone else.
-  const auto attacker = NewKey();
-  auto fake_inter = Issue(Ca("GpgFrontend Test Intermediate"), inter_key_.get(),
-                          root_.get(), attacker.get());
-  auto leaf = Issue(Leaf("mail", "IP:127.0.0.1"), leaf_key_.get(),
-                    fake_inter.get(), inter_key_.get());
-  const auto attempt =
-      Connect({ToQt(leaf.get()), ToQt(fake_inter.get()), ToQt(root_.get())},
-              "127.0.0.1");
-
-  EXPECT_FALSE(attempt.accepted);
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_UNTRUSTED);
-}
-
-TEST_F(EMailTlsChainTest, ACertificateForAnotherHostIsRefused) {
-  const auto attempt =
-      Connect(IssuedChain(Leaf("mail.example.org", "DNS:mail.example.org")),
-              "127.0.0.1");
-  EXPECT_FALSE(attempt.accepted);
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
-}
-
-TEST_F(EMailTlsChainTest, ALookAlikeNameIsRefused) {
-  // vmime compared names right to left until either ran out, so a
-  // certificate for "xlocalhost" matched "localhost" (and "agmx.net" matched
-  // "gmx.net").
-  const auto attempt =
-      Connect(IssuedChain(Leaf("xlocalhost", "DNS:xlocalhost")), "localhost");
-  EXPECT_FALSE(attempt.accepted);
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
-}
-
-TEST_F(EMailTlsChainTest, TheCommonNameIsIgnoredWhenTheSanNamesAHost) {
-  const auto attempt = Connect(
-      IssuedChain(Leaf("localhost", "DNS:mail.example.org")), "localhost");
-  EXPECT_FALSE(attempt.accepted);
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
-}
-
-TEST_F(EMailTlsChainTest, AnExpiredLeafIsRefused) {
-  const auto attempt =
-      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1", -30, -1)), "127.0.0.1");
-  EXPECT_FALSE(attempt.accepted);
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_EXPIRED);
-}
-
 TEST_F(EMailTlsChainTest, APinDoesNotExcuseAWrongHost) {
   // Self-signed, pinned, and for another host: the pin makes the leaf
   // trusted, and nothing more.
@@ -1492,4 +1432,145 @@ TEST_F(EMailTlsChainTest, APinnedSelfSignedLeafIsAccepted) {
   const auto leaf = ToQt(self.get());
   const auto attempt = Connect({leaf}, "127.0.0.1", Sha256(leaf));
   EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
+}
+
+// --- the Host's answer is final ----------------------------------------------
+//
+// The Host asks the system's verifier on Windows and macOS, because it knows
+// what a copy of its roots cannot: roots loaded on demand, "never trust"
+// settings, an authority distrusted from a date on. These tests stand in a
+// fake Host and check what the module does with each answer.
+
+namespace {
+
+class EMailSystemTrustTest : public EMailTlsChainTest {
+ protected:
+  static void SystemSays(int verdict) {
+    harness::SystemTlsVerdict = verdict;
+    harness::SystemTlsCalls = 0;
+  }
+
+  /// A self-signed leaf no root of the module's own vouches for.
+  auto SelfSigned(const CertSpec& spec) -> QSslCertificate {
+    auto self = Issue(spec, leaf_key_.get(), nullptr, leaf_key_.get());
+    return ToQt(self.get());
+  }
+};
+
+}  // namespace
+
+TEST_F(EMailSystemTrustTest, TheSystemIsAskedAboutWhatTheServerSent) {
+  SystemSays(GF_TLS_VERDICT_TRUSTED);
+  const auto chain = IssuedChain(Leaf("mail", "IP:127.0.0.1"));
+  const auto attempt = Connect(chain, "127.0.0.1");
+
+  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
+  EXPECT_EQ(harness::SystemTlsCalls.load(), 1);
+  QMutexLocker lock(&harness::SystemTlsMutex);
+  EXPECT_EQ(harness::SystemTlsLeaf, chain.front().toDer());
+  EXPECT_EQ(harness::SystemTlsHost, "127.0.0.1");
+}
+
+TEST_F(EMailSystemTrustTest, AHostYesIsEnough) {
+  // The module keeps no roots of its own: the Host vouching for the chain is
+  // what makes it trusted.
+  SystemSays(GF_TLS_VERDICT_TRUSTED);
+  const auto attempt =
+      Connect({SelfSigned(Leaf("mail", "IP:127.0.0.1"))}, "127.0.0.1");
+  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
+}
+
+TEST_F(EMailSystemTrustTest, AHostYesForAnotherHostIsRefused) {
+  // Both checks must agree on the name, so a host matches the same way on
+  // every platform.
+  SystemSays(GF_TLS_VERDICT_TRUSTED);
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail.example.org", "DNS:mail.example.org")),
+              "127.0.0.1");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+  EXPECT_TRUE(attempt.seen_password.isEmpty());
+}
+
+TEST_F(EMailSystemTrustTest, AHostYesForALookAlikeNameIsRefused) {
+  // vmime compared names right to left until either ran out, so a
+  // certificate for "xlocalhost" matched "localhost" (and "agmx.net" matched
+  // "gmx.net").
+  SystemSays(GF_TLS_VERDICT_TRUSTED);
+  const auto attempt =
+      Connect(IssuedChain(Leaf("xlocalhost", "DNS:xlocalhost")), "localhost");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailSystemTrustTest, TheCommonNameIsIgnoredWhenTheSanNamesAHost) {
+  SystemSays(GF_TLS_VERDICT_TRUSTED);
+  const auto attempt = Connect(
+      IssuedChain(Leaf("localhost", "DNS:mail.example.org")), "localhost");
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailSystemTrustTest, AnUntrustedChainMayBePinned) {
+  // The one refusal a user may answer, by trusting this exact certificate.
+  SystemSays(GF_TLS_VERDICT_NOT_TRUSTED);
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1")), "127.0.0.1");
+
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_UNTRUSTED);
+  EXPECT_TRUE(attempt.error.IsPinnable());
+  EXPECT_FALSE(attempt.error.cert_fingerprint.isEmpty());
+  EXPECT_TRUE(attempt.seen_password.isEmpty());
+}
+
+TEST_F(EMailSystemTrustTest, ADistrustedCertificateCannotBePinned) {
+  SystemSays(GF_TLS_VERDICT_DISTRUSTED);
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1")), "127.0.0.1");
+
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_HANDSHAKE);
+  EXPECT_FALSE(attempt.error.IsPinnable());
+  EXPECT_TRUE(attempt.seen_password.isEmpty());
+}
+
+TEST_F(EMailSystemTrustTest, DatesAndNamesKeepTheirMeaning) {
+  const auto chain = IssuedChain(Leaf("mail", "IP:127.0.0.1"));
+
+  SystemSays(GF_TLS_VERDICT_EXPIRED);
+  EXPECT_EQ(Connect(chain, "127.0.0.1").error.category,
+            MailErrorCategory::kTLS_EXPIRED);
+
+  SystemSays(GF_TLS_VERDICT_NOT_YET_VALID);
+  EXPECT_EQ(Connect(chain, "127.0.0.1").error.category,
+            MailErrorCategory::kTLS_EXPIRED);
+
+  SystemSays(GF_TLS_VERDICT_NAME_MISMATCH);
+  EXPECT_EQ(Connect(chain, "127.0.0.1").error.category,
+            MailErrorCategory::kTLS_HOSTNAME);
+}
+
+TEST_F(EMailSystemTrustTest, APinIsNotSecondGuessedByTheSystem) {
+  // A pin exists for a certificate no authority vouches for, which the system
+  // would refuse by definition. The pinned path still checks dates and name.
+  SystemSays(GF_TLS_VERDICT_NOT_TRUSTED);
+  const auto leaf = SelfSigned(Leaf("mail", "IP:127.0.0.1"));
+  const auto attempt = Connect({leaf}, "127.0.0.1", Sha256(leaf));
+
+  EXPECT_TRUE(attempt.accepted) << attempt.error.title.toStdString();
+  EXPECT_EQ(harness::SystemTlsCalls.load(), 0);
+}
+
+TEST_F(EMailSystemTrustTest, AHostWithoutAVerifierTrustsNothing) {
+  // No answer is a refusal. The module checking the system roots itself
+  // would bypass what the system knows.
+  SystemSays(GF_TLS_VERDICT_UNAVAILABLE);
+  const auto attempt =
+      Connect(IssuedChain(Leaf("mail", "IP:127.0.0.1")), "127.0.0.1");
+
+  EXPECT_FALSE(attempt.accepted);
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_UNTRUSTED);
+  EXPECT_TRUE(attempt.error.IsPinnable());
+  EXPECT_TRUE(attempt.seen_password.isEmpty());
 }
