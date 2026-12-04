@@ -128,7 +128,8 @@ struct MailAccountConfig {
   QString address;
   QString reply_to;
   /// Fingerprint of the key to offer by default when signing from this
-  /// identity. Advisory: the user can always choose another.
+  /// identity, or of a subkey followed by "!" to sign with that subkey only.
+  /// Advisory: the user can always choose another.
   QString default_key_fpr;
 
   MailTransportConfig imap;
@@ -149,6 +150,19 @@ struct MailAccountConfig {
   [[nodiscard]] auto ToJson() const -> QJsonObject;
   static auto FromJson(const QJsonObject& json) -> MailAccountConfig;
 };
+
+/**
+ * @brief The signing key of the account a message is sent from.
+ *
+ * The first enabled account whose address is @p from_address, compared
+ * without regard to case. A disabled account is not offered anywhere, so it
+ * does not choose a key either.
+ *
+ * @param from_address the bare address, without a display name
+ * @return that account's signing key fingerprint, or empty
+ */
+auto MailSignerForSender(const QList<MailAccountConfig>& accounts,
+                         const QString& from_address) -> QString;
 
 /// The page sizes the picker offers. Small, fixed, and the only listing knob.
 auto MailAllowedPageSizes() -> QList<int>;

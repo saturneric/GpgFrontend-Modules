@@ -279,6 +279,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   SaveDecision PrepareSave(const QByteArray& bytes) override;
   /// Signed bytes and ciphertext are not edited by accident.
   std::optional<QString> SourceLockReason() const override;
+  /// The signing key of the account the message is sent from, if it has one.
+  QString PreferredSigner() const override;
 
  signals:
   /**

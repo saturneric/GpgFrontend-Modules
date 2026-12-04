@@ -188,3 +188,17 @@ auto MailAccountConfig::FromJson(const QJsonObject& json) -> MailAccountConfig {
       json.value("sent_folder_override").toString().trimmed();
   return config;
 }
+
+auto MailSignerForSender(const QList<MailAccountConfig>& accounts,
+                         const QString& from_address) -> QString {
+  const auto from = from_address.trimmed();
+  if (from.isEmpty()) return {};
+  for (const auto& account : accounts) {
+    if (!account.enabled) continue;
+    if (account.address.trimmed().compare(from, Qt::CaseInsensitive) != 0) {
+      continue;
+    }
+    return account.default_key_fpr;
+  }
+  return {};
+}

@@ -2235,6 +2235,11 @@ void EMailPageView::set_action_available(QAction* action, bool available,
   action->setToolTip(available ? action_tooltips_.value(action) : why);
 }
 
+auto EMailPageView::PreferredSigner() const -> QString {
+  return MailSignerForSender(EMailAccountStore::Load(),
+                             AddressOfUid(from_edit_->text()));
+}
+
 void EMailPageView::refresh_send_state() {
   // Read straight off the widgets rather than through collect_fields(). This
   // runs on every keystroke, and collect_fields() copies the entire body and

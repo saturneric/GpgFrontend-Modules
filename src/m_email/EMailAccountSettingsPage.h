@@ -138,6 +138,10 @@ class EMailAccountSettingsPage : public QWidget, public gf::ui::SettingsWidget {
   void refresh_heading();
   /// The single place this page's colours are decided. Must not touch fonts.
   void apply_colors();
+  /// Shows which key the selected account signs with.
+  void refresh_signing_key();
+  /// Lets the user choose that key in the Host's signing-key picker.
+  void choose_signing_key();
 
   /// Starts the next test in the queue, or ends testing.
   void run_next_test();
@@ -205,6 +209,10 @@ class EMailAccountSettingsPage : public QWidget, public gf::ui::SettingsWidget {
   QLineEdit* display_name_edit_{};
   QLineEdit* address_edit_{};
   QLineEdit* password_edit_{};
+  QLabel* signing_key_label_{};
+  QPushButton* signing_key_clear_{};
+  /// The signing key as the form has it, staged like every other field.
+  QString signing_key_fpr_;
   QLabel* oauth_notice_{};
 
   TransportControls imap_;

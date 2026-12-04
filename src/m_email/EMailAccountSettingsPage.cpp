@@ -28,6 +28,10 @@
 
 #include "EMailAccountSettingsPage.h"
 
+#include <GFSDKGpg.h>
+
+#include <GFSDK.hpp>
+#include <GFSDKHostCommands.hpp>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
@@ -38,6 +42,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -326,9 +331,40 @@ auto EMailAccountSettingsPage::build_editor() -> QWidget* {
   password_edit_->setEchoMode(QLineEdit::Password);
   password_edit_->setPlaceholderText(tr("Leave blank to keep the stored one"));
 
+  // Offered, ticked, when a message from this account is signed. Chosen in
+  // the Host's own picker rather than typed: a fingerprint is not something
+  // anyone types.
+  // The key on its own line, the buttons under it: a user ID beside two
+  // buttons is wider than this page can be.
+  auto* signing_row = new QWidget(account_fields);
+  auto* signing_layout = new QVBoxLayout(signing_row);
+  signing_layout->setContentsMargins(0, 0, 0, 0);
+  signing_layout->setSpacing(4);
+  signing_key_label_ = new QLabel(signing_row);
+  signing_key_label_->setTextFormat(Qt::PlainText);
+  signing_key_label_->setWordWrap(true);
+  auto* signing_choose = new QPushButton(tr("Choose..."), signing_row);
+  signing_choose->setToolTip(
+      tr("Choose the key that signs mail sent from this account."));
+  signing_key_clear_ = new QPushButton(tr("Clear"), signing_row);
+  auto* signing_buttons = new QHBoxLayout;
+  signing_buttons->addWidget(signing_choose);
+  signing_buttons->addWidget(signing_key_clear_);
+  signing_buttons->addStretch(1);
+  signing_layout->addWidget(signing_key_label_);
+  signing_layout->addLayout(signing_buttons);
+  connect(signing_choose, &QPushButton::clicked, this,
+          [this]() { choose_signing_key(); });
+  connect(signing_key_clear_, &QPushButton::clicked, this, [this]() {
+    signing_key_fpr_.clear();
+    refresh_signing_key();
+    slot_field_edited();
+  });
+
   form->addRow(tr("Display name"), display_name_edit_);
   form->addRow(tr("Email address"), address_edit_);
   form->addRow(tr("Password"), password_edit_);
+  form->addRow(tr("Signing key"), signing_row);
   account_layout->addWidget(account_fields);
 
   oauth_notice_ = new QLabel(
@@ -815,6 +851,8 @@ void EMailAccountSettingsPage::load_selected() {
   address_edit_->setText(account.address);
   reply_to_edit_->setText(account.reply_to);
   sent_folder_->setText(account.sent_folder_override);
+  signing_key_fpr_ = account.default_key_fpr;
+  refresh_signing_key();
 
   for (const bool imap : {true, false}) {
     auto& c = controls(imap);
@@ -852,6 +890,7 @@ void EMailAccountSettingsPage::store_selected() {
   account.address = address_edit_->text().trimmed();
   account.reply_to = reply_to_edit_->text().trimmed();
   account.sent_folder_override = sent_folder_->text().trimmed();
+  account.default_key_fpr = signing_key_fpr_;
 
   for (const bool imap : {true, false}) {
     auto& c = controls(imap);
@@ -1041,4 +1080,60 @@ void EMailAccountSettingsPage::wipe_pending_passwords() {
     if (password) password->Wipe();
   }
   pending_passwords_.clear();
+}
+
+void EMailAccountSettingsPage::refresh_signing_key() {
+  signing_key_clear_->setEnabled(!signing_key_fpr_.isEmpty());
+  if (signing_key_fpr_.isEmpty()) {
+    signing_key_label_->setText(tr("None"));
+    return;
+  }
+  // A key's fingerprint, or a subkey's followed by "!": only that subkey
+  // signs. The last 16 digits are what a person compares; the whole
+  // fingerprint is in the tooltip.
+  const bool subkey = signing_key_fpr_.endsWith(u'!');
+  const auto fpr = subkey ? signing_key_fpr_.chopped(1) : signing_key_fpr_;
+  const auto short_fpr = fpr.right(16);
+  const auto uid = gf::sdk::PrimaryUid(
+      GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()),
+      signing_key_fpr_);
+  if (!uid.has_value()) {
+    signing_key_label_->setText(
+        tr("%1 (not in this key database)").arg(short_fpr));
+  } else if (subkey) {
+    signing_key_label_->setText(
+        tr("%1 (subkey %2)").arg(uid->Address(), short_fpr));
+  } else {
+    signing_key_label_->setText(tr("%1 (%2)").arg(uid->Address(), short_fpr));
+  }
+  signing_key_label_->setToolTip(fpr);
+}
+
+void EMailAccountSettingsPage::choose_signing_key() {
+  const auto index = selected_index();
+  if (index < 0) return;
+  const auto account_id = accounts_.at(index).id;
+
+  gf::cmd::host::KeysPick::Args args;
+  args.sign = true;
+  if (!signing_key_fpr_.isEmpty()) args.checked = {signing_key_fpr_};
+
+  QPointer<EMailAccountSettingsPage> self(this);
+  Commands().Invoke<gf::cmd::host::KeysPick>(
+      args, this,
+      [self,
+       account_id](const gf::cmd::Outcome<gf::cmd::host::KeysPick::Result>& r) {
+        if (self.isNull() || !r.Ok() || !r.value.picked ||
+            r.value.use.isEmpty()) {
+          return;
+        }
+        // The answer is for the account it was asked for, which is still
+        // the one on screen: the picker is modal over this page.
+        const auto index = self->selected_index();
+        if (index < 0 || self->accounts_.at(index).id != account_id) return;
+        // A chosen subkey is kept pinned, as "fingerprint!".
+        self->signing_key_fpr_ = r.value.use.front();
+        self->refresh_signing_key();
+        self->slot_field_edited();
+      });
 }

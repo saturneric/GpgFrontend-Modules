@@ -326,6 +326,31 @@ TEST(EMailAccountSetupTest, AnAccountStoredBeforeDisablingExistedIsEnabled) {
   EXPECT_TRUE(MailAccountConfig::FromJson(json).enabled);
 }
 
+// Sign and Encrypt and Sign offer the signing key of the account a message
+// goes out from, ticked; it is kept with the account.
+TEST(EMailAccountSetupTest, TheSenderAccountNamesItsSigningKey) {
+  auto work = Account(u"1"_s, u"Alice@Work.example"_s);
+  work.default_key_fpr = u"AAAA1111"_s;
+  auto home = Account(u"2"_s, u"alice@home.example"_s);
+  home.default_key_fpr = u"BBBB2222"_s;
+  const QList<MailAccountConfig> accounts{work, home};
+
+  EXPECT_EQ(MailSignerForSender(accounts, u"alice@work.example"_s),
+            u"AAAA1111"_s);
+  EXPECT_EQ(MailSignerForSender(accounts, u" alice@home.example "_s),
+            u"BBBB2222"_s);
+  EXPECT_TRUE(MailSignerForSender(accounts, u"bob@work.example"_s).isEmpty());
+  EXPECT_TRUE(MailSignerForSender(accounts, QString()).isEmpty());
+
+  // A disabled account chooses nothing.
+  auto off = accounts;
+  off[0].enabled = false;
+  EXPECT_TRUE(MailSignerForSender(off, u"alice@work.example"_s).isEmpty());
+
+  const auto back = MailAccountConfig::FromJson(work.ToJson());
+  EXPECT_EQ(back.default_key_fpr, u"AAAA1111"_s);
+}
+
 TEST(EMailAccountSetupTest, AProblemFreeAccountHasNoProblems) {
   EXPECT_TRUE(
       MailAccountProblems(Account(u"1"_s, u"a@example.org"_s), {}).isEmpty());
