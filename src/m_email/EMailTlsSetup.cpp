@@ -47,6 +47,7 @@
 #include <vmime/security/cert/unsupportedCertificateTypeException.hpp>
 
 #include "GFModule.h"
+#include "GFModuleTr.h"
 
 namespace cert = vmime::security::cert;
 
@@ -367,12 +368,12 @@ class RememberingVerifier : public cert::certificateVerifier {
     };
 
     QStringList lines;
-    lines << QObject::tr("Issued by: %1").arg(issuer);
-    lines << (names_host ? QObject::tr("Valid for: %1").arg(host)
-                         : QObject::tr("NOT valid for %1: it names a different "
-                                       "host")
+    lines << GTrC::tr("Issued by: %1").arg(issuer);
+    lines << (names_host ? GTrC::tr("Valid for: %1").arg(host)
+                         : GTrC::tr("NOT valid for %1: it names a different "
+                                    "host")
                                .arg(host));
-    lines << QObject::tr("Valid from %1 to %2")
+    lines << GTrC::tr("Valid from %1 to %2")
                  .arg(format(leaf->getActivationDate()))
                  .arg(format(leaf->getExpirationDate()));
 
