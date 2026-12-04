@@ -160,7 +160,7 @@ TEST_F(CryptoBoundaryTest, IllFormedUtf8IsNotRewrittenBeforeVerification) {
   // Lone 0xA9 / 0xFE / 0xFF: valid Latin-1, invalid UTF-8. A UTF-8 round trip
   // turns each into U+FFFD and changes the byte count, so the signature would
   // be checked over bytes that were never transmitted.
-  entity += QByteArray("caf\xE9 \xA9 \xFE\xFF end", 16);
+  entity += QByteArray("caf\xE9 \xA9 \xFE\xFF end");
 
   const auto eml = SignedMessage(entity);
   const auto expected = SignedEntityOf(eml);
