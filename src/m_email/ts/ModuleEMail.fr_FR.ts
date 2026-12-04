@@ -522,6 +522,46 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>Could not connect, and the reason is not known.</source>
         <translation type="vanished">Connexion impossible, raison inconnue.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="346"/>
+        <source>Choose...</source>
+        <translation>Choisir…</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="348"/>
+        <source>Choose the key that signs mail sent from this account.</source>
+        <translation>Choisissez la clé qui signe les e-mails envoyés depuis ce compte.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="349"/>
+        <source>Clear</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="367"/>
+        <source>Signing key</source>
+        <translation>Clé de signature</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1088"/>
+        <source>None</source>
+        <translation>Aucune</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1102"/>
+        <source>%1 (not in this key database)</source>
+        <translation>%1 (absente de cette base de données de clés)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1105"/>
+        <source>%1 (subkey %2)</source>
+        <translation>%1 (sous-clé %2)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1107"/>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -2814,6 +2854,37 @@ Ce message provient d&apos;ailleurs ; à moins que ces fichiers aient déjà ét
         <location filename="../EMailPageView.cpp" line="3506"/>
         <source>Could not write: %1</source>
         <translation>Impossible d&apos;écrire : %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2329"/>
+        <source>The Key ToolBox shows another key database. Switch back to it and try again.</source>
+        <translation>La boîte à outils des clés affiche une autre base de données de clés. Revenez-y et réessayez.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailPageView.cpp" line="2336"/>
+        <location filename="../EMailPageView.cpp" line="2342"/>
+        <source>%n key(s) selected.</source>
+        <translation>
+            <numerusform>%n clé sélectionnée.</numerusform>
+            <numerusform>%n clés sélectionnées.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2337"/>
+        <source>No usable key was found for: %1</source>
+        <translation>Aucune clé utilisable trouvée pour : %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="627"/>
+        <location filename="../EMailPageView.cpp" line="2328"/>
+        <location filename="../EMailPageView.cpp" line="2335"/>
+        <source>Select Keys</source>
+        <translation>Sélectionner les clés</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="630"/>
+        <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
+        <translation>Coche les clés de l’expéditeur et des destinataires (De, À et Cc) dans la boîte à outils des clés, prêtes pour le chiffrement.</translation>
     </message>
 </context>
 <context>

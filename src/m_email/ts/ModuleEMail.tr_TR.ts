@@ -518,6 +518,46 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <source>Could not connect, and the reason is not known.</source>
         <translation type="vanished">Bağlanılamadı ve nedeni bilinmiyor.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="346"/>
+        <source>Choose...</source>
+        <translation>Seç...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="348"/>
+        <source>Choose the key that signs mail sent from this account.</source>
+        <translation>Bu hesaptan gönderilen postaları imzalayan anahtarı seçin.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="349"/>
+        <source>Clear</source>
+        <translation>Kaldır</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="367"/>
+        <source>Signing key</source>
+        <translation>İmzalama anahtarı</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1088"/>
+        <source>None</source>
+        <translation>Yok</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1102"/>
+        <source>%1 (not in this key database)</source>
+        <translation>%1 (bu anahtar veritabanında yok)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1105"/>
+        <source>%1 (subkey %2)</source>
+        <translation>%1 (alt anahtar %2)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1107"/>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -2632,6 +2672,36 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <location filename="../EMailViewLayout.cpp" line="181"/>
         <source>Not signed or encrypted</source>
         <translation>Ne imzalı ne şifreli</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2329"/>
+        <source>The Key ToolBox shows another key database. Switch back to it and try again.</source>
+        <translation>Anahtar araç kutusu başka bir anahtar veritabanını gösteriyor. Ona geri dönüp yeniden deneyin.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailPageView.cpp" line="2336"/>
+        <location filename="../EMailPageView.cpp" line="2342"/>
+        <source>%n key(s) selected.</source>
+        <translation>
+            <numerusform>%n anahtar seçildi.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2337"/>
+        <source>No usable key was found for: %1</source>
+        <translation>Kullanılabilir anahtar bulunamadı: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="627"/>
+        <location filename="../EMailPageView.cpp" line="2328"/>
+        <location filename="../EMailPageView.cpp" line="2335"/>
+        <source>Select Keys</source>
+        <translation>Anahtarları seç</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="630"/>
+        <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
+        <translation>Gönderenin ve alıcıların (Kimden, Kime ve Cc) anahtarlarını Anahtar araç kutusunda şifrelemeye hazır olarak işaretler.</translation>
     </message>
 </context>
 <context>

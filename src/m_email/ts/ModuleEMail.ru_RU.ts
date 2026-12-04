@@ -522,6 +522,46 @@ SHA-256: %2
         <source>Could not connect, and the reason is not known.</source>
         <translation type="vanished">Не удалось подключиться, причина неизвестна.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="346"/>
+        <source>Choose...</source>
+        <translation>Выбрать...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="348"/>
+        <source>Choose the key that signs mail sent from this account.</source>
+        <translation>Выберите ключ, которым подписываются письма, отправленные с этой учётной записи.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="349"/>
+        <source>Clear</source>
+        <translation>Убрать</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="367"/>
+        <source>Signing key</source>
+        <translation>Ключ подписи</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1088"/>
+        <source>None</source>
+        <translation>Нет</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1102"/>
+        <source>%1 (not in this key database)</source>
+        <translation>%1 (нет в этой базе данных ключей)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1105"/>
+        <source>%1 (subkey %2)</source>
+        <translation>%1 (подключ %2)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1107"/>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -2815,6 +2855,38 @@ This message came from somewhere else, so unless these have been saved already t
         <location filename="../EMailPageView.cpp" line="3506"/>
         <source>Could not write: %1</source>
         <translation>Не удалось записать: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2329"/>
+        <source>The Key ToolBox shows another key database. Switch back to it and try again.</source>
+        <translation>Панель ключей показывает другую базу данных ключей. Вернитесь к ней и повторите попытку.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailPageView.cpp" line="2336"/>
+        <location filename="../EMailPageView.cpp" line="2342"/>
+        <source>%n key(s) selected.</source>
+        <translation>
+            <numerusform>Выбран %n ключ.</numerusform>
+            <numerusform>Выбрано %n ключа.</numerusform>
+            <numerusform>Выбрано %n ключей.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2337"/>
+        <source>No usable key was found for: %1</source>
+        <translation>Не найден пригодный ключ для: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="627"/>
+        <location filename="../EMailPageView.cpp" line="2328"/>
+        <location filename="../EMailPageView.cpp" line="2335"/>
+        <source>Select Keys</source>
+        <translation>Выбрать ключи</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="630"/>
+        <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
+        <translation>Отмечает ключи отправителя и получателей (От, Кому и Копия) на панели ключей, чтобы зашифровать письмо.</translation>
     </message>
 </context>
 <context>

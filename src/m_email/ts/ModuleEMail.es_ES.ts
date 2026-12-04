@@ -522,6 +522,46 @@ SHA-256: %2
         <source>Could not connect, and the reason is not known.</source>
         <translation type="vanished">No se pudo conectar y se desconoce el motivo.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="346"/>
+        <source>Choose...</source>
+        <translation>Elegir...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="348"/>
+        <source>Choose the key that signs mail sent from this account.</source>
+        <translation>Elija la clave que firma el correo enviado desde esta cuenta.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="349"/>
+        <source>Clear</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="367"/>
+        <source>Signing key</source>
+        <translation>Clave de firma</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1088"/>
+        <source>None</source>
+        <translation>Ninguna</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1102"/>
+        <source>%1 (not in this key database)</source>
+        <translation>%1 (no está en esta base de datos de claves)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1105"/>
+        <source>%1 (subkey %2)</source>
+        <translation>%1 (subclave %2)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1107"/>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -2814,6 +2854,37 @@ Este mensaje viene de otro lugar; a menos que ya se hayan guardado, esta es la �
         <location filename="../EMailPageView.cpp" line="3506"/>
         <source>Could not write: %1</source>
         <translation>No se pudo escribir: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2329"/>
+        <source>The Key ToolBox shows another key database. Switch back to it and try again.</source>
+        <translation>La Caja de Herramientas de Clave muestra otra base de datos de claves. Vuelva a ella e inténtelo de nuevo.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailPageView.cpp" line="2336"/>
+        <location filename="../EMailPageView.cpp" line="2342"/>
+        <source>%n key(s) selected.</source>
+        <translation>
+            <numerusform>%n clave seleccionada.</numerusform>
+            <numerusform>%n claves seleccionadas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2337"/>
+        <source>No usable key was found for: %1</source>
+        <translation>No se encontró ninguna clave utilizable para: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="627"/>
+        <location filename="../EMailPageView.cpp" line="2328"/>
+        <location filename="../EMailPageView.cpp" line="2335"/>
+        <source>Select Keys</source>
+        <translation>Seleccionar claves</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="630"/>
+        <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
+        <translation>Marca las claves del remitente y de los destinatarios (De, Para y Cc) en la Caja de Herramientas de Clave, listas para cifrar.</translation>
     </message>
 </context>
 <context>
