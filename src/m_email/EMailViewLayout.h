@@ -30,6 +30,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <array>
 #include <cstdint>
 #include <utility>
@@ -243,3 +244,42 @@ enum class EMailSurfacePart : uint8_t {
 constexpr std::array<EMailSurfacePart, 3> kEMailSurfaceOrder = {
     EMailSurfacePart::kBODY, EMailSurfacePart::kATTACHMENTS,
     EMailSurfacePart::kNOTICE};
+
+/// One key found for an address, as the key lookup reports it.
+struct EMailKeyCandidate {
+  QString fingerprint;
+  /// 0 usable, 1 expiring soon, 2 expired, 3 revoked, 4 disabled.
+  int usability = 0;
+  bool can_encrypt = false;
+  /// The address is on a revoked user ID of this key.
+  bool uid_revoked = false;
+};
+
+/// An address and every key the lookup found for it.
+struct EMailAddressKeys {
+  QString address;
+  QList<EMailKeyCandidate> keys;
+};
+
+/// What Select Keys does with the keys found for a message's addresses.
+struct EMailKeyPick {
+  /// One usable key for its address: ticked without asking.
+  QStringList fingerprints;
+  /// No usable key: the user is told.
+  QStringList missing;
+  /// Several usable keys for one address: the user picks among these.
+  QStringList ambiguous_offer;
+};
+
+/**
+ * @brief Decides which keys Select Keys ticks for a message's addresses.
+ *
+ * A key is usable when it can encrypt, is not expired, revoked or disabled,
+ * and carries the address on a user ID that is not revoked. An address with
+ * exactly one such key gets it; with several, which one the person reads mail
+ * with is not something to guess, so they are offered in a picker instead.
+ * Addresses are compared without regard to case, and a key reached through
+ * two addresses is listed once.
+ */
+auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
+    -> EMailKeyPick;

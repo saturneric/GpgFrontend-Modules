@@ -58,6 +58,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSet>
@@ -68,6 +69,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
+#include <QToolTip>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -618,6 +620,18 @@ auto EMailPageView::build_message_surface() -> QWidget* {
       tr("Show carbon copy and blind carbon copy (%1)")
           .arg(cc_bcc_toggle_->shortcut().toString(QKeySequence::NativeText)));
   to_row_layout->addWidget(cc_bcc_toggle_);
+
+  // Beside the addresses it reads. Bcc is left out on purpose: see its
+  // tooltip above.
+  select_keys_button_ = new QToolButton(this);
+  select_keys_button_->setText(tr("Select Keys"));
+  select_keys_button_->setAutoRaise(true);
+  select_keys_button_->setToolTip(
+      tr("Tick the keys of the sender and the recipients (From, To and Cc) in "
+         "the Key ToolBox, ready for Encrypt."));
+  connect(select_keys_button_, &QToolButton::clicked, this,
+          [this]() { select_recipient_keys(); });
+  to_row_layout->addWidget(select_keys_button_);
 
   form->addRow(caption(tr("To:")), to_row);
   form->addRow(caption(tr("Cc:")), cc_edit_);
@@ -2240,6 +2254,111 @@ auto EMailPageView::PreferredSigner() const -> QString {
                              AddressOfUid(from_edit_->text()));
 }
 
+void EMailPageView::select_recipient_keys() {
+  const auto split = [](const QString& text) {
+    QStringList out;
+    for (const auto& part : text.split(';', Qt::SkipEmptyParts)) {
+      const auto address = AddressOfUid(part.trimmed());
+      if (!address.isEmpty()) out.append(address);
+    }
+    return out;
+  };
+  QStringList addresses = split(from_edit_->text());
+  addresses += split(to_edit_->text());
+  addresses += split(cc_edit_->text());
+  if (addresses.isEmpty()) return;
+
+  const auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
+  QList<EMailAddressKeys> found;
+  for (const auto& address : addresses) {
+    EMailAddressKeys entry{address, {}};
+    GFGpgKeyBriefListRef briefs = nullptr;
+    if (GFGpgFindKeys(GFModuleSdkContext(), channel,
+                      address.toUtf8().constData(), &briefs) == 0) {
+      const auto count = GFGpgKeyBriefCount(GFModuleSdkContext(), briefs);
+      for (size_t i = 0; i < count; ++i) {
+        const auto* row = GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i);
+        if (row == nullptr) continue;
+        entry.keys.append({QString::fromUtf8(row->fingerprint), row->usability,
+                           row->can_encrypt != 0,
+                           row->matched_uid_revoked != 0});
+      }
+    }
+    GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
+    found.append(entry);
+  }
+
+  const auto pick = EMailPickRecipientKeys(found);
+  if (pick.ambiguous_offer.isEmpty()) {
+    apply_recipient_keys(channel, pick.fingerprints, pick.missing);
+    return;
+  }
+
+  // Which of several keys someone reads their mail with is theirs to know,
+  // not ours to guess: only those keys are offered, none ticked.
+  gf::cmd::host::KeysPick::Args args;
+  args.channel = channel;
+  args.offer = pick.ambiguous_offer;
+  QPointer<EMailPageView> self(this);
+  const auto asked = Commands().Invoke<gf::cmd::host::KeysPick>(
+      args, this,
+      [self, channel,
+       pick](const gf::cmd::Outcome<gf::cmd::host::KeysPick::Result>& r) {
+        if (self.isNull() || !r.Ok() || !r.value.picked) return;
+        auto fingerprints = pick.fingerprints;
+        for (const auto& fpr : r.value.fingerprints) {
+          if (!fingerprints.contains(fpr, Qt::CaseInsensitive)) {
+            fingerprints.append(fpr);
+          }
+        }
+        self->apply_recipient_keys(channel, fingerprints, pick.missing);
+      });
+  if (!asked.Ok())
+    apply_recipient_keys(channel, pick.fingerprints, pick.missing);
+}
+
+void EMailPageView::apply_recipient_keys(int channel,
+                                         const QStringList& fingerprints,
+                                         const QStringList& missing) {
+  QPointer<EMailPageView> self(this);
+  const auto report = [self, missing](bool applied, int checked) {
+    if (self.isNull()) return;
+    if (!applied) {
+      QMessageBox::information(
+          self, tr("Select Keys"),
+          tr("The Key ToolBox shows another key database. Switch back to it "
+             "and try again."));
+      return;
+    }
+    if (!missing.isEmpty()) {
+      QMessageBox::information(
+          self, tr("Select Keys"),
+          tr("%n key(s) selected.", nullptr, checked) + u"\n\n"_s +
+              tr("No usable key was found for: %1").arg(missing.join(u", "_s)));
+      return;
+    }
+    QToolTip::showText(self->select_keys_button_->mapToGlobal(
+                           self->select_keys_button_->rect().bottomLeft()),
+                       tr("%n key(s) selected.", nullptr, checked),
+                       self->select_keys_button_);
+  };
+
+  // Nothing to tick: the user's own selection is left as it was.
+  if (fingerprints.isEmpty()) {
+    report(true, 0);
+    return;
+  }
+
+  const auto asked = Commands().Invoke<gf::cmd::host::KeysSetChecked>(
+      {static_cast<qint64>(channel), fingerprints}, this,
+      [report](
+          const gf::cmd::Outcome<gf::cmd::host::KeysSetChecked::Result>& r) {
+        if (!r.Ok()) return;
+        report(r.value.applied, static_cast<int>(r.value.checked));
+      });
+  if (!asked.Ok()) report(false, 0);
+}
+
 void EMailPageView::refresh_send_state() {
   // Read straight off the widgets rather than through collect_fields(). This
   // runs on every keystroke, and collect_fields() copies the entire body and
@@ -2259,6 +2378,9 @@ void EMailPageView::refresh_send_state() {
   const auto cc = split(cc_edit_->text());
   const auto bcc = split(bcc_edit_->text());
   const auto subject = subject_edit_->text().trimmed();
+
+  select_keys_button_->setEnabled(!from.isEmpty() || !to.isEmpty() ||
+                                  !cc.isEmpty());
 
   QString blocker;
 

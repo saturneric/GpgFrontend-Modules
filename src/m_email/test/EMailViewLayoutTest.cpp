@@ -333,4 +333,74 @@ TEST(EMailViewLayoutTest, TheNoticeSitsBelowTheBodyAndAttachments) {
       << "last in the view, directly above the Status Panel";
 }
 
+// Select Keys: what it ticks, what it asks about, and what it reports missing.
+
+auto Usable(const QString& fpr) -> EMailKeyCandidate {
+  return {fpr, 0, true, false};
+}
+
+TEST(EMailViewLayoutTest, AnAddressWithOneUsableKeyGetsIt) {
+  const auto pick =
+      EMailPickRecipientKeys({{u"alice@example.org"_s, {Usable(u"AA"_s)}},
+                              {u"bob@example.org"_s, {Usable(u"BB"_s)}}});
+  EXPECT_EQ(pick.fingerprints, (QStringList{u"AA"_s, u"BB"_s}));
+  EXPECT_TRUE(pick.missing.isEmpty());
+  EXPECT_TRUE(pick.ambiguous_offer.isEmpty());
+}
+
+TEST(EMailViewLayoutTest, AKeyThatCannotReadTheMessageIsNotOneToTick) {
+  const auto pick = EMailPickRecipientKeys({
+      {u"expired@example.org"_s, {{u"E1"_s, 2, true, false}}},
+      {u"revoked@example.org"_s, {{u"R1"_s, 3, true, false}}},
+      {u"disabled@example.org"_s, {{u"D1"_s, 4, true, false}}},
+      {u"signonly@example.org"_s, {{u"S1"_s, 0, false, false}}},
+      {u"olduid@example.org"_s, {{u"U1"_s, 0, true, true}}},
+      {u"nobody@example.org"_s, {}},
+  });
+  EXPECT_TRUE(pick.fingerprints.isEmpty());
+  EXPECT_TRUE(pick.ambiguous_offer.isEmpty());
+  EXPECT_EQ(pick.missing.size(), 6);
+}
+
+TEST(EMailViewLayoutTest, AKeyExpiringSoonStillCounts) {
+  const auto pick = EMailPickRecipientKeys(
+      {{u"soon@example.org"_s, {{u"S1"_s, 1, true, false}}}});
+  EXPECT_EQ(pick.fingerprints, QStringList{u"S1"_s});
+}
+
+TEST(EMailViewLayoutTest, SeveralUsableKeysAreOfferedNotGuessed) {
+  const auto pick = EMailPickRecipientKeys(
+      {{u"carol@example.org"_s, {Usable(u"C1"_s), Usable(u"C2"_s)}},
+       {u"alice@example.org"_s, {Usable(u"AA"_s)}}});
+  EXPECT_EQ(pick.fingerprints, QStringList{u"AA"_s});
+  EXPECT_EQ(pick.ambiguous_offer, (QStringList{u"C1"_s, u"C2"_s}));
+  EXPECT_TRUE(pick.missing.isEmpty());
+
+  // Only the usable ones are offered.
+  const auto mixed = EMailPickRecipientKeys(
+      {{u"dave@example.org"_s,
+        {Usable(u"D1"_s), Usable(u"D2"_s), {u"D3"_s, 2, true, false}}}});
+  EXPECT_EQ(mixed.ambiguous_offer, (QStringList{u"D1"_s, u"D2"_s}));
+}
+
+TEST(EMailViewLayoutTest, AnAddressAlreadyReachedIsNotAskedAbout) {
+  // The shared key is ticked for bob, so carol can read it as well -- in
+  // either order.
+  const auto pick = EMailPickRecipientKeys(
+      {{u"carol@example.org"_s, {Usable(u"SHARED"_s), Usable(u"C2"_s)}},
+       {u"bob@example.org"_s, {Usable(u"SHARED"_s)}}});
+  EXPECT_EQ(pick.fingerprints, QStringList{u"SHARED"_s});
+  EXPECT_TRUE(pick.ambiguous_offer.isEmpty());
+}
+
+TEST(EMailViewLayoutTest, AnAddressTwiceIsLookedAtOnce) {
+  const auto pick =
+      EMailPickRecipientKeys({{u"Alice@Example.org"_s, {}},
+                              {u"alice@example.org"_s, {}},
+                              {u"bob@example.org"_s, {Usable(u"BB"_s)}},
+                              {u"BOB@example.org"_s, {Usable(u"BB"_s)}}});
+  EXPECT_EQ(pick.missing, QStringList{u"Alice@Example.org"_s});
+  EXPECT_EQ(pick.fingerprints, QStringList{u"BB"_s});
+}
+
 }  // namespace

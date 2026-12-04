@@ -505,6 +505,12 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// Enables Send when the message could actually go out, and says why not
   /// when it could not.
   void refresh_send_state();
+  /// Select Keys: ticks the keys of the sender and the recipients in the Key
+  /// ToolBox, asking which one where an address has several.
+  void select_recipient_keys();
+  /// Ticks @p fingerprints, then says what could not be found.
+  void apply_recipient_keys(int channel, const QStringList& fingerprints,
+                            const QStringList& missing);
   /// Enables or disables one action, and when disabled puts @p why in its
   /// tooltip in place of what it normally says. Never changes visibility.
   void set_action_available(QAction* action, bool available,
@@ -596,6 +602,7 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   QLineEdit* bcc_edit_{};
   QLineEdit* subject_edit_{};
   QToolButton* cc_bcc_toggle_{};
+  QToolButton* select_keys_button_{};
   QFormLayout* header_form_{};
   QPlainTextEdit* body_edit_{};
   /// Formatted rendering of an HTML body, shown instead of the editor while

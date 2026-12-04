@@ -192,3 +192,51 @@ auto EMailAttachmentTargets(int count, const QList<int>& selected_rows,
   }
   return rows;
 }
+
+auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
+    -> EMailKeyPick {
+  const auto add_once = [](QStringList& list, const QString& fpr) {
+    if (!list.contains(fpr, Qt::CaseInsensitive)) list.append(fpr);
+  };
+
+  // First the usable keys of each address, each address once.
+  QList<std::pair<QString, QStringList>> usable_by_address;
+  QStringList seen;
+  for (const auto& entry : addresses) {
+    const auto address = entry.address.trimmed();
+    if (address.isEmpty() || seen.contains(address, Qt::CaseInsensitive)) {
+      continue;
+    }
+    seen.append(address);
+
+    QStringList usable;
+    for (const auto& key : entry.keys) {
+      if (key.fingerprint.isEmpty() || !key.can_encrypt || key.uid_revoked ||
+          key.usability > 1) {
+        continue;
+      }
+      add_once(usable, key.fingerprint);
+    }
+    usable_by_address.append({address, usable});
+  }
+
+  EMailKeyPick pick;
+  for (const auto& [address, usable] : usable_by_address) {
+    if (usable.isEmpty()) pick.missing.append(address);
+    if (usable.size() == 1) add_once(pick.fingerprints, usable.front());
+  }
+
+  // Then the addresses with several. One already reached through a key
+  // ticked for another address can read the message as it is, so it is not
+  // asked about.
+  for (const auto& [address, usable] : usable_by_address) {
+    if (usable.size() < 2) continue;
+    const bool covered =
+        std::any_of(usable.begin(), usable.end(), [&](const QString& fpr) {
+          return pick.fingerprints.contains(fpr, Qt::CaseInsensitive);
+        });
+    if (covered) continue;
+    for (const auto& fpr : usable) add_once(pick.ambiguous_offer, fpr);
+  }
+  return pick;
+}
