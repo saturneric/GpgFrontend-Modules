@@ -480,6 +480,62 @@ Error: %2</source>
         <source>The key server sent a reply that could not be read.</source>
         <translation>Сервер ключей отправил ответ, который не удалось прочитать.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../KeyServerSyncModule.cpp" line="309"/>
+        <source>the key server also sent %n key(s) that were not asked for; they were not imported</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="126"/>
+        <source>The key server&apos;s reply was not a key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="66"/>
+        <source>Unknown (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="92"/>
+        <source>%1 bits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="98"/>
+        <source>Revoked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="99"/>
+        <source>Disabled</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="100"/>
+        <source>Expired</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="102"/>
+        <source>Valid</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="103"/>
+        <source>, </source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../PKSInterface.cpp" line="224"/>
+        <location filename="../PKSInterface.cpp" line="266"/>
+        <location filename="../VKSInterface.cpp" line="124"/>
+        <source>The key server&apos;s reply was too large.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

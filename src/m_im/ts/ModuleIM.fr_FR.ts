@@ -275,5 +275,15 @@ Pour y parvenir, définissez une phrase et partagez-la en privé avec votre corr
         <source>Calculating…</source>
         <translation>Calcul en cours…</translation>
     </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="160"/>
+        <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="317"/>
+        <source>Could not be calculated</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

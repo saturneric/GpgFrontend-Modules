@@ -275,5 +275,15 @@ Para lograrlo, establezca una frase y compártala de forma privada con la person
         <source>Calculating…</source>
         <translation>Calculando…</translation>
     </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="160"/>
+        <source>Copy the phrase to the clipboard. It is cleared from the clipboard again after a minute.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../ImSettingsPage.cpp" line="317"/>
+        <source>Could not be calculated</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>
