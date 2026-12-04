@@ -17,8 +17,11 @@
 #include <GFSDKHostApi.h>
 
 #include <QCborValue>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QSettings>
 #include <QString>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -43,7 +46,15 @@ int g_allocator_violations = 0;
 
 namespace harness {
 bool LastSaveUsedSecureValue = false;
-}
+
+// The system certificate verifier, as the tests want it to answer. By default
+// it has none, as on Linux, and the module checks the chain itself.
+std::atomic<int> SystemTlsVerdict{GF_TLS_VERDICT_UNAVAILABLE};
+std::atomic<int> SystemTlsCalls{0};
+QMutex SystemTlsMutex;
+QByteArray SystemTlsLeaf;
+QString SystemTlsHost;
+}  // namespace harness
 
 namespace {
 
@@ -291,6 +302,29 @@ const GFHostStorageApi kStorage = {
     &SettingRemove,
 };
 
+/* --- tls ------------------------------------------------------------------ */
+
+auto TlsVerifyServerChain(GFHostContextRef, const GFBufferView* chain,
+                          size_t count, const char* host, int* out_verdict)
+    -> int {
+  if (out_verdict == nullptr || chain == nullptr || count == 0 ||
+      host == nullptr) {
+    return -1;
+  }
+  {
+    QMutexLocker lock(&harness::SystemTlsMutex);
+    harness::SystemTlsLeaf =
+        QByteArray(static_cast<const char*>(BufData(nullptr, chain[0])),
+                   static_cast<qsizetype>(BufSize(nullptr, chain[0])));
+    harness::SystemTlsHost = QString::fromUtf8(host);
+  }
+  ++harness::SystemTlsCalls;
+  *out_verdict = harness::SystemTlsVerdict.load();
+  return 0;
+}
+
+const GFHostTlsApi kTls = {sizeof(GFHostTlsApi), &TlsVerifyServerChain};
+
 /* --- the table ------------------------------------------------------------ */
 
 struct FakeHostContext {
@@ -310,6 +344,7 @@ auto TheTable() -> GFHostApi& {
     t.app = &kApp;
     t.ui = &kUi;
     t.storage = &kStorage;
+    t.tls = &kTls;
     return t;
   }();
   return host;

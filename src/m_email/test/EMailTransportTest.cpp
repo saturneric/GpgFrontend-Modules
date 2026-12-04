@@ -31,6 +31,7 @@
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QSet>
+#include <memory>
 #include <vmime/exception.hpp>
 #include <vmime/net/smtp/SMTPExceptions.hpp>
 #include <vmime/security/cert/certificateExpiredException.hpp>
@@ -38,6 +39,7 @@
 #include <vmime/security/cert/serverIdentityException.hpp>
 
 #include "EMailAccountModel.h"
+#include "EMailCertificateDistrusted.h"
 #include "EMailHelper.h"
 #include "EMailNetError.h"
 #include "EMailOutgoing.h"
@@ -832,6 +834,22 @@ TEST(EMailNetErrorTest, OnlyAnUntrustedChainMayBePinned) {
       ClassifyVmimeException(expired, MailStage::kTLS, false).IsPinnable());
   EXPECT_FALSE(
       ClassifyVmimeException(identity, MailStage::kTLS, false).IsPinnable());
+}
+
+TEST(EMailNetErrorTest, ACertificateTheSystemDistrustsCannotBePinned) {
+  // Revoked, or "never trust": the system knows it is bad, so trusting this
+  // one certificate is not an answer the dialog may offer.
+  const CertificateDistrustedException distrusted;
+  const auto error = ClassifyVmimeException(distrusted, MailStage::kTLS, false);
+  EXPECT_EQ(error.category, MailErrorCategory::kTLS_HANDSHAKE);
+  EXPECT_FALSE(error.IsPinnable());
+  EXPECT_FALSE(error.title.isEmpty());
+
+  // vmime passes exceptions on as clones; the copy has to keep its type.
+  const std::unique_ptr<vmime::exception> copy(distrusted.clone());
+  ASSERT_NE(dynamic_cast<CertificateDistrustedException*>(copy.get()), nullptr);
+  EXPECT_EQ(ClassifyVmimeException(*copy, MailStage::kTLS, false).title,
+            error.title);
 }
 
 TEST(EMailNetErrorTest, AuthenticationFailureIsItsOwnCategory) {

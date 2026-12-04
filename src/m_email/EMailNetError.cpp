@@ -45,6 +45,8 @@
 #include <vmime/security/cert/serverIdentityException.hpp>
 #include <vmime/security/cert/unsupportedCertificateTypeException.hpp>
 
+#include "EMailCertificateDistrusted.h"
+
 namespace {
 
 /// Whatever the library said, trimmed of anything that could be a secret.
@@ -130,6 +132,21 @@ auto ClassifyCertificate(const vmime::exception& e, MailError& out) -> bool {
         "EMailTransport",
         "The certificate is of a type this application cannot "
         "verify, so the connection was refused.");
+    return true;
+  }
+
+  // Before the generic case below, which it also is. Not pinnable: the
+  // system knows this certificate to be bad, which is not a question a user
+  // can answer for it.
+  if (dynamic_cast<const CertificateDistrustedException*>(&e) != nullptr) {
+    out.category = MailErrorCategory::kTLS_HANDSHAKE;
+    out.title = QCoreApplication::translate(
+        "EMailTransport", "The server's certificate has been distrusted");
+    out.detail = QCoreApplication::translate(
+        "EMailTransport",
+        "Your system reports that this certificate was revoked or that it "
+        "must not be trusted, so the connection was refused. This cannot be "
+        "bypassed by trusting the certificate. Contact the mail provider.");
     return true;
   }
 

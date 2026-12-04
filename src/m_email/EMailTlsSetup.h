@@ -28,8 +28,6 @@
 
 #pragma once
 
-#include <QList>
-#include <QSslCertificate>
 #include <QString>
 #include <memory>
 
@@ -57,6 +55,12 @@
  *    password.
  *
  * Neither is configurable here, and neither should become configurable.
+ *
+ * Whether a chain is trusted is the Host's decision, through the SDK's
+ * GFSDKTls.h: on Windows and macOS the system's own verifier, which knows
+ * what a list of roots cannot say, such as roots loaded on demand, "never
+ * trust" settings and an authority's dated distrust; on Linux the system's
+ * root store. Only a certificate the user pinned is checked here.
  */
 namespace EMailTlsSetup {
 
@@ -101,18 +105,6 @@ auto Apply(const vmime::shared_ptr<vmime::net::session>& session,
            const vmime::shared_ptr<vmime::net::service>& service,
            const QString& prefix, const MailTransportConfig& config, bool imap)
     -> SeenCertificatePtr;
-
-/**
- * @brief Replace the system trust store with @p anchors, for tests only.
- *
- * The test servers present chains issued by a throwaway CA made at test
- * time; this is how that CA becomes the only root. An empty list restores the
- * system store. Nothing outside a test may call it: it changes what every
- * connection in the process trusts.
- *
- * @param anchors the roots to trust instead of the system's
- */
-void SetTrustAnchorsForTesting(const QList<QSslCertificate>& anchors);
 
 /**
  * @brief The vmime protocol name for a transport.

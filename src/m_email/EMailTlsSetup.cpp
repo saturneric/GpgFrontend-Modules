@@ -34,10 +34,7 @@
 #include <openssl/x509v3.h>
 
 #include <QDate>
-#include <QMutex>
-#include <QMutexLocker>
-#include <QSslCertificate>
-#include <QSslConfiguration>
+#include <vector>
 #include <vmime/net/tls/TLSSecuredConnectionInfos.hpp>
 #include <vmime/security/cert/certificateExpiredException.hpp>
 #include <vmime/security/cert/certificateNotTrustedException.hpp>
@@ -46,29 +43,29 @@
 #include <vmime/security/cert/serverIdentityException.hpp>
 #include <vmime/security/cert/unsupportedCertificateTypeException.hpp>
 
+#include "EMailCertificateDistrusted.h"
 #include "GFModule.h"
 #include "GFModuleTr.h"
+#include "GFSDKBuffer.hpp"
+#include "GFSDKTls.h"
 
 namespace cert = vmime::security::cert;
 
 namespace {
 
-Q_GLOBAL_STATIC(QMutex, tls_mutex)
-
 struct X509Deleter {
   void operator()(X509* x) const { X509_free(x); }
-};
-struct X509StackDeleter {
-  void operator()(STACK_OF(X509) * s) const { sk_X509_pop_free(s, X509_free); }
 };
 struct X509StoreCtxDeleter {
   void operator()(X509_STORE_CTX* c) const { X509_STORE_CTX_free(c); }
 };
 
 using X509Ptr = std::unique_ptr<X509, X509Deleter>;
-using X509StackPtr = std::unique_ptr<STACK_OF(X509), X509StackDeleter>;
 using X509StoreCtxPtr = std::unique_ptr<X509_STORE_CTX, X509StoreCtxDeleter>;
-using X509StorePtr = std::shared_ptr<X509_STORE>;
+struct X509StoreDeleter {
+  void operator()(X509_STORE* s) const { X509_STORE_free(s); }
+};
+using X509StorePtr = std::unique_ptr<X509_STORE, X509StoreDeleter>;
 
 auto X509FromDer(const QByteArray& der) -> X509Ptr {
   if (der.isEmpty()) return nullptr;
@@ -84,52 +81,6 @@ auto X509FromVmime(const vmime::shared_ptr<cert::X509Certificate>& certificate)
   const auto der = certificate->getEncoded();
   return X509FromDer(QByteArray(reinterpret_cast<const char*>(der.data()),
                                 static_cast<qsizetype>(der.size())));
-}
-
-auto BuildStore(const QList<QSslCertificate>& anchors) -> X509StorePtr {
-  X509StorePtr store(X509_STORE_new(), X509_STORE_free);
-  if (!store) return nullptr;
-
-  int added = 0;
-  for (const auto& anchor : anchors) {
-    auto x509 = X509FromDer(anchor.toDer());
-    // X509_STORE_add_cert takes its own reference; ours is released here.
-    if (x509 && X509_STORE_add_cert(store.get(), x509.get()) == 1) ++added;
-  }
-  // A duplicate in the system list leaves an entry on the error queue that
-  // would otherwise be blamed on the next, unrelated, OpenSSL call.
-  ERR_clear_error();
-
-  FLOG_DEBUG("loaded %1 root certificates for mail TLS", added);
-  return store;
-}
-
-/// Set when a test replaced the system roots; see SetTrustAnchorsForTesting.
-auto TestAnchors() -> X509StorePtr& {
-  static X509StorePtr store;
-  return store;
-}
-
-/// The trust store, built once per process. Turning the system trust store
-/// into OpenSSL certificates costs real time -- there are typically well over
-/// a hundred -- and it cannot change while we are running. A populated
-/// X509_STORE is safe to verify against from several threads at once.
-auto RootStore() -> X509StorePtr {
-  static X509StorePtr system;
-
-  QMutexLocker locker(tls_mutex());
-  if (TestAnchors()) return TestAnchors();
-  if (system) return system;
-
-  // Qt's system store is the only source that works on all three platforms:
-  // the Windows and macOS stores have no file to read, and a bundled CA list
-  // would make us responsible for distrust events we cannot react to quickly.
-  const auto system_certs = QSslConfiguration::systemCaCertificates();
-  if (system_certs.isEmpty()) {
-    LOG_ERROR("system certificate store is empty; mail TLS will fail closed");
-  }
-  system = BuildStore(system_certs);
-  return system;
 }
 
 /// Lowercase hex SHA-256 of a certificate's DER encoding.
@@ -163,23 +114,23 @@ auto NamesHost(X509* leaf, const std::string& host) -> bool {
 }
 
 /**
- * @brief Run OpenSSL's chain verification of @p leaf against @p store.
+ * @brief Verify a pinned @p leaf as its own trust anchor.
  *
- * Every link is checked by signature, not by comparing issuer and subject
- * names, and the reference identity is checked with the same matcher a
- * browser would use. vmime's own verifier did neither: it accepted a leaf
- * whose issuer NAME matched a real certificate in the chain whatever key had
- * signed it, and matched host names by an unanchored suffix comparison.
+ * A pin trusts this one certificate and relaxes nothing else: OpenSSL still
+ * checks its dates, its purpose and, with the matcher a browser would use,
+ * that it names @p host.
  *
- * @param partial accept a chain that ends at any certificate in @p store
- *   rather than only at a self-signed root; used for a pinned leaf, which is
- *   its own trust anchor
- * @return an X509_V_ERR_* code, X509_V_OK when the chain verified
+ * @return an X509_V_ERR_* code, X509_V_OK when it verified
  */
-auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
-                   const std::string& host, bool partial) -> int {
+auto VerifyPinned(X509* leaf, const std::string& host) -> int {
+  X509StorePtr store(X509_STORE_new());
+  if (!store || X509_STORE_add_cert(store.get(), leaf) != 1) {
+    ERR_clear_error();
+    return X509_V_ERR_UNSPECIFIED;
+  }
+
   X509StoreCtxPtr ctx(X509_STORE_CTX_new());
-  if (!ctx || X509_STORE_CTX_init(ctx.get(), store, leaf, untrusted) != 1) {
+  if (!ctx || X509_STORE_CTX_init(ctx.get(), store.get(), leaf, nullptr) != 1) {
     ERR_clear_error();
     return X509_V_ERR_UNSPECIFIED;
   }
@@ -187,8 +138,10 @@ auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
   // Purpose and trust settings of a TLS client checking a server.
   X509_STORE_CTX_set_default(ctx.get(), "ssl_server");
 
+  // The leaf is the anchor, so the chain ends at it rather than at a
+  // self-signed root.
   auto* param = X509_STORE_CTX_get0_param(ctx.get());
-  if (partial) X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_PARTIAL_CHAIN);
+  X509_VERIFY_PARAM_set_flags(param, X509_V_FLAG_PARTIAL_CHAIN);
 
   // The reference identity is the name the user typed, never one derived
   // from the connection; an IP literal is matched as an address.
@@ -206,6 +159,47 @@ auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
   ERR_clear_error();
   if (ok == 1) return X509_V_OK;
   return error == X509_V_OK ? X509_V_ERR_UNSPECIFIED : error;
+}
+
+/**
+ * @brief Ask the system's own certificate verifier about @p chain.
+ *
+ * Windows and macOS know things about a certificate that a copy of their
+ * root list does not carry: roots they load only when first needed, "never
+ * trust" settings, an authority distrusted from a date on, revocations they
+ * already hold. Asking them is the only way to honour all of that.
+ *
+ * On Linux the Host checks against the system's root store itself, so the
+ * same answer comes from the same place on every platform.
+ *
+ * @return a GF_TLS_VERDICT_*; GF_TLS_VERDICT_UNAVAILABLE when the Host has no
+ *   verifier or could not be asked, which the caller treats as not trusted
+ */
+auto AskSystem(const vmime::shared_ptr<cert::certificateChain>& chain,
+               const vmime::string& hostname) -> int {
+  auto* ctx = GFModuleSdkContext();
+
+  std::vector<GFBuf> keep;
+  std::vector<GFBufferView> views;
+  keep.reserve(chain->getCount());
+  views.reserve(chain->getCount());
+  for (size_t i = 0; i < chain->getCount(); ++i) {
+    auto x509 = vmime::dynamicCast<cert::X509Certificate>(chain->getAt(i));
+    if (!x509) continue;
+    const auto der = x509->getEncoded();
+    keep.push_back(
+        GFBuf::Copy(ctx, QByteArray(reinterpret_cast<const char*>(der.data()),
+                                    static_cast<qsizetype>(der.size()))));
+    if (keep.back().View() == nullptr) return GF_TLS_VERDICT_NOT_TRUSTED;
+    views.push_back(keep.back().View());
+  }
+
+  int verdict = GF_TLS_VERDICT_UNAVAILABLE;
+  if (GFTlsVerifyServerChain(ctx, views.data(), views.size(), hostname.c_str(),
+                             &verdict) != 0) {
+    return GF_TLS_VERDICT_UNAVAILABLE;
+  }
+  return verdict;
 }
 
 /// Raise the vmime exception the error classifier (EMailNetError.cpp) maps
@@ -238,9 +232,32 @@ auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
   }
 }
 
+/// Raise the exception for a system verifier's refusal. A certificate the
+/// system knows to be bad is its own case: unlike "not trusted", no pin may
+/// answer it.
+[[noreturn]] void ThrowForSystem(
+    int verdict, const vmime::shared_ptr<cert::X509Certificate>& leaf) {
+  switch (verdict) {
+    case GF_TLS_VERDICT_EXPIRED:
+      ThrowFor(X509_V_ERR_CERT_HAS_EXPIRED, leaf);
+    case GF_TLS_VERDICT_NOT_YET_VALID:
+      ThrowFor(X509_V_ERR_CERT_NOT_YET_VALID, leaf);
+    case GF_TLS_VERDICT_NAME_MISMATCH:
+      ThrowFor(X509_V_ERR_HOSTNAME_MISMATCH, leaf);
+    case GF_TLS_VERDICT_DISTRUSTED: {
+      CertificateDistrustedException ex;
+      ex.setCertificate(leaf);
+      throw ex;
+    }
+    default:
+      ThrowFor(X509_V_ERR_CERT_UNTRUSTED, leaf);
+  }
+}
+
 /**
- * @brief The application's verifier: OpenSSL's chain verification, plus a
- * memory of what was offered, plus the user's pin.
+ * @brief The application's verifier: the system's verdict where it has a
+ * verifier, OpenSSL's chain verification where it does not, plus a memory of
+ * what was offered, plus the user's pin.
  *
  * It replaces vmime's defaultCertificateVerifier outright rather than
  * extending it. That class checked each link of the chain by comparing names,
@@ -248,8 +265,9 @@ auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
  * name as its issuer and sent along with that real intermediate, verified --
  * a complete man in the middle for every IMAP and SMTP password. Its host
  * name check was an unanchored suffix match that also consulted the CN when
- * SANs were present. Here the chain is built and every signature checked by
- * X509_verify_cert, and the name by X509_check_host.
+ * SANs were present. Here the chain is the Host's decision (GFSDKTls.h),
+ * which checks every signature, and the name is checked again by
+ * X509_check_host.
  *
  * A pin is an explicit override for one leaf, typically a self-signed or
  * privately-issued certificate that no system root vouches for. It does NOT
@@ -258,16 +276,22 @@ auto VerifyAgainst(X509_STORE* store, X509* leaf, STACK_OF(X509) * untrusted,
  * is not yet valid, or names another host still fails. That is what keeps a
  * pin from becoming "ignore TLS errors".
  *
- * Covered by EMailNetTest: a CA-issued chain is accepted, a forged leaf with
- * a copied issuer name, a look-alike or wrong host name and an expired leaf
- * are refused, an untrusted chain with no pin is refused, a wrong pin does
- * not rescue it, the right one is accepted, and a pin does not excuse a
- * wrong host name.
+ * The Host's refusal is final, and a Host that cannot answer is a refusal:
+ * a check of the system roots here would undo whatever the system knew. Its
+ * yes still has to agree with X509_check_host about the name, so a host
+ * matches the same way on every platform.
+ *
+ * Covered by EMailNetTest, against a fake Host: each verdict keeps its
+ * meaning, a refusal is never overruled, a yes for another or a look-alike
+ * name is refused, an untrusted chain with no pin is refused, a wrong pin
+ * does not rescue it, the right one is accepted without asking the Host, and
+ * a pin does not excuse a wrong host name or an expired leaf. The chain
+ * checks themselves are the Host's, tested there (PlatformTlsTrustTest).
  */
 class RememberingVerifier : public cert::certificateVerifier {
  public:
   /// @param pin lowercase hex SHA-256 of the one certificate this transport
-  ///   trusts beyond the system roots, or empty for "system roots only".
+  ///   trusts beyond what the system trusts, or empty for none.
   /// @param seen where to record what this connection was offered. Owned by
   ///   the caller and shared with it, so what is recorded belongs to THIS
   ///   connection and cannot be overwritten by another one.
@@ -305,35 +329,21 @@ class RememberingVerifier : public cert::certificateVerifier {
 
     // The pinned path: the leaf the user chose to trust is its own anchor.
     if (!pin_.isEmpty() && FingerprintOf(leaf) == pin_) {
-      X509StorePtr pinned(X509_STORE_new(), X509_STORE_free);
-      if (!pinned || X509_STORE_add_cert(pinned.get(), leaf_x509.get()) != 1) {
-        ERR_clear_error();
-        ThrowFor(X509_V_ERR_UNSPECIFIED, leaf);
-      }
-      const int error =
-          VerifyAgainst(pinned.get(), leaf_x509.get(), nullptr, hostname, true);
+      const int error = VerifyPinned(leaf_x509.get(), hostname);
       if (error != X509_V_OK) ThrowFor(error, leaf);
       return;
     }
 
-    // Everything after the leaf is only a hint for building the path: none
-    // of it is trusted for being sent, and each link is checked by signature.
-    X509StackPtr untrusted(sk_X509_new_null());
-    if (!untrusted) ThrowFor(X509_V_ERR_UNSPECIFIED, leaf);
-    for (size_t i = 1; i < chain->getCount(); ++i) {
-      auto x509 = X509FromVmime(
-          vmime::dynamicCast<cert::X509Certificate>(chain->getAt(i)));
-      if (x509 && sk_X509_push(untrusted.get(), x509.get()) > 0) {
-        static_cast<void>(x509.release());
+    // Everything else is the Host's decision, and it is final. Its yes must
+    // still agree with X509_check_host about the name.
+    const int verdict = AskSystem(chain, hostname);
+    if (verdict == GF_TLS_VERDICT_TRUSTED) {
+      if (!NamesHost(leaf_x509.get(), hostname)) {
+        ThrowFor(X509_V_ERR_HOSTNAME_MISMATCH, leaf);
       }
+      return;
     }
-
-    const auto store = RootStore();
-    if (!store) ThrowFor(X509_V_ERR_UNSPECIFIED, leaf);
-
-    const int error = VerifyAgainst(store.get(), leaf_x509.get(),
-                                    untrusted.get(), hostname, false);
-    if (error != X509_V_OK) ThrowFor(error, leaf);
+    ThrowForSystem(verdict, leaf);
   }
 
  private:
@@ -450,12 +460,6 @@ auto Apply(const vmime::shared_ptr<vmime::net::session>& session,
   service->setCertificateVerifier(vmime::make_shared<RememberingVerifier>(
       config.pinned_cert_sha256, seen, config.host));
   return seen;
-}
-
-void SetTrustAnchorsForTesting(const QList<QSslCertificate>& anchors) {
-  auto store = anchors.isEmpty() ? nullptr : BuildStore(anchors);
-  QMutexLocker locker(tls_mutex());
-  TestAnchors() = std::move(store);
 }
 
 auto IsSecured(const vmime::shared_ptr<vmime::net::service>& service) -> bool {
