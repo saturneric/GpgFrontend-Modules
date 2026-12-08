@@ -32,12 +32,12 @@
 #include <GFSDKUI.h>
 
 #include <GFSDKHostCommands.hpp>
+#include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCborArray>
 #include <QCborMap>
 #include <QClipboard>
-#include <QComboBox>
 #include <QDrag>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -45,6 +45,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
@@ -55,7 +56,8 @@
 #include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
-#include <QStandardItemModel>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeView>
@@ -73,6 +75,9 @@
 #include "EMailMessageCard.h"
 #include "EMailMessageModel.h"
 #include "EMailModule.h"
+#include "EMailOutgoing.h"
+#include "EMailPageView.h"
+#include "EMailSendDialog.h"
 #include "EMailVerificationPayload.h"
 #include "EMailViewLayout.h"
 #include "EMailViewStyle.h"
@@ -105,6 +110,8 @@ class MailboxTable : public QTreeView {
 constexpr int kSelectDelayMs = 250;
 /// How often an open Mailbox asks whether its folder has changed.
 constexpr int kPollIntervalMs = 2 * 60 * 1000;
+/// How long a dropped connection waits before it is opened again unasked.
+constexpr int kReconnectDelayMs = 3000;
 /// How long the filter waits for typing to pause.
 constexpr int kFilterDelayMs = 150;
 /// A drag of a splitter or a column is stored once it stops, not on every
@@ -122,11 +129,17 @@ constexpr auto kTableSetting = "mailbox/table";
 /// The column sorted by and its order, in either layout.
 constexpr auto kSortSetting = "mailbox/sort";
 constexpr auto kThreadsSetting = "mailbox/threads";
+/// A message opened to read replaces the one opened before it.
+constexpr auto kOneReadingTabSetting = "mailbox/one_reading_tab";
 constexpr auto kSavedSearchesSetting = "mailbox/saved_searches";
 /// The user's choices, 0 for leaving it to the width: see LayoutChoice.
 constexpr auto kListLayoutSetting = "mailbox/list_layout";
 constexpr auto kCardPlaceSetting = "mailbox/card_place";
 constexpr auto kFoldersHiddenSetting = "mailbox/folders_hidden";
+/// How far each folder had been read: {"account": {"folder": "v:uid"}}.
+constexpr auto kVisitedSetting = "mailbox/visited";
+/// Coming back to the window asks for new mail at most this often.
+constexpr qint64 kActivationPollMs = 30 * 1000;
 
 /// The card's width beside the list, until the user moves it.
 constexpr int kCardWidth = 320;
@@ -134,6 +147,10 @@ constexpr int kFoldersWidth = 180;
 
 /// A layout the width decides, or one the user fixed.
 enum LayoutChoice : uint8_t { kAUTOMATIC = 0, kFIRST = 1, kSECOND = 2 };
+/// Until the user picks another in View: the messages as a table, the card
+/// under it.
+constexpr int kDefaultListChoice = kSECOND;
+constexpr int kDefaultCardChoice = kSECOND;
 
 using Model = EMailMessageModel;
 
@@ -147,7 +164,99 @@ auto AccountLabel(const MailAccountConfig& account) -> QString {
   return account.Label().isEmpty() ? account.imap.host : account.Label();
 }
 
+/// Radio marks for one filling of @p menu; dropped when it is filled again.
+auto ChoiceGroup(QMenu* menu) -> QActionGroup* {
+  auto* group = new QActionGroup(menu);
+  QObject::connect(menu, &QMenu::aboutToShow, group, &QObject::deleteLater);
+  return group;
+}
+
 }  // namespace
+
+/// The account the Mailbox shows, above its folders: the name, the address
+/// under it in the muted colour, and an arrow for the menu that switches.
+class EMailAccountHeader : public QToolButton {
+ public:
+  explicit EMailAccountHeader(QWidget* parent) : QToolButton(parent) {
+    setAutoRaise(true);
+    setPopupMode(QToolButton::InstantPopup);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  }
+
+  void SetAccount(const QString& name, const QString& address) {
+    name_ = name;
+    address_ = address;
+    updateGeometry();
+    update();
+  }
+
+  [[nodiscard]] auto sizeHint() const -> QSize override {
+    int height = QFontMetrics(name_font()).height();
+    if (!address_.isEmpty()) height += fontMetrics().height();
+    return {kFoldersWidth, height + (2 * kPadding)};
+  }
+
+  [[nodiscard]] auto minimumSizeHint() const -> QSize override {
+    return {0, sizeHint().height()};
+  }
+
+ protected:
+  void paintEvent(QPaintEvent* /*event*/) override {
+    QStylePainter painter(this);
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    // The panel only: the style's own menu arrow sits in a corner.
+    option.text.clear();
+    option.icon = QIcon();
+    option.features &= ~QStyleOptionToolButton::HasMenu;
+    painter.drawComplexControl(QStyle::CC_ToolButton, option);
+
+    const auto direction = layoutDirection();
+    const auto box = rect().adjusted(kPadding, kPadding, -kPadding, -kPadding);
+    QStyleOption arrow;
+    arrow.initFrom(this);
+    arrow.rect = QStyle::visualRect(
+        direction, rect(),
+        QRect(box.right() - kArrow + 1, box.center().y() - (kArrow / 2), kArrow,
+              kArrow));
+    painter.drawPrimitive(QStyle::PE_IndicatorArrowDown, arrow);
+
+    const int width = std::max(0, box.width() - kArrow - kPadding);
+    const auto align =
+        QStyle::visualAlignment(direction, Qt::AlignLeft | Qt::AlignVCenter);
+    const auto line = [&](const QString& text, const QFont& font,
+                          const QColor& color, int top) {
+      const QFontMetrics metrics(font);
+      painter.setFont(font);
+      painter.setPen(color);
+      painter.drawText(
+          QStyle::visualRect(direction, rect(),
+                             QRect(box.left(), top, width, metrics.height())),
+          static_cast<int>(align),
+          metrics.elidedText(text, Qt::ElideRight, width));
+      return metrics.height();
+    };
+    const int top =
+        box.top() + line(name_, name_font(),
+                         palette().color(QPalette::ButtonText), box.top());
+    if (!address_.isEmpty()) {
+      line(address_, font(), gf::ui::MutedColor(this), top);
+    }
+  }
+
+ private:
+  static constexpr int kPadding = 4;
+  static constexpr int kArrow = 8;
+
+  [[nodiscard]] auto name_font() const -> QFont {
+    auto bold = font();
+    bold.setBold(true);
+    return bold;
+  }
+
+  QString name_;
+  QString address_;
+};
 
 void EMailMailboxNotifyKeyringChanged() {
   // The keyring is refreshed on a worker thread; the views live on this one.
@@ -175,6 +284,12 @@ void EMailMailboxNotifyChanged(const QString& account_id,
   auto& views = LiveMailboxes();
   views.removeAll(QPointer<EMailMailboxView>());
   for (const auto& view : views) view->NotifyChanged(account_id, folder);
+}
+
+void EMailMailboxNotifySent(const QString& account_id, const QString& note) {
+  auto& views = LiveMailboxes();
+  views.removeAll(QPointer<EMailMailboxView>());
+  for (const auto& view : views) view->NotifySent(account_id, note);
 }
 
 EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
@@ -253,11 +368,23 @@ EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
             sync_refresh_button();
             if (busy) error_bar_->setVisible(false);
             set_status(what);
+            // After the listing, not after the folders that start the next
+            // one straight away; and not after one that failed with the link,
+            // as connecting again also ends by clearing the strip.
+            if (!busy && !held_status_.isEmpty()) {
+              QTimer::singleShot(0, this, [this]() {
+                if (busy_ || !session_->Connected()) return;
+                set_status(std::exchange(held_status_, {}));
+              });
+            }
             refresh_list_notice();
             if (!busy) apply_pending_show();
           });
-  connect(session_, &EMailMailboxSession::SignalFoldersChanged, this,
-          &EMailMailboxView::refresh_folders);
+  connect(session_, &EMailMailboxSession::SignalFoldersChanged, this, [this]() {
+    // Connected again: the next drop may be retried unasked too.
+    reconnect_spent_ = false;
+    refresh_folders();
+  });
   connect(session_, &EMailMailboxSession::SignalFolderCountsChanged, this,
           &EMailMailboxView::refresh_folder_counts);
   connect(EMailTabRegistry::Instance(), &EMailTabRegistry::SignalChanged, this,
@@ -288,6 +415,19 @@ EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
           [this](const MailError& error) {
             set_status(
                 tr("The server did not take the change: %1").arg(error.title));
+            // Only a lost link is followed by a listing, connecting again.
+            if (error.connection_lost) held_status_ = status_label_->text();
+          });
+  connect(session_, &EMailMailboxSession::SignalMoved, this,
+          [this](int count, const QString& target) {
+            set_status(tr("Moved %n message(s) to %1.", nullptr, count)
+                           .arg(folder_name(target)));
+          });
+  connect(session_, &EMailMailboxSession::SignalMoveFailed, this,
+          [this](const MailError& error) {
+            set_status(tr("Nothing was moved: %1").arg(error.title));
+            // The folder is listed again, to show what is still there.
+            held_status_ = status_label_->text();
           });
 
   load_accounts();
@@ -298,6 +438,7 @@ EMailMailboxView::~EMailMailboxView() {
   if (layout_save_timer_ != nullptr && layout_save_timer_->isActive()) {
     save_layout();
   }
+  end_visit();
   // Before the session goes, so nothing it still answers reaches details
   // that are being destroyed.
   WipeContent();
@@ -324,15 +465,35 @@ void EMailMailboxView::build_ui() {
   splitter_ = new QSplitter(Qt::Horizontal, mailbox_page_);
   splitter_->setChildrenCollapsible(false);
 
-  folder_tree_ = new EMailFolderTree(splitter_);
-  folder_tree_->setMinimumWidth(140);
+  // The account on top of its folders, so it is clear whose mail this is.
+  folder_pane_ = new QWidget(splitter_);
+  folder_pane_->setMinimumWidth(140);
+  auto* pane_layout = new QVBoxLayout(folder_pane_);
+  pane_layout->setContentsMargins(0, 0, 0, 0);
+  pane_layout->setSpacing(2);
+  account_header_ = new EMailAccountHeader(folder_pane_);
+  account_header_->setToolTip(tr("The account whose mail is shown"));
+  account_menu_ = new QMenu(account_header_);
+  connect(account_menu_, &QMenu::aboutToShow, this, [this]() {
+    account_menu_->clear();
+    fill_account_menu(account_menu_);
+  });
+  account_header_->setMenu(account_menu_);
+  pane_layout->addWidget(account_header_);
+
+  folder_tree_ = new EMailFolderTree(folder_pane_);
+  pane_layout->addWidget(folder_tree_, 1);
   connect(folder_tree_, &EMailFolderTree::SignalFolderChosen, this,
           &EMailMailboxView::folder_chosen);
   connect(folder_tree_, &EMailFolderTree::SignalSavedSearchChosen, this,
           &EMailMailboxView::run_saved_search);
   connect(folder_tree_, &EMailFolderTree::SignalRemoveSavedSearch, this,
           &EMailMailboxView::remove_saved_search);
-  splitter_->addWidget(folder_tree_);
+  connect(folder_tree_, &EMailFolderTree::SignalMarkFolderRead, this,
+          &EMailMailboxView::mark_folder_read);
+  connect(folder_tree_, &EMailFolderTree::SignalSearchFolder, this,
+          &EMailMailboxView::search_folder);
+  splitter_->addWidget(folder_pane_);
 
   inner_splitter_ = new QSplitter(Qt::Horizontal, splitter_);
   inner_splitter_->setChildrenCollapsible(false);
@@ -433,6 +594,7 @@ void EMailMailboxView::build_ui() {
             menu.exec(message_view_->viewport()->mapToGlobal(pos));
           });
   list_layout->addWidget(message_view_, 1);
+  build_actions();
 
   list_notice_ = EMailEmptyNotice(list_side);
   list_notice_->setVisible(false);
@@ -468,6 +630,10 @@ void EMailMailboxView::build_ui() {
          "the unread count is the folder's. Messages hidden by the filter "
          "are not counted."));
   EMailMakeSecondary(counts_label_);
+  counts_label_->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
+                                         Qt::LinksAccessibleByKeyboard);
+  connect(counts_label_, &QLabel::linkActivated, this,
+          [this](const QString& token) { set_search_token(token, true); });
   status_label_ = new QLabel(mailbox_page_);
   status_label_->setTextFormat(Qt::PlainText);
   status_label_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -514,7 +680,9 @@ void EMailMailboxView::build_ui() {
 
   restore_table();
 
-  auto* refresh_key = new QShortcut(QKeySequence::Refresh, this);
+  // F5 alone: the platform's Refresh is Ctrl+R on some desktops, which
+  // answers a message here as it does in the message's tab.
+  auto* refresh_key = new QShortcut(QKeySequence(Qt::Key_F5), this);
   refresh_key->setContext(Qt::WidgetWithChildrenShortcut);
   connect(refresh_key, &QShortcut::activated, this,
           &EMailMailboxView::refresh_or_stop);
@@ -523,6 +691,13 @@ void EMailMailboxView::build_ui() {
   connect(find_key, &QShortcut::activated, this, [this]() {
     search_edit_->setFocus(Qt::ShortcutFocusReason);
     search_edit_->selectAll();
+  });
+  // Escape in the search box drops the filter and goes back to the list.
+  auto* escape_key = new QShortcut(QKeySequence(Qt::Key_Escape), search_edit_);
+  escape_key->setContext(Qt::WidgetShortcut);
+  connect(escape_key, &QShortcut::activated, this, [this]() {
+    search_edit_->clear();
+    message_view_->setFocus(Qt::ShortcutFocusReason);
   });
 
   apply_colors();
@@ -549,8 +724,26 @@ auto EMailMailboxView::build_error_bar() -> QWidget* {
                                  Qt::LinksAccessibleByKeyboard);
   connect(retry, &QLabel::linkActivated, this,
           &EMailMailboxView::refresh_or_stop);
+  const auto link = [this](const QString& text) {
+    auto* label = new QLabel(
+        u"<a href=\"go\">%1</a>"_s.arg(text.toHtmlEscaped()), error_bar_);
+    label->setTextFormat(Qt::RichText);
+    label->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
+                                   Qt::LinksAccessibleByKeyboard);
+    return label;
+  };
+  error_details_ = link(tr("Details"));
+  connect(error_details_, &QLabel::linkActivated, this, [this]() {
+    QMessageBox::information(this, error_text_->text(), error_details_text_);
+  });
+  // Where the account's password and server are set.
+  error_settings_ = link(tr("Settings..."));
+  connect(error_settings_, &QLabel::linkActivated, this,
+          []() { Commands().Invoke<gf::cmd::host::AppOpenSettings>({}); });
   row->addWidget(error_icon_, 0, Qt::AlignTop);
   row->addWidget(error_text_, 1);
+  row->addWidget(error_details_, 0, Qt::AlignTop);
+  row->addWidget(error_settings_, 0, Qt::AlignTop);
   row->addWidget(retry, 0, Qt::AlignTop);
   error_bar_->setVisible(false);
   return error_bar_;
@@ -579,6 +772,9 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
             [this]() { set_folders_hidden(false); });
     folders_menu_->addSeparator();
     folder_tree_->FillMenu(folders_menu_);
+    // The account header is hidden with the list.
+    folders_menu_->addSection(tr("Mail Accounts"));
+    fill_account_menu(folders_menu_);
   });
   connect(folders_button_, &QToolButton::clicked, this, [this]() {
     if (folders_shown_) {
@@ -588,26 +784,32 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
     }
   });
 
-  account_combo_ = new QComboBox(bar);
-  account_combo_->setMinimumWidth(140);
-  account_combo_->setSizeAdjustPolicy(
-      QComboBox::AdjustToMinimumContentsLengthWithIcon);
-  account_combo_->setMinimumContentsLength(14);
-  account_combo_->setToolTip(tr("The account whose mail is shown"));
-  connect(account_combo_, &QComboBox::currentIndexChanged, this,
-          &EMailMailboxView::open_selected_account);
-
   search_edit_ = new QLineEdit(bar);
   search_edit_->setMinimumWidth(120);
   search_edit_->setToolTip(
       tr("Words match the subject or the sender. Narrow it down with "
          "from:, to:, subject:, body:, before: and after: (YYYY-MM-DD), "
-         "is:unread, is:flagged, is:signed, is:encrypted, has:attachment "
-         "and larger: (such as 2M). Typing filters the messages already "
-         "listed; Enter asks the server, which also searches body:."));
+         "is:read, is:unread, is:flagged, is:unflagged, is:signed, "
+         "is:encrypted, has:attachment and larger: (such as 2M). Typing "
+         "filters the messages already listed; Enter asks the server, which "
+         "also searches body:. Escape clears it."));
   search_edit_->setClearButtonEnabled(true);
   search_edit_->addAction(QIcon(":/icons/search.png"),
                           QLineEdit::LeadingPosition);
+  // Common terms to tick, rather than to remember how to type.
+  filter_menu_ = new QMenu(search_edit_);
+  connect(filter_menu_, &QMenu::aboutToShow, this, [this]() {
+    filter_menu_->clear();
+    fill_filter_menu(filter_menu_);
+  });
+  auto* filter = search_edit_->addAction(QIcon(":/icons/filter.png"),
+                                         QLineEdit::TrailingPosition);
+  filter->setToolTip(tr("Show Only..."));
+  connect(filter, &QAction::triggered, this, [this]() {
+    filter_menu_->popup(
+        search_edit_->mapToGlobal(search_edit_->rect().bottomRight()) -
+        QPoint(filter_menu_->sizeHint().width(), 0));
+  });
   connect(search_edit_, &QLineEdit::returnPressed, this, [this]() {
     filter_timer_->stop();
     proxy_->SetQuery(EMailSearchQuery::Parse(search_edit_->text()));
@@ -615,21 +817,6 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
     session_->Search(search_edit_->text(), scope_all_folders());
   });
 
-  scope_combo_ = new QComboBox(bar);
-  scope_combo_->addItem(tr("This Folder"));
-  scope_combo_->addItem(tr("All Folders"));
-  scope_combo_->setToolTip(
-      tr("Where Enter searches: the folder shown, or every folder of the "
-         "account"));
-  scope_combo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-  connect(scope_combo_, &QComboBox::currentIndexChanged, this, [this]() {
-    sync_search_placeholder();
-    // A search already listed is asked again in the scope now chosen.
-    if (session_->Searching() && !search_edit_->text().trimmed().isEmpty()) {
-      clear_details();
-      session_->Search(search_edit_->text(), scope_all_folders());
-    }
-  });
   sync_search_placeholder();
   // Typing filters what is listed; clearing the box goes back to the
   // folder, as the clear button promises.
@@ -661,11 +848,6 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
     fill_message_menu(more_menu_);
     more_menu_->addSeparator();
     fill_view_menu(more_menu_->addMenu(tr("View")));
-    auto* save = more_menu_->addAction(tr("Save This Search..."));
-    save->setToolTip(tr("Keep the search typed above among the folders."));
-    save->setEnabled(!search_edit_->text().trimmed().isEmpty() &&
-                     session_->Connected());
-    connect(save, &QAction::triggered, this, &EMailMailboxView::save_search);
   });
   more_button_ = new QToolButton(bar);
   more_button_->setText(QStringLiteral("⋯"));
@@ -676,9 +858,7 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
   more_button_->setAccessibleName(more_button_->toolTip());
 
   row->addWidget(folders_button_);
-  row->addWidget(account_combo_);
   row->addWidget(search_edit_, 1);
-  row->addWidget(scope_combo_);
   row->addWidget(write_button_);
   row->addWidget(refresh_button_);
   row->addWidget(more_button_);
@@ -733,6 +913,10 @@ auto EMailMailboxView::build_details_pane() -> QWidget* {
           &EMailMailboxView::message_read);
   connect(card_, &EMailMessageCard::SignalKeysRefreshed, this,
           &EMailMailboxView::sync_shown_check);
+  connect(card_, &EMailMessageCard::SignalDeriveRequested, this,
+          &EMailMailboxView::derive);
+  connect(card_, &EMailMessageCard::SignalSendRequested, this,
+          &EMailMailboxView::send_draft);
   connect(card_, &EMailMessageCard::SignalOpenRequested, this,
           &EMailMailboxView::open_in_tab);
   connect(card_, &EMailMessageCard::SignalShowKey, this,
@@ -763,6 +947,14 @@ void EMailMailboxView::apply_colors() {
 void EMailMailboxView::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
   if (gf::ui::IsRestyle(event)) apply_colors();
+  // Back at the window after a while: a good moment to look for new mail.
+  if (event->type() == QEvent::ActivationChange && isActiveWindow() &&
+      isVisible() &&
+      (!activation_poll_.isValid() ||
+       activation_poll_.elapsed() >= kActivationPollMs)) {
+    activation_poll_.start();
+    session_->CheckForNew();
+  }
 }
 
 void EMailMailboxView::showEvent(QShowEvent* event) {
@@ -793,13 +985,13 @@ void EMailMailboxView::update_layout() {
       !folders_hidden_ && EMailMailboxFoldersFit(page_width, folders_shown_);
   if (show_folders != folders_shown_) {
     folders_shown_ = show_folders;
-    folder_tree_->setVisible(show_folders);
+    folder_pane_->setVisible(show_folders);
   }
   sync_folders_button();
 
   // The card beside the list or under it, for the width the two share.
   int area = page_width;
-  if (folders_shown_) area -= folder_tree_->width() + splitter_->handleWidth();
+  if (folders_shown_) area -= folder_pane_->width() + splitter_->handleWidth();
   auto place = card_place_;
   switch (static_cast<LayoutChoice>(card_choice_)) {
     case kFIRST:
@@ -944,8 +1136,12 @@ void EMailMailboxView::sync_folders_button() {
   } else if (!session_->Folder().isEmpty()) {
     name = folder_name(session_->Folder());
   }
+  // The account header is hidden with the list: the button names it.
+  if (account_index_ >= 0 && account_index_ < accounts_.size()) {
+    name = EMailWherePath(accounts_.at(account_index_).ShownName(), name);
+  }
   folders_button_->setText(
-      folders_button_->fontMetrics().elidedText(name, Qt::ElideRight, 160));
+      folders_button_->fontMetrics().elidedText(name, Qt::ElideRight, 220));
   folders_button_->setToolTip(tr("Choose a folder"));
   folders_button_->setAccessibleName(folders_button_->toolTip());
 }
@@ -989,6 +1185,11 @@ void EMailMailboxView::fill_view_menu(QMenu* menu) {
   threads->setCheckable(true);
   threads->setChecked(model_->Threaded());
   connect(threads, &QAction::toggled, this, &EMailMailboxView::set_threaded);
+  auto* one_tab = menu->addAction(tr("Reuse One Tab for Reading"));
+  one_tab->setCheckable(true);
+  one_tab->setChecked(EMailViewSetting(kOneReadingTabSetting, true).toBool());
+  connect(one_tab, &QAction::toggled, this,
+          [](bool on) { SetEMailViewSetting(kOneReadingTabSetting, on); });
 
   if (list_mode_ == EMailMailboxListMode::kTABLE) {
     fill_show_menu(menu->addMenu(tr("Columns")));
@@ -1039,21 +1240,27 @@ void EMailMailboxView::refresh_or_stop() {
   error_bar_->setVisible(false);
   // Refresh is also how an account that failed comes back: the reason it
   // failed described one attempt, not the account.
-  const auto index = account_combo_->currentIndex();
+  const auto index = account_index_;
   if (index >= 0 && index < accounts_.size() &&
       (failed_.contains(accounts_.at(index).id) || !session_->Connected())) {
     const auto& id = accounts_.at(index).id;
-    // A connection that dropped comes back where it was, not at the inbox.
-    const auto folder =
-        session_->AccountId() == id ? session_->Folder() : QString();
+    // A connection that dropped comes back where it was, not at the inbox,
+    // and what was listed stays on screen meanwhile.
+    const bool same = session_->AccountId() == id;
     unusable_.remove(id);
     failed_.remove(id);
     refresh_account_availability();
-    open_selected_account_at(folder);
+    open_selected_account_at(same ? session_->Folder() : QString(), same);
     return;
   }
-  clear_details();
-  search_edit_->clear();
+  // The search and the message on show stay: Refresh asks again, it does
+  // not start over.
+  const auto query = search_edit_->text();
+  if (session_->Searching() && !query.trimmed().isEmpty()) {
+    clear_details();
+    session_->Search(query, scope_all_folders());
+    return;
+  }
   session_->Reload();
 }
 
@@ -1064,7 +1271,9 @@ void EMailMailboxView::sync_refresh_button() {
   } else {
     refresh_button_->setIcon(
         QIcon::fromTheme("view-refresh", QIcon(":/icons/refresh.png")));
-    refresh_button_->setToolTip(tr("Check for new messages"));
+    refresh_button_->setToolTip(
+        tr("Check for New Mail (%1)")
+            .arg(QKeySequence(Qt::Key_F5).toString(QKeySequence::NativeText)));
   }
   // Icon only: a screen reader says what the tooltip says.
   refresh_button_->setAccessibleName(refresh_button_->toolTip());
@@ -1076,14 +1285,13 @@ void EMailMailboxView::load_accounts() {
   accounts_ = EMailAccountStore::ImapAccounts();
   main_stack_->setCurrentWidget(accounts_.isEmpty() ? empty_page_
                                                     : mailbox_page_);
-
-  const QSignalBlocker blocker(account_combo_);
-  account_combo_->clear();
-  for (const auto& account : accounts_) {
-    account_combo_->addItem(AccountLabel(account));
+  // Turning the stack is neither a resize nor a show: the first account added
+  // here would keep the page's initial table until the window was resized.
+  if (main_stack_->currentWidget() == mailbox_page_) {
+    QTimer::singleShot(0, this, [this]() { update_layout(); });
   }
+
   refresh_account_availability();
-  account_combo_->setVisible(accounts_.size() > 1);
 
   // Where the user was last time; the default account is a statement about
   // sending, and is only the fallback.
@@ -1099,13 +1307,14 @@ void EMailMailboxView::load_accounts() {
     }
     if (remembered.isEmpty() && accounts_.at(i).id == preferred) start = i;
   }
-  if (start >= 0) account_combo_->setCurrentIndex(start);
+  // None can be opened: the first says why.
+  if (start < 0 && !accounts_.isEmpty()) start = 0;
+  account_index_ = start;
+  sync_account_header();
 }
 
 void EMailMailboxView::refresh_account_availability() {
-  auto* model = qobject_cast<QStandardItemModel*>(account_combo_->model());
-  for (int i = 0; i < accounts_.size(); ++i) {
-    const auto& account = accounts_.at(i);
+  for (const auto& account : accounts_) {
     // Local configuration and the credential store only; nothing here
     // reaches the network.
     QString reason;
@@ -1117,32 +1326,76 @@ void EMailMailboxView::refresh_account_availability() {
       reason = tr("no password is stored");
     }
     // A real failure outranks what is merely missing.
-    if (unusable_.contains(account.id)) {
-      reason = unusable_.value(account.id);
-    } else if (!reason.isEmpty()) {
+    if (!unusable_.contains(account.id) && !reason.isEmpty()) {
       unusable_.insert(account.id, reason);
     }
-
-    const auto usable = reason.isEmpty();
-    const auto retryable = !usable && failed_.contains(account.id);
-    account_combo_->setItemText(
-        i, usable ? AccountLabel(account)
-                  : QString("%1: %2").arg(AccountLabel(account), reason));
-    if (model != nullptr && model->item(i) != nullptr) {
-      model->item(i)->setEnabled(usable || retryable);
-    }
   }
+}
+
+void EMailMailboxView::choose_account(int index) {
+  if (index == account_index_ || index < 0 || index >= accounts_.size()) {
+    return;
+  }
+  account_index_ = index;
+  sync_account_header();
+  sync_folders_button();
+  open_selected_account();
+}
+
+void EMailMailboxView::sync_account_header() {
+  if (account_index_ < 0 || account_index_ >= accounts_.size()) {
+    account_header_->SetAccount({}, {});
+    account_header_->setAccessibleName({});
+    return;
+  }
+  const auto& account = accounts_.at(account_index_);
+  account_header_->SetAccount(account.ShownName(), account.ShownAddress());
+  account_header_->setAccessibleName(AccountLabel(account));
+}
+
+void EMailMailboxView::fill_account_menu(QMenu* menu) {
+  auto* group = ChoiceGroup(menu);
+  for (int i = 0; i < accounts_.size(); ++i) {
+    const auto& account = accounts_.at(i);
+    // Why an account cannot be opened; one that failed may be tried again.
+    const auto reason = unusable_.value(account.id);
+    auto text = AccountLabel(account);
+    if (!reason.isEmpty()) text = QString("%1: %2").arg(text, reason);
+    auto* action = menu->addAction(text);
+    action->setCheckable(true);
+    action->setChecked(i == account_index_);
+    action->setEnabled(reason.isEmpty() || failed_.contains(account.id));
+    group->addAction(action);
+    connect(action, &QAction::triggered, this,
+            [this, i]() { choose_account(i); });
+  }
+  menu->addSeparator();
+  connect(menu->addAction(tr("Add Account...")), &QAction::triggered, this,
+          &EMailMailboxView::add_account);
+  connect(menu->addAction(tr("Settings...")), &QAction::triggered, this,
+          []() { Commands().Invoke<gf::cmd::host::AppOpenSettings>({}); });
 }
 
 void EMailMailboxView::open_selected_account() {
   open_selected_account_at({});
 }
 
-void EMailMailboxView::open_selected_account_at(const QString& folder) {
-  clear_details();
+void EMailMailboxView::open_selected_account_at(const QString& folder,
+                                                bool again) {
+  // Connecting the same account again keeps a message read in full on the
+  // card. One still coming, or lost with the link, is fetched again once the
+  // folder is listed, or the row stays selected beside an empty card.
+  if (!again || shown_.isEmpty()) {
+    if (const auto uid = selected_uid(); again && uid != 0 && !pending_show_) {
+      pending_show_ = session_->RefOf(uid);
+    }
+    clear_details();
+  }
+  // Another account, or this one opened afresh: what failed before is old.
+  if (!again) held_status_.clear();
   poll_timer_->stop();
 
-  const auto index = account_combo_->currentIndex();
+  const auto index = account_index_;
   if (index < 0 || index >= accounts_.size()) {
     session_->Close();
     set_status(accounts_.isEmpty()
@@ -1172,7 +1425,11 @@ void EMailMailboxView::open_selected_account_at(const QString& folder) {
   }
 
   SetEMailViewSetting(kAccountSetting, account.id);
-  session_->Open(account, std::move(password), folder);
+  if (again) {
+    session_->Reconnect(account, std::move(password));
+  } else {
+    session_->Open(account, std::move(password), folder);
+  }
   poll_timer_->start();
 }
 
@@ -1234,6 +1491,18 @@ void EMailMailboxView::refresh_folder_counts() {
   folder_tree_->SetCounts(
       [this](const QString& path) { return session_->UnseenOf(path); });
   refresh_counts();
+
+  // "Mailbox (3)": the Inbox, wherever the Mailbox is looking.
+  int inbox_unread = -1;
+  for (const auto& folder : session_->Folders()) {
+    if (folder.is_inbox) inbox_unread = session_->UnseenOf(folder.path);
+  }
+  const auto note =
+      inbox_unread > 0 ? EMailCompactCount(inbox_unread) : QString();
+  if (note != title_note_) {
+    title_note_ = note;
+    SetTitleNote(note);
+  }
 }
 
 void EMailMailboxView::sync_folder_selection() {
@@ -1251,6 +1520,21 @@ void EMailMailboxView::folder_chosen(const QString& path) {
   clear_details();
   session_->SelectFolder(path);
   sync_folders_button();
+}
+
+void EMailMailboxView::mark_folder_read(const QString& path) {
+  session_->MarkFolderRead(path);
+  set_status(tr("Every message in %1 is marked read.").arg(folder_name(path)));
+}
+
+void EMailMailboxView::search_folder(const QString& path) {
+  if (path != session_->Folder() || session_->SearchesAllFolders()) {
+    folder_chosen(path);
+    folder_tree_->SetCurrentFolder(path);
+  }
+  set_search_scope(false);
+  search_edit_->setFocus(Qt::OtherFocusReason);
+  search_edit_->selectAll();
 }
 
 void EMailMailboxView::save_search() {
@@ -1281,9 +1565,8 @@ void EMailMailboxView::run_saved_search(int index) {
   {
     // The server is asked; the rows it answers are the ones shown.
     const QSignalBlocker text_blocker(search_edit_);
-    const QSignalBlocker scope_blocker(scope_combo_);
     search_edit_->setText(search.query);
-    scope_combo_->setCurrentIndex(search.all_folders ? 1 : 0);
+    search_all_folders_ = search.all_folders;
     sync_search_placeholder();
   }
   proxy_->SetQuery({});
@@ -1330,6 +1613,8 @@ void EMailMailboxView::refresh_rows() {
     batch_waiting_.clear();
   }
 
+  track_visit();
+
   // What the background checks found holds for the rows listed again; the
   // card's own answer about the message on show stays with it.
   EMailMessageListing table;
@@ -1345,6 +1630,10 @@ void EMailMailboxView::refresh_rows() {
     }
     if (check.state != EMailRowCheck::State::kUNKNOWN) {
       table.checks.insert(row.uid, check);
+    }
+    if (!all_folders &&
+        EMailIsNewSince(visit_entry_, session_->UidValidity(), row.uid)) {
+      table.fresh.insert(row.uid);
     }
   }
   // A search of every folder says where each row is: a column of the
@@ -1377,6 +1666,7 @@ void EMailMailboxView::refresh_rows() {
   refresh_pager();
   refresh_list_notice();
   refresh_counts();
+  sync_message_actions();
   if (!session_->Provisional() && !session_->Busy()) {
     const auto matches = static_cast<int>(session_->Rows().size());
     QString status;
@@ -1395,6 +1685,54 @@ void EMailMailboxView::refresh_rows() {
   apply_pending_show();
 }
 
+void EMailMailboxView::track_visit() {
+  if (session_->SearchesAllFolders()) return;
+  const auto& account = session_->AccountId();
+  const auto& folder = session_->Folder();
+  if (account.isEmpty() || folder.isEmpty()) return;
+  if (account != visit_account_ || folder != visit_folder_) {
+    end_visit();
+    visit_account_ = account;
+    visit_folder_ = folder;
+    visit_entry_ = EMailDecodeVisitMark(EMailViewSetting(kVisitedSetting, {})
+                                            .toMap()
+                                            .value(account)
+                                            .toMap()
+                                            .value(folder)
+                                            .toString());
+  }
+  // Only what the server has confirmed was seen on this visit.
+  if (session_->Provisional()) return;
+  const auto validity = session_->UidValidity();
+  if (validity == 0) return;
+  if (validity != visit_validity_) {
+    visit_validity_ = validity;
+    visit_high_ = 0;
+  }
+  for (const auto& row : session_->Rows()) {
+    visit_high_ = qMax(visit_high_, row.uid);
+  }
+}
+
+void EMailMailboxView::end_visit() {
+  if (visit_folder_.isEmpty()) return;
+  const auto after =
+      EMailVisitAfter(visit_entry_, visit_validity_, visit_high_);
+  if (after.uid_validity != visit_entry_.uid_validity ||
+      after.uid != visit_entry_.uid) {
+    auto stored = EMailViewSetting(kVisitedSetting, {}).toMap();
+    auto folders = stored.value(visit_account_).toMap();
+    folders.insert(visit_folder_, EMailEncodeVisitMark(after));
+    stored.insert(visit_account_, folders);
+    SetEMailViewSetting(kVisitedSetting, stored);
+  }
+  visit_account_.clear();
+  visit_folder_.clear();
+  visit_entry_ = {};
+  visit_validity_ = 0;
+  visit_high_ = 0;
+}
+
 void EMailMailboxView::refresh_row_items(const QList<quint64>& uids) {
   QList<EMailMessageSummary> rows;
   for (const auto uid : uids) {
@@ -1404,6 +1742,7 @@ void EMailMailboxView::refresh_row_items(const QList<quint64>& uids) {
   }
   model_->UpdateRows(uids.isEmpty() ? session_->Rows() : rows);
   refresh_counts();
+  sync_message_actions();
 }
 
 void EMailMailboxView::refresh_pager() {
@@ -1413,13 +1752,15 @@ void EMailMailboxView::refresh_pager() {
   page_label_->setVisible(paging);
   previous_button_->setEnabled(session_->PageIndex() > 0);
   next_button_->setEnabled(session_->Remaining() > 0);
-  page_label_->setText(
-      paging ? tr("%1-%2 of %3")
-                   .arg(session_->PageFirst())
-                   .arg(session_->PageFirst() +
-                        static_cast<int>(session_->Rows().size()) - 1)
-                   .arg(session_->Total())
-             : QString());
+  // Grouped as the folder list groups its counts: "1-50 of 20,000".
+  const QLocale locale;
+  const auto first = session_->PageFirst();
+  const auto last = first + static_cast<int>(session_->Rows().size()) - 1;
+  page_label_->setText(paging ? tr("%1-%2 of %3")
+                                    .arg(locale.toString(first),
+                                         locale.toString(last),
+                                         locale.toString(session_->Total()))
+                              : QString());
 }
 
 void EMailMailboxView::refresh_list_notice() {
@@ -1428,15 +1769,24 @@ void EMailMailboxView::refresh_list_notice() {
   message_view_->setVisible(!empty && !filtered_out);
   list_notice_->setVisible(empty || filtered_out);
   if (filtered_out) {
-    list_notice_->setText(
-        tr("No message listed matches. Press Enter to ask the server."));
+    // A filter for what is waiting that finds nothing: the work is done.
+    const auto asked = EMailSearchQuery::Parse(search_edit_->text()).ToText();
+    if (asked == u"is:unread"_s) {
+      list_notice_->setText(tr("Nothing left to read on this page."));
+    } else if (asked == u"can:decrypt"_s) {
+      list_notice_->setText(tr("Nothing to decrypt on this page."));
+    } else {
+      list_notice_->setText(
+          tr("No message listed matches. Press Enter to ask the server."));
+    }
     return;
   }
   if (!empty) return;
   QString text;
   if (session_->Busy()) {
     text = tr("Loading...");
-  } else if (!session_->Connected()) {
+  } else if (!session_->Connected() || !error_bar_->isHidden()) {
+    // Nothing was read, so nothing is known about what is there.
     text.clear();
   } else if (session_->SearchesAllFolders()) {
     text = tr("No message in any folder matches that search.");
@@ -1463,8 +1813,26 @@ void EMailMailboxView::refresh_counts() {
   const auto selected =
       message_view_->selectionModel()->selectedRows(Model::kSTATUS).size();
   if (selected > 1) segments.append(tr("%1 selected").arg(selected));
-  if (const auto unread = model_->UnreadCount(); unread > 0) {
-    segments.append(tr("%1 unread").arg(unread));
+  if (const auto fresh = model_->NewCount(); fresh > 0) {
+    segments.append(tr("%1 new").arg(fresh));
+  }
+  counts_links_.clear();
+  if (const auto waiting = model_->ToDecryptCount(); waiting > 0) {
+    // Clicked, the list shows just those.
+    counts_links_.insert(static_cast<int>(segments.size()), u"can:decrypt"_s);
+    segments.append(tr("%1 to decrypt").arg(waiting));
+  }
+  // The folder's, as the server counts it, when the rows are the folder's;
+  // a search counts what it found.
+  int unread = model_->UnreadCount();
+  if (!session_->Searching()) {
+    if (const auto folder_unread = session_->UnseenOf(session_->Folder());
+        folder_unread >= 0) {
+      unread = folder_unread;
+    }
+  }
+  if (unread > 0) {
+    segments.append(tr("%1 unread").arg(QLocale().toString(unread)));
   }
   if (const auto verified = model_->VerifiedCount(); verified > 0) {
     segments.append(tr("%1 verified").arg(verified));
@@ -1483,17 +1851,35 @@ void EMailMailboxView::fit_counts() {
   }
   const QFontMetrics metrics(counts_label_->font());
   const auto separator = u"  ·  "_s;
-  counts_label_->setText(EMailFitSegments(
-      counts_segments_, separator, room - 16,
-      [&metrics](const QString& text) {
+  const auto fitted = EMailFitSegments(
+      counts_segments_, separator, room - 16, [&metrics](const QString& text) {
         return metrics.horizontalAdvance(text) + 1;
-      }));
+      });
+  if (counts_links_.isEmpty()) {
+    counts_label_->setTextFormat(Qt::PlainText);
+    counts_label_->setText(fitted);
+    return;
+  }
+  // The segments kept, whole (EMailFitSegments), some of them links.
+  const auto kept =
+      fitted.isEmpty() ? 0 : static_cast<int>(fitted.count(separator)) + 1;
+  QStringList html;
+  for (int i = 0; i < kept && i < counts_segments_.size(); ++i) {
+    const auto text = counts_segments_.at(i).toHtmlEscaped();
+    html.append(counts_links_.contains(i) ? u"<a href=\"%1\">%2</a>"_s.arg(
+                                                counts_links_.value(i), text)
+                                          : text);
+  }
+  counts_label_->setTextFormat(Qt::RichText);
+  counts_label_->setText(html.join(separator.toHtmlEscaped()));
 }
 
 void EMailMailboxView::restore_table() {
   folders_hidden_ = EMailViewSetting(kFoldersHiddenSetting, false).toBool();
-  list_choice_ = qBound(0, EMailViewSetting(kListLayoutSetting, 0).toInt(), 2);
-  card_choice_ = qBound(0, EMailViewSetting(kCardPlaceSetting, 0).toInt(), 2);
+  list_choice_ = qBound(
+      0, EMailViewSetting(kListLayoutSetting, kDefaultListChoice).toInt(), 2);
+  card_choice_ = qBound(
+      0, EMailViewSetting(kCardPlaceSetting, kDefaultCardChoice).toInt(), 2);
 
   restore_columns();
   // Sorting is the view's, in either layout.
@@ -1537,9 +1923,10 @@ void EMailMailboxView::restore_columns() {
     for (int column = 0; column < Model::kCOLUMN_COUNT; ++column) {
       header->setSectionHidden(column, column == Model::kSIZE);
     }
+    // The subject is what the eye reads; the rest is kept short.
     header->setSectionResizeMode(QHeaderView::Interactive);
-    header->resizeSection(Model::kCORRESPONDENT, 180);
-    header->resizeSection(Model::kDATE, 110);
+    header->resizeSection(Model::kCORRESPONDENT, 150);
+    header->resizeSection(Model::kDATE, 95);
     header->resizeSection(Model::kSIZE, 70);
     header->resizeSection(Model::kFOLDER, 120);
   }
@@ -1639,9 +2026,9 @@ void EMailMailboxView::ShowMessage(const EMailMailboxRef& message) {
   pending_show_ = message;
   // The filter could hide it.
   if (!search_edit_->text().isEmpty()) search_edit_->clear();
-  if (account_combo_->currentIndex() != index) {
+  if (account_index_ != index) {
     // Opens the account; the rest follows once its folders are listed.
-    account_combo_->setCurrentIndex(index);
+    choose_account(index);
     return;
   }
   if (!session_->Connected() && !session_->Busy()) {
@@ -1659,6 +2046,11 @@ void EMailMailboxView::NotifyChanged(const QString& account_id,
     return;
   }
   session_->Reload();
+}
+
+void EMailMailboxView::NotifySent(const QString& account_id,
+                                  const QString& note) {
+  if (account_id == session_->AccountId()) set_status(note);
 }
 
 void EMailMailboxView::apply_pending_show() {
@@ -1710,12 +2102,65 @@ auto EMailMailboxView::in_drafts(const QString& folder) const -> bool {
   return false;
 }
 
+auto EMailMailboxView::special_folder(bool trash) const -> QString {
+  for (const auto& info : session_->Folders()) {
+    if (!info.selectable) continue;
+    if (trash ? info.is_trash : info.is_archive) return info.path;
+  }
+  return {};
+}
+
+void EMailMailboxView::move_selected(bool trash) {
+  const auto target = special_folder(trash);
+  const auto uids = selected_uids();
+  if (target.isEmpty() || uids.isEmpty() || target == session_->Folder()) {
+    return;
+  }
+
+  // The message after the last one moved, in the list as it is shown, is
+  // the one to go on with.
+  quint64 next = 0;
+  bool passed = false;
+  for (auto at = proxy_->index(0, 0); at.isValid();
+       at = message_view_->indexBelow(at)) {
+    const auto uid = at.data(EMailMessageModel::kUidRole).toULongLong();
+    if (uids.contains(uid)) {
+      passed = true;
+      next = 0;
+    } else if (passed && next == 0) {
+      next = uid;
+    }
+  }
+
+  if (!session_->MoveMessages(uids, target)) {
+    set_status(tr("Wait for the last move to finish."));
+    return;
+  }
+  // Shown as well as selected: a selection the card does not describe looks
+  // like one it failed to open.
+  if (next != 0) {
+    select_uid(next);
+    selection_changed();
+  }
+}
+
 auto EMailMailboxView::folder_name(const QString& folder) const -> QString {
   return session_->FolderPathName(folder);
 }
 
 auto EMailMailboxView::scope_all_folders() const -> bool {
-  return scope_combo_ != nullptr && scope_combo_->currentIndex() == 1;
+  return search_all_folders_;
+}
+
+void EMailMailboxView::set_search_scope(bool all_folders) {
+  if (search_all_folders_ == all_folders) return;
+  search_all_folders_ = all_folders;
+  sync_search_placeholder();
+  // A search already listed is asked again in the scope now chosen.
+  if (session_->Searching() && !search_edit_->text().trimmed().isEmpty()) {
+    clear_details();
+    session_->Search(search_edit_->text(), scope_all_folders());
+  }
 }
 
 void EMailMailboxView::sync_search_placeholder() {
@@ -1723,6 +2168,61 @@ void EMailMailboxView::sync_search_placeholder() {
       scope_all_folders()
           ? tr("Filter what is listed, or press Enter to search all folders")
           : tr("Filter this page, or press Enter to search the folder"));
+}
+
+void EMailMailboxView::fill_filter_menu(QMenu* menu) {
+  const auto query = EMailSearchQuery::Parse(search_edit_->text());
+  const auto add = [this, menu](const QString& text, bool checked,
+                                const QString& token,
+                                const QString& opposite = {}) {
+    auto* action = menu->addAction(text);
+    action->setCheckable(true);
+    action->setChecked(checked);
+    connect(action, &QAction::toggled, this, [this, token, opposite](bool on) {
+      set_search_token(token, on, opposite);
+    });
+  };
+  add(tr("Unread"), query.seen == false, u"is:unread"_s, u"is:read"_s);
+  add(tr("Flagged"), query.flagged == true, u"is:flagged"_s, u"is:unflagged"_s);
+  menu->addSeparator();
+  add(tr("Encrypted to Me"), query.can_decrypt, u"can:decrypt"_s);
+  add(tr("Signed"), query.is_signed, u"is:signed"_s);
+  add(tr("Signer's Key Missing"), query.key_missing, u"key:missing"_s);
+  add(tr("Has Attachments"), query.has_attachment, u"has:attachment"_s);
+
+  // Where Enter searches; the box's placeholder says it too.
+  menu->addSection(tr("Search In"));
+  auto* scope = ChoiceGroup(menu);
+  for (const bool all : {false, true}) {
+    auto* action = menu->addAction(all ? tr("All Folders") : tr("This Folder"));
+    action->setCheckable(true);
+    action->setChecked(scope_all_folders() == all);
+    scope->addAction(action);
+    connect(action, &QAction::triggered, this,
+            [this, all]() { set_search_scope(all); });
+  }
+  menu->addSeparator();
+  auto* save = menu->addAction(tr("Save This Search..."));
+  save->setToolTip(tr("Keep the search typed above among the folders."));
+  save->setEnabled(!search_edit_->text().trimmed().isEmpty() &&
+                   session_->Connected());
+  connect(save, &QAction::triggered, this, &EMailMailboxView::save_search);
+}
+
+void EMailMailboxView::set_search_token(const QString& token, bool on,
+                                        const QString& opposite) {
+  // Word by word, so the rest of what was typed stays as it was.
+  auto words = search_edit_->text().split(u' ', Qt::SkipEmptyParts);
+  const auto drop = [&words](const QString& word) {
+    words.removeIf([&word](const QString& w) {
+      return w.compare(word, Qt::CaseInsensitive) == 0;
+    });
+  };
+  drop(token);
+  if (!opposite.isEmpty()) drop(opposite);
+  if (on) words.append(token);
+  search_edit_->setText(words.join(u' '));
+  message_view_->setFocus(Qt::OtherFocusReason);
 }
 
 void EMailMailboxView::set_status(const QString& text) {
@@ -1762,6 +2262,17 @@ void EMailMailboxView::show_error(const MailError& error) {
     set_status(tr("Stopped."));
     return;
   }
+  // A link that dropped while nobody was looking (the computer slept, a
+  // router forgot the connection, the server restarted) is opened again once
+  // on its own; asking the user is for the second failure in a row.
+  if (error.connection_lost && !reconnect_spent_ && isVisible()) {
+    reconnect_spent_ = true;
+    set_status(tr("The connection was lost. Connecting again..."));
+    QTimer::singleShot(kReconnectDelayMs, this, [this]() {
+      if (!session_->Connected() && !busy_) refresh_or_stop();
+    });
+    return;
+  }
   set_status({});
   // Said above the list, where the answer was to be, with the details for
   // those who want them.
@@ -1772,7 +2283,13 @@ void EMailMailboxView::show_error(const MailError& error) {
     details += error.protocol_detail;
   }
   error_text_->setToolTip(EMailPlainTip(details));
+  error_details_text_ = details;
+  error_details_->setVisible(!details.isEmpty());
+  // What is wrong with the account itself is put right in Settings.
+  error_settings_->setVisible(!reason.isEmpty());
   error_bar_->setVisible(true);
+  // The list under it no longer claims the folder is empty.
+  refresh_list_notice();
 }
 
 // ----------------------------------------------------------------- details
@@ -1812,6 +2329,7 @@ void EMailMailboxView::schedule_selection_changed() {
 void EMailMailboxView::selection_changed() {
   if (restoring_selection_) return;
   refresh_counts();
+  sync_message_actions();
   // One message or several: the Operations menu offers different things.
   NotifyOpsChanged();
   const int selected = static_cast<int>(
@@ -1847,6 +2365,7 @@ void EMailMailboxView::show_selected() {
   card_->ShowRow(*row, where_text(session_->RefOf(row->uid).folder));
   card_->SetInTab(
       model_->IndexOf(row->uid).data(EMailMessageModel::kInTabRole).toBool());
+  card_->SetDraft(in_drafts(session_->RefOf(row->uid).folder));
   details_stack_->setCurrentWidget(card_);
   if (row->TooLarge()) {
     card_->SetUnavailable(
@@ -1876,6 +2395,14 @@ void EMailMailboxView::show_message(quint64 request, quint64 uid,
     open_when_fetched_ = 0;
     open_shown_in_tab();
   }
+  if (derive_when_fetched_ == uid) {
+    derive_when_fetched_ = 0;
+    derive_from_shown(derive_mode_);
+  }
+  if (send_when_fetched_ == uid) {
+    send_when_fetched_ = 0;
+    send_shown_draft();
+  }
 }
 
 void EMailMailboxView::message_read() {
@@ -1895,6 +2422,8 @@ void EMailMailboxView::show_details_notice(const QString& text) {
 void EMailMailboxView::clear_details() {
   select_timer_->stop();
   open_when_fetched_ = 0;
+  derive_when_fetched_ = 0;
+  send_when_fetched_ = 0;
   const bool had_subject = !shown_.isEmpty() || shown_uid_ != 0;
 
   // Only the message on screen is kept: what was shown before, and what was
@@ -1965,7 +2494,7 @@ auto EMailMailboxView::where_text(const QString& folder) const -> QString {
   const auto name = folder_name(folder);
   for (const auto& account : accounts_) {
     if (account.id == session_->AccountId()) {
-      return u"%1  ·  %2"_s.arg(name, AccountLabel(account));
+      return EMailWherePath(account.ShownName(), name);
     }
   }
   return name;
@@ -2048,6 +2577,7 @@ void EMailMailboxView::open_decrypted() {
   origin.message_id = row != nullptr ? row->message_id : QString();
   origin.account_id = ref.account_id;
   origin.where = where_text(ref.folder);
+  origin.arrived_encrypted = true;
   origin.verification = std::exchange(decrypted_verification_, {});
 
   // One tab per message, as Open in a Tab keeps it: decrypting the same
@@ -2055,11 +2585,15 @@ void EMailMailboxView::open_decrypted() {
   const auto key = ref.Key();
   const QPointer<EMailMailboxView> self(this);
   auto open = [self, key, origin](QByteArray bytes) {
-    if (!origin.message_id.isEmpty()) {
-      EMailTabRegistry::Instance()->Expect(origin);
+    auto reading = origin;
+    if (self) reading.reading = self->replace_reading_tab();
+    if (!reading.message_id.isEmpty()) {
+      EMailTabRegistry::Instance()->Expect(reading);
     }
-    EMailOpenAsTab(bytes, self.data(), [self, key](qint64 document) {
-      if (self) self->decrypted_tabs_.insert(key, document);
+    EMailOpenAsTab(bytes, self.data(), [self, key, reading](qint64 document) {
+      if (!self) return;
+      self->decrypted_tabs_.insert(key, document);
+      self->opened_reading_tab(reading.reading, document);
     });
     bytes.fill('\0');
   };
@@ -2155,29 +2689,144 @@ void EMailMailboxView::ApplyVerification(quint64 token,
 
 // ----------------------------------------------------------------- actions
 
+void EMailMailboxView::build_actions() {
+  // On the list only: a letter typed into the search box stays a letter.
+  const auto add = [this](QAction* action, const QList<QKeySequence>& keys) {
+    action->setShortcuts(keys);
+    action->setShortcutContext(Qt::WidgetShortcut);
+    message_view_->addAction(action);
+  };
+
+  open_action_ =
+      new QAction(QIcon(":/icons/email-open.png"), tr("Open in Tab"), this);
+  add(open_action_,
+      {QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
+  connect(open_action_, &QAction::triggered, this,
+          &EMailMailboxView::open_in_tab);
+
+  seen_action_ = new QAction(tr("Mark as Read"), this);
+  add(seen_action_, {QKeySequence(Qt::Key_M)});
+  connect(seen_action_, &QAction::triggered, this,
+          &EMailMailboxView::toggle_seen);
+
+  flag_action_ = new QAction(QIcon(":/icons/flag.png"), tr("Flag"), this);
+  add(flag_action_, {QKeySequence(Qt::Key_S)});
+  connect(flag_action_, &QAction::triggered, this,
+          &EMailMailboxView::toggle_flagged);
+
+  next_unread_action_ = new QAction(tr("Next Unread"), this);
+  add(next_unread_action_, {QKeySequence(Qt::Key_N)});
+  connect(next_unread_action_, &QAction::triggered, this,
+          &EMailMailboxView::next_unread);
+
+  // Only to the folders the server itself names: nothing is guessed.
+  trash_action_ =
+      new QAction(QIcon(":/icons/trash.png"), tr("Move to Trash"), this);
+  add(trash_action_, {QKeySequence(QKeySequence::Delete)});
+  connect(trash_action_, &QAction::triggered, this,
+          [this]() { move_selected(true); });
+  archive_action_ =
+      new QAction(QIcon(":/icons/archive.png"), tr("Archive"), this);
+  add(archive_action_, {QKeySequence(Qt::Key_E)});
+  connect(archive_action_, &QAction::triggered, this,
+          [this]() { move_selected(false); });
+
+  // The same keys as in an e-mail tab; anywhere in the Mailbox, as the
+  // card's links are.
+  const auto add_derive = [this](const QString& text, const QKeySequence& key,
+                                 EMailReplyMode mode) {
+    auto* action = new QAction(text, this);
+    action->setShortcut(key);
+    action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(action);
+    connect(action, &QAction::triggered, this,
+            [this, mode]() { derive(static_cast<int>(mode)); });
+    return action;
+  };
+  reply_action_ = add_derive(tr("Reply"), QKeySequence(Qt::CTRL | Qt::Key_R),
+                             EMailReplyMode::kREPLY);
+  reply_all_action_ = add_derive(tr("Reply All"),
+                                 QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R),
+                                 EMailReplyMode::kREPLY_ALL);
+  forward_action_ =
+      add_derive(tr("Forward"), QKeySequence(Qt::CTRL | Qt::Key_L),
+                 EMailReplyMode::kFORWARD);
+
+  send_draft_action_ =
+      new QAction(QIcon(":/icons/export-email.png"), tr("Send..."), this);
+  connect(send_draft_action_, &QAction::triggered, this,
+          &EMailMailboxView::send_draft);
+
+  sync_message_actions();
+}
+
+void EMailMailboxView::sync_message_actions() {
+  if (open_action_ == nullptr) return;
+  QList<bool> seen;
+  QList<bool> flagged;
+  const auto uids = selected_uids();
+  for (const auto uid : uids) {
+    if (const auto* row = session_->Row(uid); row != nullptr) {
+      seen.append(row->seen);
+      flagged.append(row->flagged);
+    }
+  }
+  const bool any = !seen.isEmpty();
+  seen_action_->setText(!any || EMailBatchToggleTarget(seen)
+                            ? tr("Mark as Read")
+                            : tr("Mark as Unread"));
+  seen_action_->setEnabled(any);
+  flag_action_->setText(!any || EMailBatchToggleTarget(flagged) ? tr("Flag")
+                                                                : tr("Unflag"));
+  flag_action_->setEnabled(any);
+
+  const auto* row = selected_row();
+  open_action_->setEnabled(uids.size() == 1 && row != nullptr &&
+                           !row->TooLarge());
+  const bool answerable = uids.size() == 1 && row != nullptr &&
+                          !row->TooLarge() &&
+                          !in_drafts(session_->RefOf(row->uid).folder);
+  reply_action_->setEnabled(answerable);
+  reply_all_action_->setEnabled(answerable);
+  forward_action_->setEnabled(answerable);
+  send_draft_action_->setEnabled(uids.size() == 1 && row != nullptr &&
+                                 !row->TooLarge() &&
+                                 in_drafts(session_->RefOf(row->uid).folder));
+  const bool movable = any && !session_->SearchesAllFolders();
+  for (auto* action : {trash_action_, archive_action_}) {
+    const auto target = special_folder(action == trash_action_);
+    action->setVisible(!target.isEmpty());
+    action->setEnabled(movable && !target.isEmpty() &&
+                       target != session_->Folder());
+  }
+  next_unread_action_->setEnabled(!session_->Rows().isEmpty());
+}
+
 void EMailMailboxView::fill_message_menu(QMenu* menu) {
+  sync_message_actions();
   const auto uids = selected_uids();
   const auto* row = selected_row();
   if (row == nullptr && !uids.isEmpty()) row = session_->Row(uids.first());
-  const bool any = row != nullptr;
-  const bool one = any && uids.size() <= 1;
+  const bool one = row != nullptr && uids.size() <= 1;
 
-  auto* seen = menu->addAction(any && !row->seen ? tr("Mark as Read")
-                                                 : tr("Mark as Unread"));
-  seen->setEnabled(any);
-  connect(seen, &QAction::triggered, this, &EMailMailboxView::toggle_seen);
-
-  auto* flag =
-      menu->addAction(QIcon(":/icons/flag.png"),
-                      any && row->flagged ? tr("Remove Flag") : tr("Flag"));
-  flag->setEnabled(any);
-  connect(flag, &QAction::triggered, this, &EMailMailboxView::toggle_flagged);
-
+  menu->addAction(open_action_);
+  // A draft is sent, anything else answered.
+  if (send_draft_action_->isEnabled()) {
+    menu->addAction(send_draft_action_);
+  } else {
+    menu->addAction(reply_action_);
+    menu->addAction(reply_all_action_);
+    menu->addAction(forward_action_);
+  }
   menu->addSeparator();
-  auto* open = menu->addAction(QIcon(":/icons/email-open.png"), tr("Open"));
-  open->setShortcut(QKeySequence(Qt::Key_Return));
-  open->setEnabled(one && !row->TooLarge());
-  connect(open, &QAction::triggered, this, &EMailMailboxView::open_in_tab);
+  menu->addAction(seen_action_);
+  menu->addAction(flag_action_);
+  menu->addAction(next_unread_action_);
+  if (trash_action_->isVisible() || archive_action_->isVisible()) {
+    menu->addSeparator();
+    if (archive_action_->isVisible()) menu->addAction(archive_action_);
+    if (trash_action_->isVisible()) menu->addAction(trash_action_);
+  }
 
   menu->addSeparator();
   auto* copy_subject = menu->addAction(tr("Copy Subject"));
@@ -2186,7 +2835,7 @@ void EMailMailboxView::fill_message_menu(QMenu* menu) {
   copy_sender->setEnabled(one && !row->from.isEmpty());
   auto* copy_id = menu->addAction(tr("Copy Message-ID"));
   copy_id->setEnabled(one && !row->message_id.isEmpty());
-  if (any) {
+  if (row != nullptr) {
     const auto subject = row->subject;
     const auto from = row->from;
     const auto message_id = row->message_id;
@@ -2200,20 +2849,53 @@ void EMailMailboxView::fill_message_menu(QMenu* menu) {
 }
 
 void EMailMailboxView::toggle_seen() {
-  // The selection follows the row the menu was opened on.
+  QList<bool> states;
   const auto uids = selected_uids();
-  const auto* row = selected_row();
-  if (row == nullptr && !uids.isEmpty()) row = session_->Row(uids.first());
-  if (row == nullptr) return;
-  session_->SetFlags(uids, EMailFlag::kSEEN, !row->seen);
+  for (const auto uid : uids) {
+    if (const auto* row = session_->Row(uid); row != nullptr) {
+      states.append(row->seen);
+    }
+  }
+  if (states.isEmpty()) return;
+  session_->SetFlags(uids, EMailFlag::kSEEN, EMailBatchToggleTarget(states));
 }
 
 void EMailMailboxView::toggle_flagged() {
+  QList<bool> states;
   const auto uids = selected_uids();
-  const auto* row = selected_row();
-  if (row == nullptr && !uids.isEmpty()) row = session_->Row(uids.first());
-  if (row == nullptr) return;
-  session_->SetFlags(uids, EMailFlag::kFLAGGED, !row->flagged);
+  for (const auto uid : uids) {
+    if (const auto* row = session_->Row(uid); row != nullptr) {
+      states.append(row->flagged);
+    }
+  }
+  if (states.isEmpty()) return;
+  session_->SetFlags(uids, EMailFlag::kFLAGGED, EMailBatchToggleTarget(states));
+}
+
+void EMailMailboxView::next_unread() {
+  // Top to bottom as the list shows it, threads opened.
+  QList<QModelIndex> order;
+  QList<bool> unread;
+  for (auto at = proxy_->index(0, 0); at.isValid();
+       at = message_view_->indexBelow(at)) {
+    order.append(at);
+    const auto* row = session_->Row(at.data(Model::kUidRole).toULongLong());
+    unread.append(row != nullptr && !row->seen);
+  }
+  const auto current = message_view_->currentIndex();
+  const auto from = static_cast<int>(
+      order.indexOf(current.isValid() ? current.siblingAtColumn(0) : current));
+  const auto next = EMailNextUnread(unread, from);
+  if (next < 0) {
+    set_status(session_->Remaining() > 0
+                   ? tr("No other unread message on this page.")
+                   : tr("No other unread message."));
+    return;
+  }
+  message_view_->selectionModel()->setCurrentIndex(
+      order.at(next),
+      QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+  message_view_->scrollTo(order.at(next));
 }
 
 void EMailMailboxView::open_in_tab() {
@@ -2257,9 +2939,12 @@ void EMailMailboxView::open_shown_in_tab() {
   const QPointer<EMailMailboxView> self(this);
   const auto bytes = shown_;
   auto open = [self, ref, origin, bytes]() {
-    EMailTabRegistry::Instance()->Expect(origin);
-    EMailOpenAsTab(bytes, self, [ref](qint64 document) {
+    auto reading = origin;
+    if (self) reading.reading = self->replace_reading_tab();
+    EMailTabRegistry::Instance()->Expect(reading);
+    EMailOpenAsTab(bytes, self, [self, ref, reading](qint64 document) {
       EMailTabRegistry::Instance()->BindDocument(ref, document);
+      if (self) self->opened_reading_tab(reading.reading, document);
     });
   };
 
@@ -2273,6 +2958,162 @@ void EMailMailboxView::open_shown_in_tab() {
     // Closed since: open it again.
     if (!shown) open();
   });
+}
+
+void EMailMailboxView::derive(int mode) {
+  const auto* row = selected_row();
+  if (row == nullptr || selected_uids().size() > 1) return;
+  if (row->TooLarge()) {
+    set_status(tr("This message is too large for this application to open."));
+    return;
+  }
+  if (row->uid == shown_uid_ && !shown_.isEmpty()) {
+    derive_from_shown(mode);
+    return;
+  }
+  // Not here yet: download it now, and answer it when it arrives.
+  const auto uid = row->uid;
+  if (uid != shown_uid_ || fetch_request_ == 0) {
+    select_timer_->stop();
+    show_selected();
+  }
+  derive_when_fetched_ = uid;
+  derive_mode_ = mode;
+}
+
+void EMailMailboxView::derive_from_shown(int mode) {
+  const auto how = static_cast<EMailReplyMode>(mode);
+  const auto* row = session_->Row(shown_uid_);
+  if (shown_.isEmpty() || row == nullptr) return;
+  const auto ref = shown_ref();
+  if (in_drafts(ref.folder)) return;
+
+  EMailMetaData source;
+  bool readable = false;
+  if (!ReadForReply(shown_, source, readable)) {
+    set_status(tr("This message could not be read."));
+    return;
+  }
+  const bool encrypted = !readable;
+  // Encrypted: the text is in a tab it was decrypted to, if one is open.
+  if (encrypted) {
+    const auto tabs =
+        EMailTabRegistry::Instance()->TabsWith(ref.account_id, row->message_id);
+    for (auto* tab : tabs) {
+      const auto* view = qobject_cast<EMailPageView*>(tab);
+      const auto* message = view != nullptr ? view->ReadableMessage() : nullptr;
+      if (message != nullptr) {
+        source = *message;
+        readable = true;
+        break;
+      }
+    }
+  }
+  if (!readable && how == EMailReplyMode::kFORWARD) {
+    set_status(tr("Decrypt it first (%1), then forward it.")
+                   .arg(QKeySequence(Qt::CTRL | Qt::Key_D)
+                            .toString(QKeySequence::NativeText)));
+    return;
+  }
+
+  std::optional<EMailTabOrigin> compose(EMailTabOrigin{});
+  compose->account_id = ref.account_id;
+  if (how != EMailReplyMode::kFORWARD) {
+    compose->reply_to = ref;
+    compose->reply_where = where_text(ref.folder);
+  }
+  compose->answers_encrypted = encrypted;
+  EMailOpenDerived(source, how, compose, readable, this);
+  if (!readable) {
+    set_status(tr("Nothing is quoted: the message is still encrypted."));
+  }
+}
+
+void EMailMailboxView::send_draft() {
+  const auto* row = selected_row();
+  if (row == nullptr || selected_uids().size() > 1) return;
+  if (!in_drafts(session_->RefOf(row->uid).folder) || row->TooLarge()) return;
+  if (row->uid == shown_uid_ && !shown_.isEmpty()) {
+    send_shown_draft();
+    return;
+  }
+  const auto uid = row->uid;
+  if (uid != shown_uid_ || fetch_request_ == 0) {
+    select_timer_->stop();
+    show_selected();
+  }
+  send_when_fetched_ = uid;
+}
+
+void EMailMailboxView::send_shown_draft() {
+  if (shown_.isEmpty()) return;
+  const auto ref = shown_ref();
+  if (!in_drafts(ref.folder)) return;
+
+  EMailOutgoingMessage message;
+  switch (FreezeDraft(shown_, message)) {
+    case EMailFreezeResult::kOK:
+      break;
+    case EMailFreezeResult::kNO_SENDER:
+    case EMailFreezeResult::kNO_RECIPIENT:
+      set_status(
+          tr("This draft needs a sender and at least one recipient "
+             "before it can be sent. Open it in a tab to finish it."));
+      return;
+    case EMailFreezeResult::kSERIALIZE_FAILED:
+      set_status(tr("This draft could not be read."));
+      return;
+  }
+
+  // What it answers, when a tab knows: sending it marks that one answered,
+  // and an answer to encrypted mail is looked at as the tab's Send would.
+  EMailMailboxRef answered;
+  bool answers_encrypted = false;
+  const auto* row = session_->Row(shown_uid_);
+  if (row != nullptr) {
+    auto* registry = EMailTabRegistry::Instance();
+    for (auto* tab : registry->TabsWith(ref.account_id, row->message_id)) {
+      const auto origin = registry->OriginOf(tab);
+      if (!origin) continue;
+      answers_encrypted = answers_encrypted || origin->answers_encrypted;
+      if (origin->reply_to.IsValid()) answered = origin->reply_to;
+    }
+  }
+
+  // The same last look the tab's Send gives, at the bytes that would go out.
+  if (!EMailConfirmSend(this, CheckBeforeSend(message.eml, message.blind_rcpt,
+                                              answers_encrypted))) {
+    return;
+  }
+  auto* dialog = new EMailSendDialog(message, window());
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->SetFollowUps(ref, answered);
+  dialog->PreferAccount(ref.account_id);
+  dialog->show();
+}
+
+auto EMailMailboxView::replace_reading_tab() -> quint64 {
+  // Numbered across every Mailbox: the registry knows tabs by it.
+  static quint64 next_reading = 0;
+  const bool one_tab = EMailViewSetting(kOneReadingTabSetting, true).toBool();
+  auto* registry = EMailTabRegistry::Instance();
+  auto* previous = registry->ReadingTab(reading_);
+  if (one_tab && previous != nullptr && reading_document_ != 0 &&
+      !registry->Kept(previous)) {
+    // Not edited, answered or saved, so closing it asks nothing.
+    Commands().Invoke<gf::cmd::host::DocumentClose>(
+        {{reading_document_, 0, u"email"_s}});
+  }
+  reading_ = 0;
+  reading_document_ = 0;
+  // Off: every tab stays, and none offers to.
+  return one_tab ? ++next_reading : 0;
+}
+
+void EMailMailboxView::opened_reading_tab(quint64 reading, qint64 document) {
+  if (document == 0) return;
+  reading_ = reading;
+  reading_document_ = document;
 }
 
 void EMailMailboxView::write_message() {

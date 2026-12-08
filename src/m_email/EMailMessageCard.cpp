@@ -34,6 +34,7 @@
 #include <GFSDKBuffer.hpp>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLocale>
 #include <QPointer>
@@ -293,6 +294,26 @@ EMailMessageCard::EMailMessageCard(QWidget* parent) : QScrollArea(parent) {
 
   layout->addWidget(EMailRule(body_));
 
+  derive_links_ = new QLabel(body_);
+  derive_links_->setTextFormat(Qt::RichText);
+  derive_links_->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
+                                         Qt::LinksAccessibleByKeyboard);
+  connect(derive_links_, &QLabel::linkActivated, this,
+          [this](const QString& link) {
+            if (link == u"send"_s) {
+              emit SignalSendRequested();
+              return;
+            }
+            auto mode = EMailReplyMode::kFORWARD;
+            if (link == u"reply"_s) {
+              mode = EMailReplyMode::kREPLY;
+            } else if (link == u"reply-all"_s) {
+              mode = EMailReplyMode::kREPLY_ALL;
+            }
+            emit SignalDeriveRequested(static_cast<int>(mode));
+          });
+  layout->addWidget(derive_links_);
+
   open_link_ = new QLabel(body_);
   open_link_->setTextFormat(Qt::RichText);
   open_link_->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
@@ -353,6 +374,7 @@ void EMailMessageCard::Clear() {
   verification_.reset();
   checking_ = false;
   in_tab_ = false;
+  draft_ = false;
   percent_ = -2;
   unavailable_.clear();
   import_note_.clear();
@@ -470,6 +492,11 @@ auto EMailMessageCard::VerificationPayload() const -> QByteArray {
 
 void EMailMessageCard::SetInTab(bool in_tab) {
   in_tab_ = in_tab;
+  refresh_footer();
+}
+
+void EMailMessageCard::SetDraft(bool draft) {
+  draft_ = draft;
   refresh_footer();
 }
 
@@ -621,6 +648,7 @@ void EMailMessageCard::refresh_protection() {
   import_label_->setVisible(!note.isEmpty());
 
   refresh_footer();
+  refresh_hint();
 }
 
 auto EMailMessageCard::add_key_row(QVBoxLayout* layout, const QString& name,
@@ -722,13 +750,30 @@ void EMailMessageCard::refresh_footer() {
   if (!row_) return;
   QString open;
   if (in_tab_) {
-    open = tr("It is open in a tab. <a href=\"open\">Show it</a>");
+    open = tr("It is open in a tab. <a href=\"open\">Show Tab</a>");
   } else if (!row_->TooLarge()) {
-    open =
-        u"<a href=\"open\">%1</a>"_s.arg(tr("Open in a tab").toHtmlEscaped());
+    open = u"<a href=\"open\">%1</a>"_s.arg(tr("Open in Tab").toHtmlEscaped());
   }
   open_link_->setText(open);
   open_link_->setVisible(!open.isEmpty());
+
+  // What is done with it: a draft is sent, anything else answered.
+  QString derive;
+  const auto link = [](const QString& href, const QString& text) {
+    return u"<a href=\"%1\">%2</a>"_s.arg(href, text.toHtmlEscaped());
+  };
+  if (row_->TooLarge() || !unavailable_.isEmpty()) {
+    // Nothing can be done with it here.
+  } else if (draft_) {
+    derive = link(u"send"_s, tr("Send..."));
+  } else {
+    derive = QStringList{link(u"reply"_s, tr("Reply")),
+                         link(u"reply-all"_s, tr("Reply All")),
+                         link(u"forward"_s, tr("Forward"))}
+                 .join(u"  ·  "_s);
+  }
+  derive_links_->setText(derive);
+  derive_links_->setVisible(!derive.isEmpty());
 
   progress_->setVisible(percent_ != -2);
   if (percent_ < 0) {
@@ -746,7 +791,21 @@ void EMailMessageCard::refresh_footer() {
   }
   note_->setText(note);
   note_->setVisible(!note.isEmpty());
-  hint_->setVisible(CryptoOperations() != 0);
+  refresh_hint();
+}
+
+void EMailMessageCard::refresh_hint() {
+  const auto ops = CryptoOperations();
+  hint_->setVisible(ops != 0);
+  if (RowCheck().state == EMailRowCheck::State::kCAN_DECRYPT) {
+    // The quickest way there: the Host's Decrypt, which is Ctrl+D
+    // (MainWindowUI.cpp, decrypt_act_). The page's subject is this message.
+    hint_->setText(tr("Press %1 to decrypt it (Operations menu).")
+                       .arg(QKeySequence(Qt::CTRL | Qt::Key_D)
+                                .toString(QKeySequence::NativeText)));
+    return;
+  }
+  hint_->setText(tr("Verify and Decrypt are in the Operations menu."));
 }
 
 auto EMailMessageCard::key_offer() const -> EMailKeyOffer {

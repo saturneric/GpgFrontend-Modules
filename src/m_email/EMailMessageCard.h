@@ -79,6 +79,8 @@ class EMailMessageCard : public QScrollArea {
   /// The verification's outcome, as EncodeVerificationPayload() wrote it.
   void SetVerification(const QByteArray& payload);
   void SetInTab(bool in_tab);
+  /// The message is a draft: it is sent, not answered.
+  void SetDraft(bool draft);
   /// Asks the keyring again who the signers and recipients are, off the GUI
   /// thread; SignalKeysRefreshed() says when it has answered.
   void RefreshKeys();
@@ -98,6 +100,10 @@ class EMailMessageCard : public QScrollArea {
   void SignalRead();
   void SignalKeysRefreshed();
   void SignalOpenRequested();
+  /// Reply, Reply All or Forward was clicked: an EMailReplyMode, as an int.
+  void SignalDeriveRequested(int mode);
+  /// Send... was clicked, on a draft.
+  void SignalSendRequested();
   void SignalShowKey(const QString& key);
 
  protected:
@@ -109,6 +115,9 @@ class EMailMessageCard : public QScrollArea {
   void refresh_signers();
   void refresh_recipients();
   void refresh_footer();
+  /// The line pointing at the Operations menu, naming Decrypt's key when
+  /// the message can be decrypted here.
+  void refresh_hint();
   void import_offered_key();
   [[nodiscard]] auto key_offer() const -> EMailKeyOffer;
   auto add_key_row(QVBoxLayout* layout, const QString& name, const QString& key,
@@ -137,6 +146,7 @@ class EMailMessageCard : public QScrollArea {
   std::optional<EMailVerificationResult> verification_;
   bool checking_{false};
   bool in_tab_{false};
+  bool draft_{false};
   int percent_{-2};  ///< -2: not downloading
   QString unavailable_;
   QString import_note_;
@@ -162,6 +172,7 @@ class EMailMessageCard : public QScrollArea {
   QLabel* attachments_heading_{};
   QLabel* attachments_{};
 
+  QLabel* derive_links_{};
   QLabel* open_link_{};
   QProgressBar* progress_{};
   QLabel* note_{};

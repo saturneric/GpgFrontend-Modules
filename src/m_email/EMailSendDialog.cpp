@@ -1004,6 +1004,7 @@ void EMailSendDialog::maybe_auto_close() {
   const auto filed = tr("Sent at %1 · copy in %2").arg(when, sent_folder_);
   const auto note = no_mailbox ? sent : filed;
   emit SignalSent(note);
+  EMailMailboxNotifySent(account.id, note);
   QTimer::singleShot(0, this, &QDialog::accept);
 }
 

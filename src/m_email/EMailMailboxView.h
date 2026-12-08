@@ -30,6 +30,7 @@
 
 #include <GFModule.h>
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QSet>
 #include <QWidget>
@@ -41,13 +42,14 @@
 #include "EMailTabRegistry.h"
 #include "EMailViewLayout.h"
 
+class EMailAccountHeader;
 class EMailFolderTree;
 class EMailMailboxDelegate;
 class EMailMailboxProxy;
 class EMailMailboxSession;
 class EMailMessageCard;
 class EMailMessageModel;
-class QComboBox;
+class QAction;
 class QLabel;
 class QLineEdit;
 class QMenu;
@@ -71,6 +73,10 @@ void EMailMailboxShowMessage(const EMailMailboxRef& message);
 void EMailMailboxNotifyChanged(const QString& account_id,
                                const QString& folder);
 
+/// A message went out from @p account_id: a Mailbox showing that account
+/// says @p note in its status line. GUI thread.
+void EMailMailboxNotifySent(const QString& account_id, const QString& note);
+
 /**
  * @brief The Mailbox: one account's folders, a list of its messages and a
  *        card describing the selected one.
@@ -81,10 +87,11 @@ void EMailMailboxNotifyChanged(const QString& account_id,
  * button. It groups replies into threads and filters as the search box is
  * typed; Enter asks the server. Reading happens in a tab of its own.
  *
- * A page in the main window's tabs. It reads mail and marks it read or
- * flagged, and that is all it changes on the server: nothing is deleted or
- * moved. It talks to the network only while it is open, through one session
- * that goes with it.
+ * A page in the main window's tabs. It reads mail, marks it read or
+ * flagged, and moves it to the Trash or Archive folder the server itself
+ * names, when asked; that is all it changes on the server, and nothing is
+ * deleted outright. It talks to the network only while it is open, through
+ * one session that goes with it.
  *
  * It runs no crypto operation of its own and offers none. The message it
  * shows is the page's subject: the Host's Operations menu and toolbar decrypt
@@ -104,6 +111,8 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   void ShowMessage(const EMailMailboxRef& message);
   /// @p folder of @p account_id changed on the server.
   void NotifyChanged(const QString& account_id, const QString& folder);
+  /// A message went out from @p account_id; @p note says how it went.
+  void NotifySent(const QString& account_id, const QString& note);
 
   void Opened(const QCborMap& args) override;
   void WipeContent() override;
@@ -122,6 +131,8 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
 
  private:
   void build_ui();
+  /// The message actions the menus show and the keys reach.
+  void build_actions();
   auto build_toolbar() -> QWidget*;
   /// The line above the list saying what failed.
   auto build_error_bar() -> QWidget*;
@@ -133,7 +144,15 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   void refresh_account_availability();
   void open_selected_account();
   /// Opens the selected account at @p folder, or its inbox when empty.
-  void open_selected_account_at(const QString& folder);
+  /// @p again connects the open account anew, keeping its folders and rows
+  /// on screen.
+  void open_selected_account_at(const QString& folder, bool again = false);
+  /// Selects the account at @p index and opens it, unless already selected.
+  void choose_account(int index);
+  /// Names the selected account above the folders.
+  void sync_account_header();
+  /// The accounts to switch to, then adding and setting them up.
+  void fill_account_menu(QMenu* menu);
   void add_account();
 
   /// Lays the Mailbox out for the width it has: folders shown or not, the
@@ -162,15 +181,22 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   void sync_refresh_button();
 
   void refresh_folders();
-  /// The unread counts beside the folders.
+  /// The unread counts beside the folders, and the Inbox's in the tab title.
   void refresh_folder_counts();
   /// Selects the folder the session is in, unless a saved search is shown.
   void sync_folder_selection();
   void folder_chosen(const QString& path);
+  void mark_folder_read(const QString& path);
+  void search_folder(const QString& path);
   void save_search();
   void run_saved_search(int index);
   void remove_saved_search(int index);
   void refresh_rows();
+  /// Follows the folder on show for what is new in it: a folder left keeps
+  /// how far it was read (EMailVisitMark).
+  void track_visit();
+  /// Stores how far the folder being left was read.
+  void end_visit();
   void refresh_row_items(const QList<quint64>& uids);
   void refresh_pager();
   void refresh_list_notice();
@@ -197,9 +223,17 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   [[nodiscard]] auto in_drafts(const QString& folder) const -> bool;
   /// What the folder list calls @p folder.
   [[nodiscard]] auto folder_name(const QString& folder) const -> QString;
-  /// Whether the scope beside the search box says every folder.
+  /// Whether the search Enter starts asks every folder.
   [[nodiscard]] auto scope_all_folders() const -> bool;
+  /// Where Enter searches; a search already listed is asked again there.
+  void set_search_scope(bool all_folders);
   void sync_search_placeholder();
+  /// The search box's filter menu: common terms to tick, and Save Search.
+  void fill_filter_menu(QMenu* menu);
+  /// Adds @p token to the search box, or takes it out; @p opposite goes
+  /// when it comes in.
+  void set_search_token(const QString& token, bool on,
+                        const QString& opposite = {});
 
   /// Answers a change of the selection once the event that made it is done.
   void schedule_selection_changed();
@@ -218,11 +252,33 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   /// "Inbox · account", for the card.
   [[nodiscard]] auto where_text(const QString& folder) const -> QString;
   void open_decrypted();
+  /// Closes the tab opened to read the message before, unless it is kept
+  /// or reading in one tab is off. The number of the next one to open.
+  auto replace_reading_tab() -> quint64;
+  /// The tab opened to read as @p reading became @p document.
+  void opened_reading_tab(quint64 reading, qint64 document);
 
   /// The menu the list's right click and the ⋯ button both open.
   void fill_message_menu(QMenu* menu);
+  /// What the message actions say and allow, for the selection.
+  void sync_message_actions();
   void toggle_seen();
   void toggle_flagged();
+  /// Reply, Reply All or Forward (an EMailReplyMode) to the selected
+  /// message, once it has been downloaded.
+  void derive(int mode);
+  void derive_from_shown(int mode);
+  /// Sends the selected draft as it is in Drafts, once it has been
+  /// downloaded.
+  void send_draft();
+  void send_shown_draft();
+  /// The folder the server names as its Trash, or Archive; empty when it
+  /// names none.
+  [[nodiscard]] auto special_folder(bool trash) const -> QString;
+  /// Moves the selected messages there, and selects the one after them.
+  void move_selected(bool trash);
+  /// Selects the next unread message in the list, going round to the top.
+  void next_unread();
   void open_in_tab();
   void open_shown_in_tab();
   void write_message();
@@ -256,6 +312,8 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   QByteArray decrypted_verification_;
   /// Every count the status strip would show, most important first.
   QStringList counts_segments_;
+  /// Which of them filters the list when clicked, by its index: the term.
+  QHash<int, QString> counts_links_;
   quint64 shown_uid_{0};
   /// Names the message on screen; a result asked under another is stale.
   quint64 token_{0};
@@ -264,6 +322,15 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   quint64 fetch_request_{0};
   /// The message to open in a tab as soon as it has been downloaded.
   quint64 open_when_fetched_{0};
+  /// The message to answer or forward as soon as it has been downloaded,
+  /// and how.
+  quint64 derive_when_fetched_{0};
+  int derive_mode_{0};
+  /// The draft to send as soon as it has been downloaded.
+  quint64 send_when_fetched_{0};
+  /// The tab last opened to read a message, and its document; 0 for none.
+  quint64 reading_{0};
+  qint64 reading_document_{0};
   /// The messages a Verify of several asked for, and those not answered.
   QList<quint64> batch_all_;
   QSet<quint64> batch_waiting_;
@@ -272,6 +339,17 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   /// The message ShowMessage() is on its way to.
   std::optional<EMailMailboxRef> pending_show_;
   bool opened_once_{false};
+  /// What the tab title shows after "Mailbox": the Inbox's unread count.
+  QString title_note_;
+  /// The folder being visited, and how far it had been read before.
+  QString visit_account_;
+  QString visit_folder_;
+  EMailVisitMark visit_entry_;
+  quint32 visit_validity_{0};
+  /// The highest UID listed during this visit.
+  quint64 visit_high_{0};
+  /// When the window last came to the front and asked for new mail.
+  QElapsedTimer activation_poll_;
 
   QStackedWidget* main_stack_{};
   QWidget* empty_page_{};
@@ -279,10 +357,16 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   QLabel* empty_text_{};
   QWidget* mailbox_page_{};
 
-  QComboBox* account_combo_{};
+  /// The account shown, above its folders; its menu switches accounts.
+  EMailAccountHeader* account_header_{};
+  QMenu* account_menu_{};
+  /// The account shown, in accounts_; -1: none.
+  int account_index_{-1};
+  /// The account header and the folder list, hidden together.
+  QWidget* folder_pane_{};
   QLineEdit* search_edit_{};
-  /// This folder or every folder, for the search Enter starts.
-  QComboBox* scope_combo_{};
+  /// Whether the search Enter starts asks every folder, not this one.
+  bool search_all_folders_{false};
   QPushButton* write_button_{};
   QToolButton* refresh_button_{};
   /// Hides the folder list, or stands in for it.
@@ -290,6 +374,7 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   QMenu* folders_menu_{};
   QToolButton* more_button_{};
   QMenu* more_menu_{};
+  QMenu* filter_menu_{};
 
   /// The folders, and everything else.
   QSplitter* splitter_{};
@@ -303,6 +388,8 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   EMailMailboxDelegate* delegate_{};
 
   /// The layout in place, and what the user chose: 0 is the width's choice.
+  /// restore_table() sets the choices, a table with the card under it unless
+  /// the user picked another.
   EMailMailboxListMode list_mode_{EMailMailboxListMode::kTWO_LINE};
   EMailMailboxCardPlace card_place_{EMailMailboxCardPlace::kRIGHT};
   int list_choice_{0};
@@ -315,10 +402,33 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   bool applying_columns_{false};
   /// A listing the user waits on is running: Refresh is Stop.
   bool busy_{false};
+  /// A dropped connection was already opened again unasked; the next drop
+  /// before a successful connect is shown instead.
+  bool reconnect_spent_{false};
+  /// A failed write said in the status strip, said again when the listing
+  /// that follows it (the folder listed afresh, or connected again) ends on
+  /// a live connection: that listing's end would otherwise clear it before
+  /// it is read.
+  QString held_status_;
 
   QWidget* error_bar_{};
   QLabel* error_icon_{};
   QLabel* error_text_{};
+  QLabel* error_details_{};
+  QLabel* error_settings_{};
+  /// What went wrong, in full, for the Details link.
+  QString error_details_text_;
+
+  QAction* open_action_{};
+  QAction* seen_action_{};
+  QAction* flag_action_{};
+  QAction* next_unread_action_{};
+  QAction* reply_action_{};
+  QAction* reply_all_action_{};
+  QAction* forward_action_{};
+  QAction* send_draft_action_{};
+  QAction* trash_action_{};
+  QAction* archive_action_{};
   /// The listing the table's rows and checks belong to: a folder, or a
   /// search of every folder, whose rows are numbered afresh.
   QString model_listing_;

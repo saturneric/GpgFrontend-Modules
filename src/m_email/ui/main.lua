@@ -46,4 +46,6 @@ ui.action {
   anchor = ui.anchor("main.menu.file.workspace"),
   command = open_mailbox,
   icon = ":/icons/inbox.png",
+  -- Opens the Mailbox, or brings it to the front.
+  shortcut = "Ctrl+Alt+M",
 }
