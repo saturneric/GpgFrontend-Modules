@@ -32,6 +32,7 @@
 #include <QPointer>
 #include <QThread>
 #include <QThreadPool>
+#include <QTimer>
 #include <algorithm>
 
 #include "EMailHelper.h"
@@ -71,9 +72,25 @@ auto FlagOf(const EMailMessageSummary& row, EMailFlag flag) -> bool {
 
 }  // namespace
 
-EMailMailboxSession::EMailMailboxSession(QObject* parent) : QObject(parent) {}
+EMailMailboxSession::EMailMailboxSession(QObject* parent)
+    : QObject(parent), save_timer_(new QTimer(this)) {
+  // Changes come in bursts (a page, its counts, its verdicts); one write
+  // follows them. The host puts it on disk later still.
+  constexpr int kSaveDelayMs = 1000;
+  save_timer_->setSingleShot(true);
+  save_timer_->setInterval(kSaveDelayMs);
+  connect(save_timer_, &QTimer::timeout, this, [this]() {
+    if (!account_id_.isEmpty()) cache().Save();
+  });
+}
 
-EMailMailboxSession::~EMailMailboxSession() { stop_worker(); }
+EMailMailboxSession::~EMailMailboxSession() {
+  if (!account_id_.isEmpty()) {
+    remember_folder();
+    cache().Save();
+  }
+  stop_worker();
+}
 
 void EMailMailboxSession::start_worker() {
   if (thread_ != nullptr) return;
@@ -131,6 +148,7 @@ void EMailMailboxSession::Open(const MailAccountConfig& account,
   start_worker();
   account_id_ = account.id;
   wanted_folder_ = folder;
+  seed_from_cache();
 
   const auto seq = begin_listing(tr("Connecting..."));
   QMetaObject::invokeMethod(
@@ -178,6 +196,7 @@ void EMailMailboxSession::forget_requests() {
   ++check_generation_;
   checks_.clear();
   forced_.clear();
+  adopted_.clear();
   count_queue_.clear();
   counted_.clear();
   polls_since_count_ = 0;
@@ -192,6 +211,12 @@ void EMailMailboxSession::forget_requests() {
 }
 
 void EMailMailboxSession::Close() {
+  // What is on screen is what the next visit starts from.
+  if (!account_id_.isEmpty()) {
+    remember_folder();
+    cache().Save();
+  }
+  save_timer_->stop();
   forget_requests();
 
   const bool had_rows = !rows_.isEmpty() || !folders_.isEmpty();
@@ -209,7 +234,8 @@ void EMailMailboxSession::Close() {
   capped_ = false;
   provisional_ = false;
   validators_ = {};
-  pages_.clear();
+  page_from_disk_ = false;
+  start_folder_.clear();
 
   if (had_rows) {
     emit SignalFoldersChanged();
@@ -278,12 +304,125 @@ void EMailMailboxSession::CancelListing() {
 void EMailMailboxSession::remember_folder() {
   // Only a page the server vouched for, and never a search: a provisional
   // page filed again would outlive the refresh that was to correct it.
-  if (folder_.isEmpty() || searching_ || provisional_ || rows_.isEmpty() ||
-      !validators_.known) {
+  if (account_id_.isEmpty() || folder_.isEmpty() || searching_ ||
+      provisional_ || rows_.isEmpty() || !validators_.known) {
     return;
   }
-  pages_.insert(folder_,
-                {rows_, page_starts_, page_index_, remaining_, validators_});
+  EMailCachedPage page;
+  page.rows = rows_;
+  page.page_starts = page_starts_;
+  page.page_index = page_index_;
+  page.remaining = remaining_;
+  page.validators = validators_;
+  cache().PutPage(folder_, std::move(page), folder_ == start_folder_);
+  save_cache_later();
+}
+
+void EMailMailboxSession::forget_page(const QString& folder) {
+  if (account_id_.isEmpty()) return;
+  cache().DropPage(folder);
+  save_cache_later();
+}
+
+void EMailMailboxSession::save_cache_later() {
+  if (!account_id_.isEmpty()) save_timer_->start();
+}
+
+void EMailMailboxSession::show_cached_page(const EMailCachedPage& page) {
+  auto rows = page.rows;
+  for (auto& row : rows) row.folder = folder_;
+  set_rows(std::move(rows));
+  page_starts_ =
+      page.page_starts.isEmpty() ? QList<quint64>{0} : page.page_starts;
+  page_index_ = page.page_index;
+  remaining_ = page.remaining;
+  validators_ = page.validators;
+  provisional_ = true;
+  page_from_disk_ = page.from_disk;
+  adopt_cached_answers();
+}
+
+void EMailMailboxSession::seed_from_cache() {
+  auto folders = cache().Folders();
+  if (folders.isEmpty()) return;
+  EMailSortFolders(folders);
+  folders_ = folders;
+  unseen_ = cache().Unseen();
+  // The folder the server's list will open, as handle_folders() chooses it.
+  start_folder_ = folders_.front().path;
+  QString start = start_folder_;
+  for (const auto& folder : folders_) {
+    if (folder.path == wanted_folder_) start = folder.path;
+  }
+  emit SignalFoldersChanged();
+
+  const auto page = cache().Page(start);
+  if (!page) return;
+  folder_ = start;
+  show_cached_page(*page);
+  emit SignalRowsChanged();
+}
+
+void EMailMailboxSession::adopt_cached_answers() {
+  if (account_id_.isEmpty()) return;
+  auto& kept = cache();
+  for (const auto& row : rows_) {
+    const auto key = check_key(row.uid);
+    const bool adopted = adopted_.contains(key);
+    // Found here, in this session, about this very message: it stands.
+    if (checks_.contains(key) && !adopted) continue;
+    // Taken from the cache for rows the server has now listed anew: asked
+    // again, as the row may no longer be the message it was found for.
+    if (auto answer = kept.Answer(row)) {
+      checks_.insert(key, *answer);
+      adopted_.insert(key);
+    } else if (adopted) {
+      checks_.remove(key);
+      adopted_.remove(key);
+    }
+  }
+  // A verdict found again is marked as used.
+  if (kept.Dirty()) save_cache_later();
+}
+
+auto EMailMailboxSession::note_unseen(const QString& folder, int unseen)
+    -> bool {
+  if (unseen_.value(folder, -1) == unseen) return false;
+  unseen_.insert(folder, unseen);
+  if (!account_id_.isEmpty()) {
+    cache().PutUnseen(folder, unseen);
+    save_cache_later();
+  }
+  return true;
+}
+
+void EMailMailboxSession::ForgetCache() {
+  if (account_id_.isEmpty()) return;
+  EMailMailboxCache::ForgetAccount(account_id_);
+  // What the server listed in this run is not old: the next run starts from
+  // it, and from the page the reload below lists.
+  if (link_up_) {
+    cache().PutFolders(folders_);
+    for (auto it = unseen_.cbegin(); it != unseen_.cend(); ++it) {
+      cache().PutUnseen(it.key(), it.value());
+    }
+    save_cache_later();
+  }
+
+  // A start over: what this run found out is asked again, and a check still
+  // running is not kept when it ends.
+  ++check_generation_;
+  if (check_seq_ != 0 && check_stage_ == CheckStage::kMESSAGE) {
+    worker_->Token()->Cancel(check_seq_);
+  }
+  check_seq_ = 0;
+  check_uid_ = 0;
+  check_key_.clear();
+  checks_.clear();
+  forced_.clear();
+  adopted_.clear();
+  for (const auto& row : rows_) emit SignalRowChecked(row.uid, {});
+  Reload();
 }
 
 void EMailMailboxSession::SelectFolder(const QString& path) {
@@ -296,17 +435,30 @@ void EMailMailboxSession::SelectFolder(const QString& path) {
   folder_ = path;
   searching_ = false;
   capped_ = false;
+  const auto cached = cache().Page(path);
+
+  // Still connecting: what the cache holds is shown, and the folder is the
+  // one opened once the server has listed its folders. A request now would
+  // take the place of the connection's own listing.
+  if (!link_up_) {
+    wanted_folder_ = path;
+    if (cached) {
+      show_cached_page(*cached);
+    } else {
+      set_rows({});
+      remaining_ = 0;
+      validators_ = {};
+      provisional_ = false;
+      page_from_disk_ = false;
+    }
+    emit SignalRowsChanged();
+    return;
+  }
 
   // The folder's last page, shown at once and drawn as provisional, then one
   // STATUS to ask whether it still holds.
-  const auto cached = pages_.constFind(path);
-  if (cached != pages_.constEnd()) {
-    set_rows(cached->rows);
-    page_starts_ = cached->page_starts;
-    page_index_ = cached->page_index;
-    remaining_ = cached->remaining;
-    validators_ = cached->validators;
-    provisional_ = true;
+  if (cached) {
+    show_cached_page(*cached);
     emit SignalRowsChanged();
 
     const auto seq = begin_listing(tr("Checking for new messages..."));
@@ -322,13 +474,16 @@ void EMailMailboxSession::SelectFolder(const QString& path) {
     remaining_ = 0;
     validators_ = {};
     provisional_ = false;
+    page_from_disk_ = false;
     emit SignalRowsChanged();
   }
   request_page(true);
 }
 
 void EMailMailboxSession::Search(const QString& text, bool all_folders) {
-  if (worker_ == nullptr || folder_.isEmpty()) return;
+  // Not while connecting: it would take the place of the connection's own
+  // listing.
+  if (worker_ == nullptr || folder_.isEmpty() || !link_up_) return;
   const auto query = EMailSearchQuery::Parse(text);
   if (query.IsEmpty()) {
     if (searching_) Reload();
@@ -424,6 +579,7 @@ void EMailMailboxSession::finish_all_folders() {
   all_hits_.clear();
   all_folder_.clear();
   const bool all_failed = all_total_ > 0 && all_failed_ == all_total_;
+  adopt_cached_answers();
 
   end_listing();
   emit SignalRowsChanged();
@@ -455,7 +611,7 @@ auto EMailMailboxSession::RefOf(quint64 uid) const -> EMailMailboxRef {
 }
 
 void EMailMailboxSession::NextPage() {
-  if (searching_ || rows_.isEmpty() || remaining_ <= 0) return;
+  if (!link_up_ || searching_ || rows_.isEmpty() || remaining_ <= 0) return;
   // The paging cursor, not the identity: the position of this page's oldest
   // row as it was listed. See EMailMessageSummary::seq.
   const auto next_start = rows_.last().seq;
@@ -469,13 +625,14 @@ void EMailMailboxSession::NextPage() {
 }
 
 void EMailMailboxSession::PreviousPage() {
-  if (searching_ || page_index_ <= 0) return;
+  if (!link_up_ || searching_ || page_index_ <= 0) return;
   --page_index_;
   request_page(false);
 }
 
 void EMailMailboxSession::Reload() {
-  if (worker_ == nullptr) return;
+  // While connecting, the connection lists the folder anyway.
+  if (worker_ == nullptr || !link_up_) return;
   leave_all_folders();
   searching_ = false;
   capped_ = false;
@@ -536,9 +693,8 @@ void EMailMailboxSession::MarkFolderRead(const QString& folder) {
     if (place.folder == folder) listed.append(place.uid);
   }
   apply_flags(folder, listed, EMailFlag::kSEEN, true);
-  pages_.remove(folder);
-  if (unseen_.value(folder, -1) > 0) {
-    unseen_.insert(folder, 0);
+  forget_page(folder);
+  if (unseen_.value(folder, -1) > 0 && note_unseen(folder, 0)) {
     emit SignalFolderCountsChanged();
   }
 
@@ -578,8 +734,8 @@ auto EMailMailboxSession::MoveMessages(const QList<quint64>& uids,
   // Gone from the list at once; the pages kept of both folders are out of
   // date.
   set_rows(std::move(kept));
-  pages_.remove(folder_);
-  pages_.remove(target);
+  forget_page(folder_);
+  forget_page(target);
   emit SignalRowsChanged();
 
   move_seq_ = next_seq();
@@ -669,7 +825,7 @@ void EMailMailboxSession::SetFlags(const QList<quint64>& uids, EMailFlag flag,
     const auto& server_uids = wanted.value(target);
     apply_flags(folder, server_uids, flag, on);
     // A cached page of this folder would bring the old flags back.
-    pages_.remove(folder);
+    forget_page(folder);
 
     const auto seq = next_seq();
     flag_writes_.insert(seq, {folder, server_uids, flag, on});
@@ -724,23 +880,49 @@ void EMailMailboxSession::handle_folders(
   }
   counted_ = count_queue_;
   polls_since_count_ = 0;
+  cache().PutFolders(folders_);
+  save_cache_later();
   emit SignalFoldersChanged();
 
   if (folders_.isEmpty()) {
+    // Rows the cache showed belong to no folder now.
+    folder_.clear();
+    set_rows({});
+    provisional_ = false;
+    page_from_disk_ = false;
     end_listing();
     emit SignalRowsChanged();
     return;
   }
 
-  QString start = folders_.front().path;
+  start_folder_ = folders_.front().path;
+  QString start = start_folder_;
   for (const auto& folder : folders_) {
     if (folder.path == wanted_folder_) start = folder.path;
   }
   wanted_folder_.clear();
 
   listing_seq_ = 0;
-  folder_ = start;
   emit SignalBusy(false, {});
+
+  // The cache's page of this folder is on screen: one STATUS says whether it
+  // still holds, rather than a page of envelopes.
+  if (start == folder_ && provisional_ && !rows_.isEmpty() && !searching_) {
+    const auto seq = begin_listing(tr("Checking for new messages..."));
+    QMetaObject::invokeMethod(worker_, "FolderStatus", Qt::QueuedConnection,
+                              Q_ARG(quint64, seq), Q_ARG(QString, folder_));
+    return;
+  }
+  if (start != folder_ && (!rows_.isEmpty() || provisional_)) {
+    // Another folder's rows, from the cache: not this one's.
+    set_rows({});
+    remaining_ = 0;
+    validators_ = {};
+    provisional_ = false;
+    page_from_disk_ = false;
+    emit SignalRowsChanged();
+  }
+  folder_ = start;
   request_page(true);
 }
 
@@ -753,12 +935,9 @@ void EMailMailboxSession::handle_status(
       (seq != count_seq_ && seq != poll_seq_ && seq != listing_seq_)) {
     return;
   }
-  if (validators.known) {
-    const auto unseen = static_cast<int>(validators.unseen);
-    if (unseen_.value(folder, -1) != unseen) {
-      unseen_.insert(folder, unseen);
-      emit SignalFolderCountsChanged();
-    }
+  if (validators.known &&
+      note_unseen(folder, static_cast<int>(validators.unseen))) {
+    emit SignalFolderCountsChanged();
   }
   if (seq == count_seq_) {
     count_seq_ = 0;
@@ -789,7 +968,15 @@ void EMailMailboxSession::handle_status(
     request_page(true);
     return;
   }
+  // A page from an earlier run, and nothing here tells whether a flag
+  // changed since (no CONDSTORE): listed again, quietly, as it stays shown.
+  if (page_from_disk_ &&
+      (validators.highest_mod_seq == 0 || validators_.highest_mod_seq == 0)) {
+    request_page(true, true);
+    return;
+  }
   provisional_ = false;
+  page_from_disk_ = false;
   emit SignalRowsChanged();
   pump_checks();
 }
@@ -805,9 +992,7 @@ void EMailMailboxSession::handle_messages(quint64 seq,
     if (page.validators.known) {
       all_validity_.insert(all_folder_, page.validators.uid_validity);
       count_queue_.removeAll(all_folder_);
-      const auto unseen = static_cast<int>(page.validators.unseen);
-      if (unseen_.value(all_folder_, -1) != unseen) {
-        unseen_.insert(all_folder_, unseen);
+      if (note_unseen(all_folder_, static_cast<int>(page.validators.unseen))) {
         emit SignalFolderCountsChanged();
       }
     }
@@ -825,13 +1010,12 @@ void EMailMailboxSession::handle_messages(quint64 seq,
   remaining_ = page.remaining;
   capped_ = searching_ && page.capped;
   provisional_ = false;
+  page_from_disk_ = false;
   if (!searching_) validators_ = page.validators;
   // The listing read the folder's STATUS: its unread count is known now.
   if (page.validators.known) {
     count_queue_.removeAll(folder_);
-    const auto unseen = static_cast<int>(page.validators.unseen);
-    if (unseen_.value(folder_, -1) != unseen) {
-      unseen_.insert(folder_, unseen);
+    if (note_unseen(folder_, static_cast<int>(page.validators.unseen))) {
       emit SignalFolderCountsChanged();
     }
   }
@@ -846,6 +1030,10 @@ void EMailMailboxSession::handle_messages(quint64 seq,
       FlagOf(row, it->flag) = it->on;
     }
   }
+  // Kept now, not only when the folder is left: the application may be
+  // closed before that.
+  remember_folder();
+  adopt_cached_answers();
   emit SignalRowsChanged();
   pump_checks();
 }
@@ -1025,6 +1213,8 @@ void EMailMailboxSession::CheckNow(const QList<quint64>& uids) {
       continue;
     }
     forced_.insert(key);
+    // Asked again, so what the keys said earlier in this run is not taken.
+    cache().DropKeyAnswer(*Row(uid));
     // In flight: it is finished as it is, then asked again with the cap off.
     if (key == check_key_) continue;
     checks_.remove(key);
@@ -1054,11 +1244,15 @@ void EMailMailboxSession::SetCheck(quint64 uid, const EMailRowCheck& check) {
     check_key_.clear();
   }
   checks_.insert(key, check);
+  adopted_.remove(key);
+  cache().PutAnswer(*Row(uid), check);
+  save_cache_later();
   pump_checks();
 }
 
 void EMailMailboxSession::RecheckKeys() {
   using S = EMailRowCheck::State;
+  if (!account_id_.isEmpty()) cache().ForgetKeyAnswers();
   QList<quint64> forgotten;
   for (auto it = checks_.begin(); it != checks_.end();) {
     const auto state = it->state;
@@ -1176,8 +1370,10 @@ void EMailMailboxSession::pump_checks() {
 
     check_uid_ = row.uid;
     check_key_ = key;
+    check_row_ = row;
     check_seq_ = next_seq();
     checks_.insert(key, {EMailRowCheck::State::kPENDING, {}});
+    adopted_.remove(key);
     emit SignalRowChecked(row.uid, checks_.value(key));
 
     // Only what names the keys: a signature, or the start of a ciphertext.
@@ -1304,6 +1500,13 @@ void EMailMailboxSession::finish_check(const EMailRowCheck& check) {
   if (!key.isEmpty()) {
     checks_.insert(key, check);
     forced_.remove(key);
+    adopted_.remove(key);
+    // Kept by the message, not by where it is: found again in another
+    // folder, after a renumbering, or in the next run.
+    if (!account_id_.isEmpty()) {
+      cache().PutAnswer(check_row_, check);
+      save_cache_later();
+    }
     // Only about a row on screen; another folder's answer waits in the cache.
     if (key == check_key(uid)) emit SignalRowChecked(uid, check);
   }

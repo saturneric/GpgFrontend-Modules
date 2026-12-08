@@ -39,11 +39,14 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSet>
 #include <QThread>
+#include <atomic>
 
 #include "EMailFakeImapServer.h"
+#include "EMailMailboxCache.h"
 #include "EMailMailboxSession.h"
 
 namespace {
@@ -100,6 +103,10 @@ class EMailMailboxSessionTest : public ::testing::Test {
   }
 
   void SetUp() override {
+    // Every test is a fresh run with an empty disk: the cache is the
+    // module's, and would carry one test's pages into the next.
+    EMailMailboxCache::ResetAll();
+    UseDisk();
     ASSERT_TRUE(server_.listen(QHostAddress::LocalHost, 0));
     running_ = std::make_unique<ServerThread>(&server_);
   }
@@ -107,6 +114,25 @@ class EMailMailboxSessionTest : public ::testing::Test {
   void TearDown() override {
     session_.reset();
     running_.reset();
+    EMailMailboxCache::ResetAll();
+  }
+
+  /// The cache's disk is disk_.
+  void UseDisk() {
+    EMailMailboxCache::SetStore(
+        {[this](const QString& key) { return disk_.value(key); },
+         [this](const QString& key, const QString& value) {
+           disk_.insert(key, value);
+         },
+         [this](const QString& key) { disk_.remove(key); }});
+  }
+
+  /// The application quits and starts again: what the session showed is
+  /// saved as it goes, the memory is gone, the disk stays.
+  void Restart() {
+    session_.reset();
+    EMailMailboxCache::ResetAll();
+    UseDisk();
   }
 
   [[nodiscard]] auto Account() const -> MailAccountConfig {
@@ -158,7 +184,8 @@ class EMailMailboxSessionTest : public ::testing::Test {
   /// whose engine says every signature is good.
   void Check(bool* key_here, int* verified) {
     EMailMessageChecker checker;
-    checker.signers = [key_here](const QByteArray& signature) {
+    checker.signers = [this, key_here](const QByteArray& signature) {
+      ++sniffed_;
       EXPECT_TRUE(signature.startsWith("-----BEGIN PGP SIGNATURE-----"));
       EMailEncRecipient signer;
       signer.key_id = "0123456789ABCDEF";
@@ -186,6 +213,9 @@ class EMailMailboxSessionTest : public ::testing::Test {
   std::unique_ptr<ServerThread> running_;
   std::unique_ptr<EMailMailboxSession> session_;
   MailError failed_;
+  QHash<QString, QString> disk_;
+  /// Signatures read for their keys; a pool thread counts them.
+  std::atomic<int> sniffed_{0};
 };
 
 }  // namespace
@@ -784,7 +814,10 @@ TEST_F(EMailMailboxSessionTest, TheUsersDownloadComesBeforeTheChecks) {
 
 // A verdict belongs to one UID in one UIDVALIDITY: when the folder's
 // UIDVALIDITY changes, the message is checked again.
-TEST_F(EMailMailboxSessionTest, AChangedUidValidityForgetsTheVerdicts) {
+// A verdict belongs to the message, not to its number: the server numbering
+// its folder anew does not cost a second download.
+TEST_F(EMailMailboxSessionTest,
+       AChangedUidValidityKeepsAVerdictForTheSameMessage) {
   ServeASignedMessage();
   Open();
   bool key_here = true;
@@ -795,14 +828,155 @@ TEST_F(EMailMailboxSessionTest, AChangedUidValidityForgetsTheVerdicts) {
 
   server_.uid_validity = 7;
   session_->Reload();
-  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  ASSERT_TRUE(WaitFor(
+      [this] { return !session_->Busy() && session_->UidValidity() == 7; }));
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
+  WaitFor([] { return false; }, 300);
+  EXPECT_EQ(verified, 1);
+}
+
+// The next run shows the folders and the inbox's rows before the server has
+// said anything, and a verdict found in an earlier run is not found again.
+TEST_F(EMailMailboxSessionTest, TheNextRunStartsFromWhatWasSeen) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  ASSERT_EQ(verified, 1);
+  Restart();
+
+  session_ = std::make_unique<EMailMailboxSession>();
+  session_->Open(Account(), EMailSecret::CopyFrom("password"));
+  // Nothing has been answered yet: this is the cache.
+  EXPECT_FALSE(session_->LinkUp());
+  EXPECT_FALSE(session_->Folders().isEmpty());
+  EXPECT_EQ(session_->Folder(), QString("INBOX"));
+  ASSERT_EQ(session_->Rows().size(), 2);
+  EXPECT_TRUE(session_->Provisional()) << "drawn as unconfirmed";
   EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
 
-  // Unchanged, a reload asks nothing again.
-  session_->Reload();
-  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor(
+      [this] { return !session_->Busy() && !session_->Provisional(); }));
   WaitFor([] { return false; }, 300);
-  EXPECT_EQ(verified, 2);
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
+  EXPECT_EQ(verified, 1) << "not downloaded to be verified again";
+}
+
+// Clearing the cache starts over: the listed messages are verified again, and
+// nothing of the earlier run is found by the next one.
+TEST_F(EMailMailboxSessionTest, ClearingTheCacheVerifiesAgain) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  ASSERT_EQ(verified, 1);
+
+  session_->ForgetCache();
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
+  Restart();
+
+  session_ = std::make_unique<EMailMailboxSession>();
+  session_->Open(Account(), EMailSecret::CopyFrom("password"));
+  EXPECT_FALSE(session_->LinkUp());
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD)
+      << "the verdict found after the clearing is kept";
+}
+
+// The same Message-ID on a message that is not the same is no reason to
+// believe its verdict.
+TEST_F(EMailMailboxSessionTest, AReusedMessageIdIsVerifiedAgain) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  Restart();
+
+  server_.sizes.insert(1, 4096);
+  Open();
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
+}
+
+// A page kept in this run is confirmed with one STATUS when the account is
+// opened again; one from an earlier run is listed again, as nothing here can
+// tell whether its flags changed meanwhile.
+TEST_F(EMailMailboxSessionTest, OnlyAPageFromAnEarlierRunIsListedAgain) {
+  Open();
+  session_.reset();
+  server_.ResetCommands();
+  Open();
+  EXPECT_EQ(CountVerb(server_.Commands(), "FETCH"), 0)
+      << server_.Commands().join(" | ").toStdString();
+  EXPECT_GE(CountVerb(server_.Commands(), "STATUS"), 1);
+
+  Restart();
+  server_.ResetCommands();
+  Open();
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Provisional() &&
+           CountVerb(server_.Commands(), "FETCH") >= 1;
+  })) << server_.Commands().join(" | ").toStdString();
+}
+
+// Clicking a folder while connecting does not take the place of the
+// connection's own listing: the folder opens once the server has answered.
+TEST_F(EMailMailboxSessionTest, AFolderChosenWhileConnectingOpensAfter) {
+  Open();
+  Restart();
+  session_ = std::make_unique<EMailMailboxSession>();
+  session_->Open(Account(), EMailSecret::CopyFrom("password"));
+  ASSERT_FALSE(session_->LinkUp());
+  session_->SelectFolder("Sent Mail");
+  EXPECT_EQ(session_->Folder(), QString("Sent Mail"));
+  ASSERT_TRUE(WaitFor([this] {
+    return session_->Connected() && !session_->Busy() &&
+           !session_->Rows().isEmpty();
+  }));
+  EXPECT_EQ(session_->Folder(), QString("Sent Mail"));
+}
+
+// What the keys said is kept for the run, and asked again once the keyring
+// changes or the application starts again: either may have changed it.
+TEST_F(EMailMailboxSessionTest, AnAnswerAboutTheKeysLastsTheRunOnly) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = false;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor(
+      [this] { return StateOf(1) == EMailRowCheck::State::kKEY_MISSING; }));
+  ASSERT_EQ(sniffed_, 1);
+
+  session_.reset();
+  Open();
+  Check(&key_here, &verified);
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kKEY_MISSING);
+  WaitFor([] { return false; }, 300);
+  EXPECT_EQ(sniffed_, 1) << "not read again in the same run";
+
+  EMailMailboxCache::ForgetKeyAnswersEverywhere();
+  session_.reset();
+  Open();
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor([this] { return sniffed_ == 2; }));
+
+  Restart();
+  Open();
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor([this] { return sniffed_ == 3; }));
+  EXPECT_EQ(verified, 0);
 }
 
 TEST_F(EMailMailboxSessionTest, MarkingAFolderReadIsOneWriteAndACount) {

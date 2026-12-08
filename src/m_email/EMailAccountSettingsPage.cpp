@@ -52,6 +52,7 @@
 #include "EMailAccountStore.h"
 #include "EMailAccountWizard.h"
 #include "EMailCredentialStore.h"
+#include "EMailMailboxCache.h"
 #include "EMailViewStyle.h"
 #include "EMailWizardWidgets.h"
 
@@ -475,7 +476,11 @@ auto EMailAccountSettingsPage::ApplySettings() -> bool {
   // Deferred to here rather than done on the click: until OK is pressed the
   // removal has not happened, and a credential destroyed earlier could not be
   // brought back by Cancel.
-  for (const auto& id : pending_removals_) EMailCredentialStore::Remove(id);
+  for (const auto& id : pending_removals_) {
+    EMailCredentialStore::Remove(id);
+    // What the Mailbox kept about it goes with it.
+    EMailMailboxCache::ForgetAccount(id);
+  }
   pending_removals_.clear();
 
   // A password typed here is stored, full stop. There is no prompt anywhere

@@ -122,6 +122,7 @@ add_executable(gf_mod_email_net_test
   # The Mailbox's session: the worker driven as the Mailbox drives it.
   EMailMailboxSessionTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxSession.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxCache.cpp
   # The Mailbox's search line, parsed and mapped to SEARCH keys.
   EMailSearchQueryTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSearchQuery.cpp

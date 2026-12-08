@@ -137,6 +137,7 @@ constexpr auto kListLayoutSetting = "mailbox/list_layout";
 constexpr auto kCardPlaceSetting = "mailbox/card_place";
 constexpr auto kFoldersHiddenSetting = "mailbox/folders_hidden";
 /// How far each folder had been read: {"account": {"folder": "v:uid"}}.
+/// Where older builds kept it; it is in the account's cache now.
 constexpr auto kVisitedSetting = "mailbox/visited";
 /// Coming back to the window asks for new mail at most this often.
 constexpr qint64 kActivationPollMs = 30 * 1000;
@@ -169,6 +170,25 @@ auto ChoiceGroup(QMenu* menu) -> QActionGroup* {
   auto* group = new QActionGroup(menu);
   QObject::connect(menu, &QMenu::aboutToShow, group, &QObject::deleteLater);
   return group;
+}
+
+/// How far @p folder of @p account was read. The account's cache keeps it,
+/// encrypted and gone with the account; what an older build left in the
+/// settings is moved there the first time it is asked for.
+auto VisitMarkOf(const QString& account, const QString& folder) -> QString {
+  auto& cache = EMailMailboxCache::Of(account);
+  if (!cache.HasVisitMarks()) {
+    auto stored = EMailViewSetting(kVisitedSetting, {}).toMap();
+    if (stored.contains(account)) {
+      const auto marks = stored.take(account).toMap();
+      for (auto it = marks.cbegin(); it != marks.cend(); ++it) {
+        cache.PutVisitMark(it.key(), it.value().toString());
+      }
+      cache.Save();
+      SetEMailViewSetting(kVisitedSetting, stored);
+    }
+  }
+  return cache.VisitMark(folder);
 }
 
 }  // namespace
@@ -263,6 +283,9 @@ void EMailMailboxNotifyKeyringChanged() {
   QMetaObject::invokeMethod(
       qApp,
       []() {
+        // Kept for the run whether or not a Mailbox is open: what the keys
+        // said is asked again on the next visit.
+        EMailMailboxCache::ForgetKeyAnswersEverywhere();
         auto& views = LiveMailboxes();
         views.removeAll(QPointer<EMailMailboxView>());
         for (const auto& view : views) {
@@ -381,8 +404,9 @@ EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
             if (!busy) apply_pending_show();
           });
   connect(session_, &EMailMailboxSession::SignalFoldersChanged, this, [this]() {
-    // Connected again: the next drop may be retried unasked too.
-    reconnect_spent_ = false;
+    // Connected again: the next drop may be retried unasked too. Not for the
+    // folders the cache shows while connecting.
+    if (session_->Connected()) reconnect_spent_ = false;
     refresh_folders();
   });
   connect(session_, &EMailMailboxSession::SignalFolderCountsChanged, this,
@@ -1374,6 +1398,18 @@ void EMailMailboxView::fill_account_menu(QMenu* menu) {
           &EMailMailboxView::add_account);
   connect(menu->addAction(tr("Settings...")), &QAction::triggered, this,
           []() { Commands().Invoke<gf::cmd::host::AppOpenSettings>({}); });
+  auto* forget = menu->addAction(tr("Clear Cached Mail"));
+  forget->setToolTip(
+      tr("Forget the folders, messages and signature checks kept for this "
+         "account. They are read from the server again."));
+  forget->setEnabled(!session_->AccountId().isEmpty());
+  connect(forget, &QAction::triggered, this, [this]() {
+    // How far each folder was read goes too; this visit's is not written
+    // back over it.
+    visit_folder_.clear();
+    session_->ForgetCache();
+    set_status(tr("The cached mail of this account was cleared."));
+  });
 }
 
 void EMailMailboxView::open_selected_account() {
@@ -1694,12 +1730,7 @@ void EMailMailboxView::track_visit() {
     end_visit();
     visit_account_ = account;
     visit_folder_ = folder;
-    visit_entry_ = EMailDecodeVisitMark(EMailViewSetting(kVisitedSetting, {})
-                                            .toMap()
-                                            .value(account)
-                                            .toMap()
-                                            .value(folder)
-                                            .toString());
+    visit_entry_ = EMailDecodeVisitMark(VisitMarkOf(account, folder));
   }
   // Only what the server has confirmed was seen on this visit.
   if (session_->Provisional()) return;
@@ -1720,11 +1751,9 @@ void EMailMailboxView::end_visit() {
       EMailVisitAfter(visit_entry_, visit_validity_, visit_high_);
   if (after.uid_validity != visit_entry_.uid_validity ||
       after.uid != visit_entry_.uid) {
-    auto stored = EMailViewSetting(kVisitedSetting, {}).toMap();
-    auto folders = stored.value(visit_account_).toMap();
-    folders.insert(visit_folder_, EMailEncodeVisitMark(after));
-    stored.insert(visit_account_, folders);
-    SetEMailViewSetting(kVisitedSetting, stored);
+    auto& cache = EMailMailboxCache::Of(visit_account_);
+    cache.PutVisitMark(visit_folder_, EMailEncodeVisitMark(after));
+    cache.Save();
   }
   visit_account_.clear();
   visit_folder_.clear();

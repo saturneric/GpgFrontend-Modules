@@ -33,6 +33,7 @@
 
 #include "EMailAccountSettingsPage.h"
 #include "EMailAccountStore.h"
+#include "EMailMailboxCache.h"
 #include "EMailMailboxTask.h"
 #include "EMailMailboxView.h"
 #include "EMailSecret.h"
@@ -357,6 +358,20 @@ auto OnActivate() -> GFResult {
   // Touching it once here, on the thread that loads the module, settles it
   // before any worker exists.
   vmime::platform::getHandler();
+
+  // What the Mailbox keeps between runs goes to the host's durable cache,
+  // encrypted with the profile.
+  EMailMailboxCache::SetStore(
+      {[](const QString& key) {
+         return gf::sdk::CacheText(GFModuleSdkContext(), GF_STORE_DURABLE, key);
+       },
+       [](const QString& key, const QString& value) {
+         gf::sdk::SetCacheText(GFModuleSdkContext(), GF_STORE_DURABLE, key,
+                               value);
+       },
+       [](const QString& key) {
+         gf::sdk::RemoveCache(GFModuleSdkContext(), GF_STORE_DURABLE, key);
+       }});
 
   // The module's own widgets, which ui/main.lua mounts: the message view of
   // an e-mail document (one per tab; the Host owns the page, its document

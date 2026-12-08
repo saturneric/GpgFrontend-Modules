@@ -37,10 +37,12 @@
 
 #include "EMailAccountModel.h"
 #include "EMailImapWorker.h"
+#include "EMailMailboxCache.h"
 #include "EMailSearchQuery.h"
 #include "EMailTabRegistry.h"
 
 class QThread;
+class QTimer;
 
 /**
  * @brief Puts @p folders in the order the folder list shows them.
@@ -99,6 +101,11 @@ struct EMailMessageChecker {
  * while nothing the user asked for is waiting. A signature part is read
  * first; the message itself is downloaded and verified only when the key
  * that signed it is in the keyring. No key is ever looked up anywhere else.
+ *
+ * What it found, and the pages and folders it listed, go to the account's
+ * EMailMailboxCache: opening the account again shows the last folders and
+ * rows before the server has answered, and a message verified once is not
+ * downloaded to be verified again.
  */
 class EMailMailboxSession : public QObject {
   Q_OBJECT
@@ -111,7 +118,8 @@ class EMailMailboxSession : public QObject {
    * @brief Connects to @p account and opens @p folder, or its inbox.
    *
    * Whatever was open is forgotten first. @p password is used for this
-   * connection and not kept.
+   * connection and not kept. The folders and the page the cache holds are
+   * shown at once, provisional, until the server has answered.
    */
   void Open(const MailAccountConfig& account, EMailSecretPtr password,
             const QString& folder = {});
@@ -123,7 +131,8 @@ class EMailMailboxSession : public QObject {
    * account, or a search, is opened afresh as Open() would.
    */
   void Reconnect(const MailAccountConfig& account, EMailSecretPtr password);
-  /// Disconnects and forgets the account, its folders and its rows.
+  /// Disconnects and forgets the account, its folders and its rows. What is
+  /// shown goes to the cache first.
   void Close();
 
   [[nodiscard]] auto AccountId() const -> const QString& { return account_id_; }
@@ -147,6 +156,9 @@ class EMailMailboxSession : public QObject {
   [[nodiscard]] auto Row(quint64 uid) const -> const EMailMessageSummary*;
   /// Whether the rows are a cached page the server has not confirmed yet.
   [[nodiscard]] auto Provisional() const -> bool { return provisional_; }
+  /// Whether the server has answered this connection yet. Before it has, the
+  /// folders and rows on screen are the cache's.
+  [[nodiscard]] auto LinkUp() const -> bool { return link_up_; }
   [[nodiscard]] auto Searching() const -> bool { return searching_; }
   /// The rows are a search of every folder; see the class comment.
   [[nodiscard]] auto SearchesAllFolders() const -> bool { return all_folders_; }
@@ -269,6 +281,8 @@ class EMailMailboxSession : public QObject {
    * Verdicts stay: finding them again means downloading every message.
    */
   void RecheckKeys();
+  /// Forgets what the cache holds about this account, then lists again.
+  void ForgetCache();
 
  signals:
   /// A listing started or finished; @p what says which, for a status line.
@@ -293,15 +307,6 @@ class EMailMailboxSession : public QObject {
   void SignalRowChecked(quint64 uid, const EMailRowCheck& check);
 
  private:
-  /// One folder's page, and the folder state it was read under.
-  struct FolderPage {
-    QList<EMailMessageSummary> rows;
-    QList<quint64> page_starts;
-    int page_index{0};
-    int remaining{0};
-    EMailFolderValidators validators;
-  };
-
   /// A flag write the server has not answered yet, and how to undo it.
   struct PendingFlags {
     QString folder;
@@ -336,7 +341,26 @@ class EMailMailboxSession : public QObject {
   auto begin_listing(const QString& what, bool quiet = false) -> quint64;
   void end_listing();
   void request_page(bool reset, bool quiet = false);
+  /// The account's cache; only while an account is open.
+  auto cache() -> EMailMailboxCache& {
+    return EMailMailboxCache::Of(account_id_);
+  }
+  /// Writes the cache a moment later, once a burst of changes is over.
+  void save_cache_later();
+  /// Keeps the page on screen in the cache.
   void remember_folder();
+  /// Forgets the page kept of @p folder: it is out of date.
+  void forget_page(const QString& folder);
+  /// Shows @p page of folder_ provisional: drawn as the cache's until the
+  /// server says whether it still holds.
+  void show_cached_page(const EMailCachedPage& page);
+  /// Shows the folders and the start folder's page the cache holds, before
+  /// the server has answered.
+  void seed_from_cache();
+  /// Takes what the cache knows about the rows shown into checks_.
+  void adopt_cached_answers();
+  /// Sets @p folder's unread count; whether it changed.
+  auto note_unseen(const QString& folder, int unseen) -> bool;
   /// Replaces the rows and their index by uid.
   void set_rows(QList<EMailMessageSummary> rows);
   void apply_flags(const QString& folder, const QList<quint64>& uids,
@@ -403,6 +427,9 @@ class EMailMailboxSession : public QObject {
   QHash<QString, EMailRowCheck> checks_;
   /// What CheckNow() asked for and has not been answered, by check_key().
   QSet<QString> forced_;
+  /// The answers in checks_ taken from the cache, by check_key(): they hold
+  /// only while the row still looks like the message they were found for.
+  QSet<QString> adopted_;
   /// A search of every folder: the rows' places by id, and while it runs,
   /// what it asks, the folders left, what each found and their UIDVALIDITY.
   bool all_folders_{false};
@@ -428,6 +455,8 @@ class EMailMailboxSession : public QObject {
   quint64 check_seq_{0};
   quint64 check_uid_{0};
   QString check_key_;
+  /// The row being checked, as it was listed: what its answer is kept by.
+  EMailMessageSummary check_row_;
   CheckStage check_stage_{CheckStage::kSIGNATURE};
   /// Rises whenever answers in flight stop being wanted.
   quint64 check_generation_{0};
@@ -455,7 +484,10 @@ class EMailMailboxSession : public QObject {
   bool link_up_{false};
   /// What the rows were read under; compared with a STATUS.
   EMailFolderValidators validators_;
-  /// Pages of folders visited in this session, so going back to one is a
-  /// STATUS rather than a page of envelopes. Envelopes only, in memory only.
-  QHash<QString, FolderPage> pages_;
+  /// The rows came from the disk: older than this run, so a STATUS that
+  /// cannot see flag changes does not confirm them.
+  bool page_from_disk_{false};
+  /// The folder the account opened on; its newest page is kept on disk.
+  QString start_folder_;
+  QTimer* save_timer_{};
 };
