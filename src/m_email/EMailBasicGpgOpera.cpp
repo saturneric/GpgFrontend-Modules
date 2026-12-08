@@ -29,14 +29,18 @@
 #include "EMailBasicGpgOpera.h"
 
 #include <GFSDKGpg.h>
+#include <GFSDKGpgList.h>
 
 #include <GFSDKBuffer.hpp>
 #include <GFSDKGpgResult.hpp>
 
 //
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QMessageAuthenticationCode>
+#include <QPointer>
 #include <QRandomGenerator>
+#include <QThreadPool>
 
 #include "EMailHelper.h"
 #include "GFModule.h"
@@ -1364,7 +1368,8 @@ auto VerifyEMLMessage(int channel, const QByteArray& raw,
 
 auto DecryptEMLData(int channel, const QByteArray& data,
                     EMailMetaData& meta_data, QByteArray& eml_data,
-                    uint32_t& err, QString& capsule_id) -> int {
+                    uint32_t& err, QString& capsule_id,
+                    QString* verify_capsule_id) -> int {
   // Microsoft Exchange rewrites multipart/encrypted into multipart/mixed on
   // the way through. Such a message is read as the one it was, here and only
   // in memory: everything below then checks it against RFC 3156 as usual.
@@ -1512,8 +1517,22 @@ auto DecryptEMLData(int channel, const QByteArray& data,
   // dereference below -- not after it, as this used to.
   auto in = GFBuf::Copy(GFModuleSdkContext(), part_encr_body_content);
   GFGpgResult r(GFModuleSdkContext());
-  if (GFGpgDecrypt(GFModuleSdkContext(), channel, in.View(), r.Out()) !=
-      GF_GPG_OK) {
+  const auto status =
+      verify_capsule_id != nullptr
+          ? GFGpgDecryptVerify(GFModuleSdkContext(), channel, in.View(),
+                               r.Out())
+          : GFGpgDecrypt(GFModuleSdkContext(), channel, in.View(), r.Out());
+  if (verify_capsule_id != nullptr) *verify_capsule_id = r.VerifyCapsuleId();
+  if (status == GF_GPG_OP_FAILED) {
+    // The engine ran and refused -- no secret key, above all. Its result is
+    // what explains that, recipients and all, so it is analysed like any
+    // other answer rather than reported as this module's own failure.
+    err = r.Error();
+    capsule_id = r.CapsuleId();
+    eml_data = SdkFailureText("Decrypt", r.ErrorString()).toUtf8();
+    return kGPG_FAILED;
+  }
+  if (status != GF_GPG_OK) {
     eml_data = SdkFailureText("Decrypt", r.ErrorString()).toUtf8();
     return kFAILED;
   }
@@ -1569,4 +1588,68 @@ auto DecryptEMLData(int channel, const QByteArray& data,
   }
 
   return kSUCCESS;
+}
+
+namespace {
+
+using SniffFn = int (*)(GFSDKContext*, int, GFBufferView,
+                        GFGpgRecipientListRef*);
+
+auto SniffKeys(SniffFn sniff, int channel, const QByteArray& bytes)
+    -> QList<EMailEncRecipient> {
+  QList<EMailEncRecipient> out;
+  if (bytes.isEmpty()) return out;
+  auto* ctx = GFModuleSdkContext();
+  auto in = GFBuf::Copy(ctx, bytes);
+  GFGpgRecipientListRef list = nullptr;
+  if (sniff(ctx, channel, in.View(), &list) != 0) return out;
+  const auto count = GFGpgRecipientCount(ctx, list);
+  for (size_t i = 0; i < count; ++i) {
+    // Copied: the row is borrowed and goes with the list.
+    const auto* row = GFGpgRecipientAt(ctx, list, i);
+    out.append(EMailEncRecipient{
+        QString::fromUtf8(row->key_id), QString::fromUtf8(row->pub_algo),
+        QString::fromUtf8(row->fingerprint), QString::fromUtf8(row->uid),
+        row->key_found != 0, row->has_secret != 0, row->hidden != 0});
+  }
+  GFGpgRecipientRelease(ctx, list);
+  return out;
+}
+
+}  // namespace
+
+auto SniffSignatureKeys(int channel, const QByteArray& signature)
+    -> QList<EMailEncRecipient> {
+  return SniffKeys(&GFGpgSniffSigners, channel, signature);
+}
+
+auto SniffCiphertextKeys(int channel, const QByteArray& ciphertext)
+    -> QList<EMailEncRecipient> {
+  return SniffKeys(&GFGpgSniffRecipients, channel, ciphertext);
+}
+
+void VerifyEMLMessageAsync(
+    const QByteArray& raw, QObject* context,
+    std::function<void(const std::optional<EMailVerificationResult>&)> done) {
+  // Off the GUI thread: a verification can wait on the engine.
+  QThreadPool::globalInstance()->start(
+      [raw, guard = QPointer<QObject>(context), done = std::move(done)]() {
+        std::optional<EMailVerificationResult> answer;
+        EMailVerificationResult result;
+        QString error;
+        if (VerifyEMLMessage(GFGpgCurrentChannel(GFModuleSdkContext()), raw,
+                             result, error) == kSUCCESS) {
+          answer = std::move(result);
+        } else {
+          MLogWarn("mail verification failed: " + error);
+        }
+        // Posted to the application, which outlives the pool: @p context
+        // may go while this runs.
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [guard, done, answer]() {
+              if (!guard.isNull()) done(answer);
+            },
+            Qt::QueuedConnection);
+      });
 }

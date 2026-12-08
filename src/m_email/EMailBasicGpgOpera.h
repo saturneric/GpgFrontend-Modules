@@ -29,6 +29,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 
 #include "EMailModel.h"
 
@@ -101,6 +103,31 @@ auto SignEMLData(int channel, const QString& key,
     -> int;
 
 /**
+ * @brief The keys a detached signature names, as @p channel's keyring knows
+ *        them. Nothing is verified; empty when none can be read.
+ */
+auto SniffSignatureKeys(int channel, const QByteArray& signature)
+    -> QList<EMailEncRecipient>;
+
+/**
+ * @brief The keys a ciphertext, or the start of one, is encrypted to, as
+ *        @p channel's keyring knows them. Nothing is decrypted.
+ */
+auto SniffCiphertextKeys(int channel, const QByteArray& ciphertext)
+    -> QList<EMailEncRecipient>;
+
+/**
+ * @brief Verifies @p raw off the GUI thread, as VerifyEMLMessage() does on
+ *        the current channel, and calls @p done on the GUI thread.
+ *
+ * @p done is not called once @p context is gone. A failure to verify is
+ * logged and reported as nullopt.
+ */
+void VerifyEMLMessageAsync(
+    const QByteArray& raw, QObject* context,
+    std::function<void(const std::optional<EMailVerificationResult>&)> done);
+
+/**
  * @brief Verifies a message. The only verification there is.
  *
  * Replaces the pair this used to be -- an RFC 3156 check of the outermost
@@ -141,12 +168,15 @@ auto VerifyEMLMessage(int channel, const QByteArray& raw,
                       const QString& shown_from = {}) -> int;
 
 /**
- * @brief
+ * @brief Decrypts the RFC 3156 message @p data into @p eml_data.
  *
- * @param data
- * @param error_string
- * @return int
+ * With @p verify_capsule_id given, decrypts and verifies in one engine call,
+ * so a signature made inside the encryption is checked too; its analysis is
+ * the capsule written there (see GFGpgDecryptVerify).
+ *
+ * @return kSUCCESS, or one of the EMailGpgOperaResult failures
  */
 auto DecryptEMLData(int channel, const QByteArray& data,
                     EMailMetaData& meta_data, QByteArray& eml_data,
-                    uint32_t& err, QString& capsule_id) -> int;
+                    uint32_t& err, QString& capsule_id,
+                    QString* verify_capsule_id = nullptr) -> int;
