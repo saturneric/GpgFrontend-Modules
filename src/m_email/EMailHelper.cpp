@@ -37,9 +37,12 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSet>
 #include <QTimeZone>
 #include <QUrl>
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <limits>
 #include <vector>
 
@@ -1560,6 +1563,43 @@ auto IsHiddenKeyId(const QString& key_id) -> bool {
 
 }  // namespace
 
+auto BuildEmbeddedVerification(const QByteArray& shown,
+                               const QByteArray& info_json, const QString& from,
+                               EMailVerificationResult& out) -> bool {
+  constexpr int kRegion = 0;
+  auto results = ParseSignatureResults(info_json, kRegion);
+  if (results.isEmpty()) return false;
+
+  out = {};
+  out.source_length = static_cast<qint64>(shown.size());
+  out.source_sha256 =
+      QCryptographicHash::hash(shown, QCryptographicHash::Sha256);
+
+  // All of it: the signature was made over the whole plaintext before it was
+  // encrypted, so no part of what is shown is outside it.
+  EMailSignatureRegion region;
+  region.region_id = kRegion;
+  region.raw_offset = 0;
+  region.raw_length = out.source_length;
+  out.regions.append(region);
+
+  // The worst signature decides, as for any region.
+  auto worst = EMailBadgeState::kSIGNED_GOOD;
+  for (const auto& result : results) {
+    worst = std::max(worst, BadgeForSignature(result, from));
+  }
+  EMailRegionVerdict verdict;
+  verdict.region_id = kRegion;
+  verdict.exec = EMailVerifyExec::kOK;
+  verdict.verdict = worst;
+  out.verdicts.append(verdict);
+
+  out.signatures = results;
+  out.overall = worst;
+  out.state = EMailVerifyState::kVERIFIED;
+  return true;
+}
+
 auto ParseSignatureResults(const QByteArray& info_json, int region_id)
     -> QList<EMailSignatureResult> {
   QList<EMailSignatureResult> results;
@@ -2082,6 +2122,127 @@ auto ApplyProtectedHeaders(const vmime::shared_ptr<vmime::message>& inner,
     meta.reply_to = reply_to;
   }
   return true;
+}
+
+namespace {
+
+/// Splits @p raw at the blank line that ends its header block: the header
+/// block, the blank line itself, and the body. Without a blank line it is all
+/// header, as a header-only part is.
+struct HeaderSplit {
+  QByteArray header;
+  QByteArray blank;
+  QByteArray body;
+};
+
+auto SplitAtHeaderEnd(const QByteArray& raw) -> HeaderSplit {
+  qsizetype pos = 0;
+  while (pos < raw.size()) {
+    auto end = raw.indexOf('\n', pos);
+    if (end < 0) end = raw.size() - 1;
+    const auto line = raw.mid(pos, end - pos + 1);
+    if (WithoutEnding(line).isEmpty()) {
+      return {raw.left(pos), line, raw.mid(end + 1)};
+    }
+    pos = end + 1;
+  }
+  return {raw, {}, {}};
+}
+
+auto IsContentField(const QString& name) -> bool {
+  return name.startsWith(u"Content-"_s, Qt::CaseInsensitive);
+}
+
+/// The fields ApplyProtectedHeaders() takes from a marked inner part.
+auto IsProtectableField(const QString& name) -> bool {
+  static const std::array<QString, 5> kFields = {u"From"_s, u"To"_s, u"Cc"_s,
+                                                 u"Reply-To"_s, u"Subject"_s};
+  return std::any_of(kFields.cbegin(), kFields.cend(), [&](const QString& f) {
+    return name.compare(f, Qt::CaseInsensitive) == 0;
+  });
+}
+
+}  // namespace
+
+auto DecryptedUnderEnvelope(const QByteArray& outer,
+                            const QByteArray& plaintext) -> QByteArray {
+  const auto outer_split = SplitAtHeaderEnd(outer);
+  const auto outer_fields = SplitRawHeaderFields(outer_split.header);
+
+  // A plaintext that does not open with a header field is not a MIME entity
+  // at all: all of it is the text.
+  auto inner_split = SplitAtHeaderEnd(plaintext);
+  auto inner_fields = SplitRawHeaderFields(inner_split.header);
+  const bool is_entity =
+      !plaintext.isEmpty() &&
+      (WithoutEnding(plaintext.left(plaintext.indexOf('\n') + 1)).isEmpty() ||
+       (!inner_fields.isEmpty() && !inner_fields.front().name.isEmpty() &&
+        !inner_fields.front().name.contains(' ')));
+  if (!is_entity) {
+    inner_fields =
+        SplitRawHeaderFields("Content-Type: text/plain; charset=utf-8\r\n");
+    inner_split = {{}, "\r\n", plaintext};
+  }
+
+  // Only a part marked as carrying protected headers may replace the
+  // envelope, by the same rule as ApplyProtectedHeaders().
+  bool marked = false;
+  for (const auto& field : inner_fields) {
+    if (field.name.compare(u"Content-Type"_s, Qt::CaseInsensitive) != 0) {
+      continue;
+    }
+    // The one field, parsed as a part of its own: its parameters are what
+    // say whether the part is marked, folding and quoting included.
+    auto part = vmime::make_shared<vmime::bodyPart>();
+    part->parse((WithoutEnding(field.raw_line) + "\r\n\r\n").toStdString());
+    const auto legacy = ContentTypeParam(part, "protected-headers");
+    const auto hp = ContentTypeParam(part, "hp").toLower();
+    marked = legacy.compare(u"v1"_s, Qt::CaseInsensitive) == 0 ||
+             hp == u"cipher"_s || hp == u"clear"_s;
+    break;
+  }
+
+  const auto inner_has = [&](const QString& name) {
+    return std::any_of(inner_fields.cbegin(), inner_fields.cend(),
+                       [&](const EMailRawHeaderField& f) {
+                         return f.name.compare(name, Qt::CaseInsensitive) == 0;
+                       });
+  };
+
+  // Room for all of it at once: a buffer outgrown and freed would leave a
+  // copy of the plaintext behind.
+  QByteArray out;
+  out.reserve(outer_split.header.size() + plaintext.size() + 256);
+  for (const auto& field : outer_fields) {
+    // The outer Content fields describe the ciphertext, not this body; and a
+    // malformed line is not carried into a header block of its own making.
+    if (field.name.isEmpty() || IsContentField(field.name)) continue;
+    if (marked && IsProtectableField(field.name) && inner_has(field.name)) {
+      continue;
+    }
+    out += field.raw_line;
+    if (!field.raw_line.endsWith('\n')) out += "\r\n";
+  }
+  for (const auto& field : inner_fields) {
+    if (field.name.isEmpty()) continue;
+    if (!IsContentField(field.name) &&
+        !(marked && IsProtectableField(field.name))) {
+      continue;
+    }
+    out += field.raw_line;
+    if (!field.raw_line.endsWith('\n')) out += "\r\n";
+  }
+  out += inner_split.blank.isEmpty() ? QByteArray("\r\n") : inner_split.blank;
+  out += inner_split.body;
+
+  // The pieces the plaintext was cut into are copies of it.
+  inner_split.header.fill('\0');
+  inner_split.body.fill('\0');
+  for (auto& field : inner_fields) {
+    field.value.fill('\0');
+    field.raw_line.fill('\0');
+  }
+  return out;
 }
 
 auto DescribeDecryptCapability(const QList<EMailEncRecipient>& recipients)
@@ -2847,4 +3008,141 @@ auto StripPreviousSignature(const vmime::shared_ptr<vmime::message>& message)
     changed = true;
   }
   return changed;
+}
+
+auto ClassifyListedStructure(const QList<EMailPartInfo>& parts)
+    -> EMailListedStructure {
+  EMailListedStructure out;
+
+  // The children of parts[i]: the parts after it one level deeper, up to the
+  // next one at its own depth or above.
+  const auto children = [&](qsizetype i) {
+    QList<qsizetype> kids;
+    for (auto j = i + 1; j < parts.size(); ++j) {
+      if (parts[j].depth <= parts[i].depth) break;
+      if (parts[j].depth == parts[i].depth + 1) kids.append(j);
+    }
+    return kids;
+  };
+
+  // Parts that only carry PGP/MIME, never shown as attachments.
+  QSet<qsizetype> machinery;
+  for (qsizetype i = 0; i < parts.size(); ++i) {
+    const auto& type = parts[i].mime_type;
+    if (type == u"multipart/signed"_s &&
+        out.protection == EMailListedProtection::kNONE) {
+      const auto kids = children(i);
+      if (kids.size() >= 2 &&
+          parts[kids.last()].mime_type == u"application/pgp-signature"_s) {
+        out.protection = EMailListedProtection::kSIGNED;
+        out.signature_section = parts[kids.last()].section;
+        out.signature_size = parts[kids.last()].size;
+        machinery.insert(kids.last());
+      }
+    } else if (type == u"multipart/encrypted"_s) {
+      for (const auto k : children(i)) {
+        const auto& kid = parts[k].mime_type;
+        if (kid == u"application/pgp-encrypted"_s) machinery.insert(k);
+        if (kid == u"application/octet-stream"_s &&
+            out.encrypted_section.isEmpty()) {
+          out.protection = EMailListedProtection::kENCRYPTED;
+          out.encrypted_section = parts[k].section;
+          out.encrypted_size = parts[k].size;
+          machinery.insert(k);
+        }
+      }
+    }
+  }
+
+  for (qsizetype i = 0; i < parts.size(); ++i) {
+    const auto& p = parts[i];
+    if (machinery.contains(i) || p.mime_type.startsWith(u"multipart/"_s)) {
+      continue;
+    }
+    if (p.mime_type == u"application/pgp-keys"_s) out.offers_key = true;
+    if (p.attachment || !p.name.isEmpty()) out.attachments.append(p);
+  }
+  return out;
+}
+
+auto ParseMessageIdList(const QString& value) -> QStringList {
+  static const QRegularExpression kId(u"<([^<>\\s]+)>"_s);
+  QStringList ids;
+  auto it = kId.globalMatch(value);
+  while (it.hasNext()) {
+    const auto id = it.next().captured(1);
+    if (!ids.contains(id)) ids.append(id);
+  }
+  return ids;
+}
+
+auto ClassifyListedContentType(const QString& media_type,
+                               const QString& protocol)
+    -> EMailListedProtection {
+  const auto type = media_type.trimmed().toLower();
+  const auto proto = protocol.trimmed().toLower();
+
+  if (type == "multipart/encrypted") {
+    if (proto.isEmpty() || proto == "application/pgp-encrypted") {
+      return EMailListedProtection::kENCRYPTED;
+    }
+    return EMailListedProtection::kNONE;
+  }
+  if (type == "multipart/signed" && proto == "application/pgp-signature") {
+    return EMailListedProtection::kSIGNED;
+  }
+  return EMailListedProtection::kNONE;
+}
+
+auto DecodeFetchedPart(const QByteArray& fetched) -> QByteArray {
+  // The header ends at the first empty line, in either line ending.
+  qsizetype body_at = -1;
+  qsizetype header_end = fetched.indexOf("\r\n\r\n");
+  if (header_end >= 0) {
+    body_at = header_end + 4;
+  } else if (header_end = fetched.indexOf("\n\n"); header_end >= 0) {
+    body_at = header_end + 2;
+  }
+  if (body_at < 0) return {};
+
+  // Content-Transfer-Encoding, unfolded; the default is identity.
+  QString encoding;
+  const auto header = QString::fromLatin1(fetched.left(header_end));
+  static const QRegularExpression kField(
+      uR"((?:^|\n)content-transfer-encoding:[ \t]*([^\r\n]*))"_s,
+      QRegularExpression::CaseInsensitiveOption);
+  if (const auto match = kField.match(header); match.hasMatch()) {
+    encoding = match.captured(1).trimmed().toLower();
+  }
+
+  const auto body = fetched.mid(body_at);
+  if (encoding == u"base64"_s) {
+    QByteArray compact;
+    compact.reserve(body.size());
+    for (const auto c : body) {
+      if (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '+' ||
+          c == '/' || c == '=') {
+        compact.append(c);
+      }
+    }
+    // A body cut short ends in a partial group, which is dropped.
+    compact.truncate(compact.size() - (compact.size() % 4));
+    return QByteArray::fromBase64(compact);
+  }
+  if (encoding == u"quoted-printable"_s) {
+    try {
+      auto encoder =
+          vmime::utility::encoder::encoderFactory::getInstance()->create(
+              "quoted-printable");
+      vmime::string in(body.constData(), static_cast<size_t>(body.size()));
+      vmime::string out;
+      vmime::utility::inputStreamStringAdapter input(in);
+      vmime::utility::outputStreamStringAdapter output(out);
+      encoder->decode(input, output);
+      return {out.data(), static_cast<qsizetype>(out.size())};
+    } catch (const std::exception&) {
+      return {};
+    }
+  }
+  return body;
 }

@@ -809,6 +809,64 @@ TEST(EMailMimeTest, InnerPartHeaderDropsRoutingAndTraceHeaders) {
   EXPECT_FALSE(header.contains("X-Mailer:"));
 }
 
+TEST(EMailMimeTest, ADecryptedPartIsShownUnderItsEnvelope) {
+  const QByteArray outer =
+      "From: Alice <alice@example.org>\r\n"
+      "To: me@example.org\r\n"
+      "Subject: Plans\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/encrypted;\r\n"
+      " protocol=\"application/pgp-encrypted\"; boundary=\"b1\"\r\n"
+      "\r\n"
+      "--b1\r\n...ciphertext...\r\n--b1--\r\n";
+  const QByteArray inner =
+      "Content-Type: text/plain; charset=utf-8\r\n"
+      "Subject: not the real one\r\n"
+      "\r\n"
+      "meet at noon\r\n";
+
+  const auto shown = DecryptedUnderEnvelope(outer, inner);
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(CheckIfEMLMessage(shown, message)) << shown.constData();
+  EXPECT_TRUE(shown.contains("From: Alice <alice@example.org>"))
+      << shown.constData();
+  EXPECT_TRUE(shown.contains("Subject: Plans")) << shown.constData();
+  // Unmarked headers inside the plaintext do not replace the envelope, and
+  // nothing of the ciphertext's own Content-Type remains.
+  EXPECT_FALSE(shown.contains("not the real one")) << shown.constData();
+  EXPECT_FALSE(shown.contains("multipart/encrypted")) << shown.constData();
+  EXPECT_TRUE(shown.contains("text/plain; charset=utf-8")) << shown.constData();
+  EXPECT_TRUE(shown.endsWith("\r\n\r\nmeet at noon\r\n")) << shown.constData();
+}
+
+TEST(EMailMimeTest, MarkedProtectedHeadersReplaceTheEnvelopeWhenShown) {
+  const QByteArray outer =
+      "From: alice@example.org\r\nSubject: ...\r\n"
+      "Content-Type: multipart/encrypted; boundary=b\r\n\r\nx\r\n";
+  const QByteArray inner =
+      "Content-Type: text/plain; protected-headers=\"v1\"\r\n"
+      "Subject: the real subject\r\n\r\nbody\r\n";
+
+  const auto shown = DecryptedUnderEnvelope(outer, inner);
+  EXPECT_TRUE(shown.contains("Subject: the real subject")) << shown.constData();
+  EXPECT_FALSE(shown.contains("Subject: ...")) << shown.constData();
+  EXPECT_TRUE(shown.contains("From: alice@example.org")) << shown.constData();
+}
+
+TEST(EMailMimeTest, APlaintextThatIsNotMimeIsShownAsText) {
+  const QByteArray outer =
+      "From: alice@example.org\r\n"
+      "Content-Type: multipart/encrypted; boundary=b\r\n\r\nx\r\n";
+
+  const auto shown =
+      DecryptedUnderEnvelope(outer, "just a line of text\nand another\n");
+  EXPECT_TRUE(shown.contains("From: alice@example.org")) << shown.constData();
+  EXPECT_TRUE(shown.contains("Content-Type: text/plain; charset=utf-8"))
+      << shown.constData();
+  EXPECT_TRUE(shown.endsWith("\r\n\r\njust a line of text\nand another\n"))
+      << shown.constData();
+}
+
 // --- content that is not a message yet -------------------------------------
 //
 // The sign/encrypt handlers take a different path when the tab's content does
@@ -1807,4 +1865,134 @@ TEST(EMailMimeTest, AReplyIsFromTheUsersOwnAddressNotTheFirstRecipient) {
   EXPECT_TRUE(reply.to.first().contains("alice@example.org"));
   ASSERT_EQ(reply.cc.size(), 1);
   EXPECT_TRUE(reply.cc.first().contains("carol@example.org"));
+}
+
+// A mailbox marks PGP/MIME rows from the listed Content-Type alone. Only the
+// OpenPGP protocols count: S/MIME shares both multipart types.
+TEST(EMailMimeTest, AListedContentTypeIsClassifiedByItsOpenPgpProtocol) {
+  EXPECT_EQ(ClassifyListedContentType("multipart/encrypted",
+                                      "application/pgp-encrypted"),
+            EMailListedProtection::kENCRYPTED);
+  EXPECT_EQ(ClassifyListedContentType("multipart/signed",
+                                      "application/pgp-signature"),
+            EMailListedProtection::kSIGNED);
+
+  // Case and surrounding space do not matter in either part.
+  EXPECT_EQ(ClassifyListedContentType(" Multipart/Signed ",
+                                      "Application/PGP-Signature"),
+            EMailListedProtection::kSIGNED);
+
+  EXPECT_EQ(ClassifyListedContentType("multipart/signed",
+                                      "application/pkcs7-signature"),
+            EMailListedProtection::kNONE);
+  EXPECT_EQ(ClassifyListedContentType("multipart/encrypted",
+                                      "application/pkcs7-mime"),
+            EMailListedProtection::kNONE);
+  EXPECT_EQ(ClassifyListedContentType("multipart/signed", ""),
+            EMailListedProtection::kNONE);
+  EXPECT_EQ(ClassifyListedContentType("text/plain", ""),
+            EMailListedProtection::kNONE);
+  EXPECT_EQ(ClassifyListedContentType("", ""), EMailListedProtection::kNONE);
+}
+
+namespace {
+
+auto Part(const QString& section, const QString& type, int depth,
+          const QString& name = {}, qint64 size = 100) -> EMailPartInfo {
+  EMailPartInfo p;
+  p.section = section;
+  p.mime_type = type;
+  p.depth = depth;
+  p.name = name;
+  p.size = size;
+  p.attachment = !name.isEmpty();
+  return p;
+}
+
+}  // namespace
+
+// A signed message wrapped in multipart/mixed -- a mailing list footer, say --
+// is still signed, and its signature part is the one to fetch.
+TEST(EMailMimeTest, ANestedSignatureIsFoundByItsChildrensTypes) {
+  const QList<EMailPartInfo> parts = {
+      Part({}, "multipart/mixed", 0),
+      Part("1", "multipart/signed", 1),
+      Part("1.1", "text/plain", 2),
+      Part("1.2", "application/pgp-signature", 2, "signature.asc", 659),
+      Part("2", "text/plain", 1),
+  };
+  const auto s = ClassifyListedStructure(parts);
+  EXPECT_EQ(s.protection, EMailListedProtection::kSIGNED);
+  EXPECT_EQ(s.signature_section, QString("1.2"));
+  EXPECT_EQ(s.signature_size, 659);
+  EXPECT_TRUE(s.attachments.isEmpty()) << "the signature is machinery";
+}
+
+TEST(EMailMimeTest, AnEncryptedMessageNamesItsCiphertextPart) {
+  const QList<EMailPartInfo> parts = {
+      Part({}, "multipart/encrypted", 0),
+      Part("1", "application/pgp-encrypted", 1),
+      Part("2", "application/octet-stream", 1, "encrypted.asc", 4096),
+  };
+  const auto s = ClassifyListedStructure(parts);
+  EXPECT_EQ(s.protection, EMailListedProtection::kENCRYPTED);
+  EXPECT_EQ(s.encrypted_section, QString("2"));
+  EXPECT_EQ(s.encrypted_size, 4096);
+  EXPECT_TRUE(s.attachments.isEmpty());
+}
+
+// What a reader calls attachments, an attached key among them; S/MIME's
+// signature is not OpenPGP and does not make the message signed.
+TEST(EMailMimeTest, AttachmentsAndAnOfferedKeyAreNamed) {
+  const QList<EMailPartInfo> parts = {
+      Part({}, "multipart/signed", 0),
+      Part("1", "multipart/mixed", 1),
+      Part("1.1", "text/plain", 2),
+      Part("1.2", "application/pdf", 2, "report.pdf"),
+      Part("1.3", "application/pgp-keys", 2, "key.asc"),
+      Part("2", "application/pkcs7-signature", 1, "smime.p7s"),
+  };
+  const auto s = ClassifyListedStructure(parts);
+  EXPECT_EQ(s.protection, EMailListedProtection::kNONE);
+  EXPECT_TRUE(s.offers_key);
+  ASSERT_EQ(s.attachments.size(), 3);
+  EXPECT_EQ(s.attachments[0].name, QString("report.pdf"));
+  EXPECT_EQ(s.attachments[1].name, QString("key.asc"));
+}
+
+TEST(EMailMimeTest, MessageIdListsAreReadInOrderWithoutRepeats) {
+  EXPECT_EQ(ParseMessageIdList("<a@x.org>\r\n <b@x.org> <a@x.org>"),
+            (QStringList{"a@x.org", "b@x.org"}));
+  EXPECT_TRUE(ParseMessageIdList("no ids here").isEmpty());
+  EXPECT_TRUE(ParseMessageIdList("").isEmpty());
+}
+
+// The protocol parameter is mandatory, but a multipart/encrypted message that
+// lacks it is still worth offering to decrypt; the marker is only a hint.
+TEST(EMailMimeTest, AnEncryptedTypeWithoutAProtocolIsStillMarked) {
+  EXPECT_EQ(ClassifyListedContentType("multipart/encrypted", ""),
+            EMailListedProtection::kENCRYPTED);
+}
+
+// --- a part fetched on its own ----------------------------------------------
+
+TEST(EMailMimeTest, AFetchedPartIsDecodedAsItsHeaderSays) {
+  EXPECT_EQ(DecodeFetchedPart("Content-Type: application/pgp-signature\r\n"
+                              "\r\n-----BEGIN PGP SIGNATURE-----\r\n"),
+            QByteArray("-----BEGIN PGP SIGNATURE-----\r\n"));
+  EXPECT_EQ(DecodeFetchedPart("Content-Type: application/octet-stream\r\n"
+                              "Content-Transfer-Encoding: BASE64\r\n\r\n"
+                              "AQID\r\nBAUG\r\n"),
+            QByteArray("\x01\x02\x03\x04\x05\x06"));
+  EXPECT_EQ(DecodeFetchedPart("content-transfer-encoding: quoted-printable\n"
+                              "\nkey=3Dvalue=\n continued\n"),
+            QByteArray("key=value continued\n"));
+}
+
+// Cut short in the middle of a base64 group: what was whole survives.
+TEST(EMailMimeTest, APartCutShortKeepsItsWholeGroups) {
+  EXPECT_EQ(DecodeFetchedPart("Content-Transfer-Encoding: base64\r\n\r\n"
+                              "AQIDBA"),
+            QByteArray("\x01\x02\x03"));
+  EXPECT_TRUE(DecodeFetchedPart("no blank line at all").isEmpty());
 }

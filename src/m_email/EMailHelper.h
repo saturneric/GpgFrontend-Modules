@@ -829,6 +829,25 @@ auto ApplyProtectedHeaders(const vmime::shared_ptr<vmime::message>& inner,
                            EMailMetaData& meta) -> bool;
 
 /**
+ * @brief The decrypted part of a PGP/MIME message, shown as the message.
+ *
+ * Decrypting hands back only the encrypted part, which names no sender and
+ * no subject. This puts the envelope of @p outer in front of it again: the
+ * outer header fields, without the Content fields that described the
+ * ciphertext, then the part's own Content fields, then its body. Protected
+ * headers in a marked part replace the outer ones, by the same rule as
+ * ApplyProtectedHeaders(); unmarked headers inside it are left out. A
+ * plaintext that is not a MIME entity becomes a text/plain body.
+ *
+ * For showing only: the result is never sent or stored.
+ *
+ * @param outer the encrypted message as received
+ * @param plaintext what decrypting it gave
+ */
+auto DecryptedUnderEnvelope(const QByteArray& outer,
+                            const QByteArray& plaintext) -> QByteArray;
+
+/**
  * @brief Whether @p recipients say this message can be opened here.
  *
  * The rule that matters: holding the secret half of ANY one recipient key is
@@ -864,6 +883,25 @@ auto AddressOfUid(const QString& uid) -> QString;
  */
 auto ParseSignatureResults(const QByteArray& info_json, int region_id)
     -> QList<EMailSignatureResult>;
+
+/**
+ * @brief The verification of a signature made INSIDE the encryption.
+ *
+ * A message signed and then encrypted as one OpenPGP message (RFC 3156
+ * section 6.2) has no multipart/signed to find: the signature covers the
+ * whole plaintext, and only decrypting can see it. This describes @p shown --
+ * the message as the user will read it -- as one region covering all of it,
+ * judged by the signatures in @p info_json against @p from.
+ *
+ * @param shown the decrypted message, exactly the bytes that will be shown
+ * @param info_json the verify analysis of the decrypt-and-verify
+ * @param from the sender the message is shown under
+ * @return false, leaving @p out alone, when the analysis reports no
+ *         signature: the plaintext was simply not signed
+ */
+auto BuildEmbeddedVerification(const QByteArray& shown,
+                               const QByteArray& info_json, const QString& from,
+                               EMailVerificationResult& out) -> bool;
 
 /**
  * @brief Decodes the recipients in a GFAnalyse*ResultInfoByCapsule payload.
@@ -1158,3 +1196,51 @@ auto DecodePartContent(const vmime::shared_ptr<const vmime::bodyPart>& part)
  */
 auto StripPreviousSignature(const vmime::shared_ptr<vmime::message>& message)
     -> bool;
+/**
+ * @brief The protection a listed message claims, from its top-level type.
+ *
+ * Takes the media type ("multipart/signed") and the value of its `protocol`
+ * parameter, both as the server sent them; case does not matter. Only the
+ * OpenPGP protocols count: S/MIME also uses multipart/signed, with
+ * application/pkcs7-signature, and must not be marked as something this
+ * application can check.
+ *
+ * multipart/encrypted with no protocol at all still counts. RFC 1847 makes the
+ * parameter mandatory, but a message that omits it is still something the
+ * user will want to try to decrypt, and the row marker is only a hint.
+ *
+ * Never returns EMailListedProtection::kINLINE: inline OpenPGP lives in a
+ * body, which a listing does not have.
+ */
+auto ClassifyListedContentType(const QString& media_type,
+                               const QString& protocol)
+    -> EMailListedProtection;
+
+/**
+ * @brief The PGP/MIME shape of a listed message, from its parts.
+ *
+ * @p parts is a BODYSTRUCTURE flattened in document order, each with its
+ * depth. The outermost multipart/signed whose last child is
+ * application/pgp-signature makes it signed; a multipart/encrypted with an
+ * application/octet-stream child makes it encrypted, nested or not. Read from
+ * the children's types, so it does not need the `protocol` parameter of a
+ * nested multipart, which IMAP does not hand out.
+ */
+auto ClassifyListedStructure(const QList<EMailPartInfo>& parts)
+    -> EMailListedStructure;
+
+/**
+ * @brief The Message-IDs a References or In-Reply-To value names, in order,
+ *        without their angle brackets.
+ */
+auto ParseMessageIdList(const QString& value) -> QStringList;
+
+/**
+ * @brief The body of a part fetched with its MIME header, decoded.
+ *
+ * @p fetched is what EMailImapWorker::FetchPart returns: the part's header,
+ * a blank line, and its body, possibly cut short. The body is undone from
+ * base64 or quoted-printable as its Content-Transfer-Encoding says; a body
+ * cut in the middle of a base64 group loses only that group.
+ */
+auto DecodeFetchedPart(const QByteArray& fetched) -> QByteArray;

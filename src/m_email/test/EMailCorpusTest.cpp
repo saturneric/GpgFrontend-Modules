@@ -890,6 +890,40 @@ TEST(EMailCorpusTest, SignatureResultsCarryTheRegionTheyWereVerifiedFor) {
   EXPECT_TRUE(results[0].sign_time.isValid());
 }
 
+// Signed inside the encryption: one region, all of what is shown, judged
+// against the sender it is shown under; and nothing at all when the engine
+// found no signature.
+TEST(EMailCorpusTest, ASignatureInsideTheEncryptionCoversTheWholeMessage) {
+  const QByteArray shown =
+      "From: Alice <a@example.com>\r\nSubject: hi\r\n"
+      "Content-Type: text/plain\r\n\r\nhello\r\n";
+  EMailVerificationResult out;
+  ASSERT_TRUE(BuildEmbeddedVerification(shown, VerifyInfoJson("SHA256"),
+                                        "a@example.com", out));
+  EXPECT_EQ(out.state, EMailVerifyState::kVERIFIED);
+  EXPECT_EQ(out.overall, EMailBadgeState::kSIGNED_GOOD);
+  ASSERT_EQ(out.regions.size(), 1);
+  EXPECT_EQ(out.regions[0].raw_offset, 0);
+  EXPECT_EQ(out.regions[0].raw_length, shown.size());
+  EXPECT_FALSE(out.regions[0].covers_ciphertext_only);
+  ASSERT_EQ(out.verdicts.size(), 1);
+  EXPECT_EQ(out.verdicts[0].region_id, out.regions[0].region_id);
+  ASSERT_EQ(out.signatures.size(), 1);
+  EXPECT_EQ(out.signatures[0].region_id, out.regions[0].region_id);
+  EXPECT_TRUE(VerificationMatchesSource(out, shown));
+
+  EMailVerificationResult other;
+  ASSERT_TRUE(BuildEmbeddedVerification(shown, VerifyInfoJson("SHA256"),
+                                        "mallory@example.com", other));
+  EXPECT_EQ(other.overall, EMailBadgeState::kSIGNED_MISMATCH);
+
+  EMailVerificationResult untouched;
+  untouched.overall = EMailBadgeState::kENCRYPTED_ONLY;
+  EXPECT_FALSE(BuildEmbeddedVerification(
+      shown, R"({"status": 1, "signatures": []})", "a@example.com", untouched));
+  EXPECT_EQ(untouched.overall, EMailBadgeState::kENCRYPTED_ONLY);
+}
+
 TEST(EMailCorpusTest, AVerificationNotTiedToARegionSaysSo) {
   const auto results = ParseSignatureResults(VerifyInfoJson("SHA256"), -1);
   ASSERT_EQ(results.size(), 1);

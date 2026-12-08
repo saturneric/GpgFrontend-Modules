@@ -209,6 +209,90 @@ enum class EMailBadgeTone : uint8_t {
 };
 
 /**
+ * @brief What a message in a folder listing says about its own protection.
+ *
+ * Read from the top-level Content-Type alone, before anything is downloaded,
+ * so it is a CLAIM about the shape and never a verdict: a multipart/signed
+ * marked kSIGNED may carry a forged or broken signature. It decides only which
+ * marker a row shows. What the message really is gets decided once it is
+ * opened, by the same checks every other message goes through.
+ */
+enum class EMailListedProtection : uint8_t {
+  kNONE = 0,   ///< nothing in the listed header points at OpenPGP
+  kSIGNED,     ///< multipart/signed, protocol application/pgp-signature
+  kENCRYPTED,  ///< multipart/encrypted, protocol application/pgp-encrypted
+  /// An armored OpenPGP block in a body that is not PGP/MIME. Only known once
+  /// the message has been fetched; a listing never reports it.
+  kINLINE,
+};
+
+/**
+ * @brief What is known about a listed message's protection beyond its shape.
+ *
+ * The listing only says a message is signed or encrypted. What the Mailbox
+ * finds out afterwards, by checking it in the background or because the user
+ * verified it, is kept here, per message, so the table can say it.
+ */
+struct EMailRowCheck {
+  enum class State : uint8_t {
+    kUNKNOWN = 0,  ///< not looked at yet
+    kPENDING,      ///< being looked at
+    kKEY_MISSING,  ///< signed by a key that is not in the keyring
+    kGOOD,         ///< a good signature
+    kBAD,          ///< a signature that does not verify
+    kCAVEAT,       ///< checked, with a caveat @ref detail names (expired...)
+    kERROR,        ///< could not be checked
+    kCAN_DECRYPT,  ///< encrypted to a key whose secret part is here
+    kNO_SECRET,    ///< encrypted, but to no secret key here
+  };
+
+  State state{State::kUNKNOWN};
+  /// Who or what: the signer's name, the key ID that was missing, or the
+  /// caveat. Plain text.
+  QString detail;
+};
+
+/**
+ * @brief One MIME part, as a listing's BODYSTRUCTURE describes it.
+ *
+ * Structure only, never bytes: enough to name an attachment, or to fetch just
+ * one part -- a detached signature, the head of a ciphertext -- without
+ * downloading the message.
+ */
+struct EMailPartInfo {
+  /// The IMAP section that addresses it ("2", "1.2"); empty for the body of
+  /// a message that is not multipart.
+  QString section;
+  QString mime_type;  ///< lower case, "application/pgp-signature"
+  QString name;       ///< the file name it advertises; empty when none
+  qint64 size{0};     ///< octets as sent, in its transfer encoding
+  int depth{0};       ///< 0 for the top-level part
+  bool attachment{false};
+};
+
+/**
+ * @brief What a listed message's structure says, before any of it is read.
+ *
+ * Like EMailListedProtection, a claim about the shape. It is what lets a
+ * mailbox fetch only the signature part to learn who signed, or only the head
+ * of the ciphertext to learn who it is for.
+ */
+struct EMailListedStructure {
+  EMailListedProtection protection{EMailListedProtection::kNONE};
+  /// The application/pgp-signature part of a multipart/signed; empty if none.
+  QString signature_section;
+  qint64 signature_size{0};
+  /// The ciphertext part of a multipart/encrypted; empty if none.
+  QString encrypted_section;
+  qint64 encrypted_size{0};
+  /// What a reader would call attachments: the PGP/MIME machinery is left
+  /// out, an attached key is not.
+  QList<EMailPartInfo> attachments;
+  /// An application/pgp-keys part is attached: the sender offers a key.
+  bool offers_key{false};
+};
+
+/**
  * @brief One concrete verification result over one region.
  *
  * A region may carry more than one signature, so the relationship is
