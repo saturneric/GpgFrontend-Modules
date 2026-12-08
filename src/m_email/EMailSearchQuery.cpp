@@ -131,12 +131,18 @@ auto EMailSearchQuery::Parse(const QString& text) -> EMailSearchQuery {
         q.is_signed = true;
       } else if (lower == u"encrypted"_s) {
         q.is_encrypted = true;
+      } else if (lower == u"verified"_s) {
+        q.verified = true;
       } else {
         understood = false;
       }
     } else if (key == u"has"_s &&
                (lower == u"attachment"_s || lower == u"attachments"_s)) {
       q.has_attachment = true;
+    } else if (key == u"can"_s && lower == u"decrypt"_s) {
+      q.can_decrypt = true;
+    } else if (key == u"key"_s && lower == u"missing"_s) {
+      q.key_missing = true;
     } else {
       understood = false;
     }
@@ -154,7 +160,8 @@ auto EMailSearchQuery::IsEmpty() const -> bool {
   return words.isEmpty() && from.isEmpty() && to.isEmpty() &&
          subject.isEmpty() && body.isEmpty() && !before.isValid() &&
          !after.isValid() && !seen.has_value() && !flagged.has_value() &&
-         !is_signed && !is_encrypted && !has_attachment && larger == 0;
+         !is_signed && !is_encrypted && !has_attachment && larger == 0 &&
+         !NeedsChecks();
 }
 
 auto EMailSearchQuery::NeedsUtf8() const -> bool {
@@ -186,14 +193,22 @@ auto EMailSearchQuery::Matches(const EMailMessageSummary& row) const -> bool {
   if (after.isValid() && !(day.isValid() && day >= after)) return false;
   if (seen.has_value() && row.seen != *seen) return false;
   if (flagged.has_value() && row.flagged != *flagged) return false;
-  if (is_signed && row.protection != EMailListedProtection::kSIGNED) {
+  if (WantsSigned() && row.protection != EMailListedProtection::kSIGNED) {
     return false;
   }
-  if (is_encrypted && row.protection != EMailListedProtection::kENCRYPTED) {
+  if (WantsEncrypted() && row.protection != EMailListedProtection::kENCRYPTED) {
     return false;
   }
   if (has_attachment && row.structure.attachments.isEmpty()) return false;
   if (larger > 0 && row.size <= larger) return false;
+  return true;
+}
+
+auto EMailSearchQuery::MatchesCheck(const EMailRowCheck& check) const -> bool {
+  using S = EMailRowCheck::State;
+  if (can_decrypt && check.state != S::kCAN_DECRYPT) return false;
+  if (key_missing && check.state != S::kKEY_MISSING) return false;
+  if (verified && check.state != S::kGOOD) return false;
   return true;
 }
 
@@ -224,6 +239,9 @@ auto EMailSearchQuery::ToText() const -> QString {
   if (is_encrypted) out.append(u"is:encrypted"_s);
   if (has_attachment) out.append(u"has:attachment"_s);
   if (larger > 0) out.append(u"larger:"_s + QString::number(larger));
+  if (can_decrypt) out.append(u"can:decrypt"_s);
+  if (key_missing) out.append(u"key:missing"_s);
+  if (verified) out.append(u"is:verified"_s);
   return out.join(' ');
 }
 

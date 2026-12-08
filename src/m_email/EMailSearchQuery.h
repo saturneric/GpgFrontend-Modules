@@ -37,6 +37,7 @@
 #include <optional>
 
 struct EMailMessageSummary;
+struct EMailRowCheck;
 
 /**
  * @brief What the Mailbox's search box asks for, parsed.
@@ -54,7 +55,13 @@ struct EMailMessageSummary;
  * | `is:signed` `is:encrypted`     | the PGP/MIME shape                    |
  * | `has:attachment`               | an attachment                         |
  * | `larger:` 500, 20k, 2M         | the size in bytes                     |
+ * | `can:decrypt`                  | encrypted to a secret key here        |
+ * | `key:missing`                  | signed by a key not in the keyring    |
+ * | `is:verified`                  | a good signature                      |
  *
+ * The last three are what the Mailbox found out itself (EMailRowCheck), so
+ * only the rows already checked match them. The server is asked for the
+ * nearest it knows: encrypted, or signed, mail.
  * Keys are case-insensitive. A token this does not understand is searched
  * for as a word, and listed in @ref unknown so the user can be told.
  *
@@ -75,6 +82,10 @@ struct EMailSearchQuery {
   bool is_encrypted{false};
   bool has_attachment{false};
   qint64 larger{0};  ///< 0: unset; matches sizes above it
+  /// What the Mailbox's own checks found; see MatchesCheck().
+  bool can_decrypt{false};
+  bool key_missing{false};
+  bool verified{false};
   /// Tokens that looked like `key:value` with a key this does not know.
   QStringList unknown;
 
@@ -92,6 +103,21 @@ struct EMailSearchQuery {
    * from a server search that has applied it already.
    */
   [[nodiscard]] auto Matches(const EMailMessageSummary& row) const -> bool;
+
+  /// Whether it asks about what the Mailbox's checks found.
+  [[nodiscard]] auto NeedsChecks() const -> bool {
+    return can_decrypt || key_missing || verified;
+  }
+  /// Whether a row the checks found @p check about matches those terms.
+  [[nodiscard]] auto MatchesCheck(const EMailRowCheck& check) const -> bool;
+  /// Whether the server is asked for encrypted, or signed, mail: what it
+  /// can search for of these terms.
+  [[nodiscard]] auto WantsEncrypted() const -> bool {
+    return is_encrypted || can_decrypt;
+  }
+  [[nodiscard]] auto WantsSigned() const -> bool {
+    return is_signed || key_missing || verified;
+  }
 
   /// The query written back as one line, keys lower case; parses to itself.
   [[nodiscard]] auto ToText() const -> QString;

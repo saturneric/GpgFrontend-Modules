@@ -168,3 +168,36 @@ TEST(EMailSearchQueryTest, ASavedSearchMissingAFieldIsLeftOut) {
   EXPECT_EQ(back.front().name, "y");
   EXPECT_TRUE(DecodeSavedSearches("not json").isEmpty());
 }
+
+TEST(EMailSearchQueryTest, WhatTheChecksFoundCanBeAskedFor) {
+  const auto q = EMailSearchQuery::Parse("can:decrypt KEY:Missing is:verified");
+  EXPECT_TRUE(q.can_decrypt);
+  EXPECT_TRUE(q.key_missing);
+  EXPECT_TRUE(q.verified);
+  EXPECT_TRUE(q.unknown.isEmpty());
+  EXPECT_FALSE(q.IsEmpty());
+  EXPECT_TRUE(q.NeedsChecks());
+  EXPECT_EQ(EMailSearchQuery::Parse(q.ToText()).ToText(), q.ToText())
+      << q.ToText().toStdString();
+
+  // The server is asked for what it can find of them.
+  EXPECT_TRUE(EMailSearchQuery::Parse("can:decrypt").WantsEncrypted());
+  EXPECT_FALSE(EMailSearchQuery::Parse("can:decrypt").WantsSigned());
+  EXPECT_TRUE(EMailSearchQuery::Parse("key:missing").WantsSigned());
+  EXPECT_TRUE(EMailSearchQuery::Parse("is:verified").WantsSigned());
+  EXPECT_FALSE(EMailSearchQuery::Parse("is:unread").NeedsChecks());
+}
+
+TEST(EMailSearchQueryTest, ACheckMatchesOnlyWhatWasFound) {
+  using S = EMailRowCheck::State;
+  const auto decrypt = EMailSearchQuery::Parse("can:decrypt");
+  EXPECT_TRUE(decrypt.MatchesCheck({S::kCAN_DECRYPT, {}}));
+  EXPECT_FALSE(decrypt.MatchesCheck({S::kNO_SECRET, {}}));
+  EXPECT_FALSE(decrypt.MatchesCheck({})) << "not checked yet";
+  EXPECT_TRUE(EMailSearchQuery::Parse("key:missing")
+                  .MatchesCheck({S::kKEY_MISSING, {}}));
+  EXPECT_FALSE(
+      EMailSearchQuery::Parse("is:verified").MatchesCheck({S::kBAD, {}}));
+  EXPECT_TRUE(EMailSearchQuery::Parse("from:alice").MatchesCheck({}))
+      << "a query that asks nothing of the checks";
+}
