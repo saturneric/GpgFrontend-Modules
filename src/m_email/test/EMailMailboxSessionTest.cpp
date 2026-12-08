@@ -1,0 +1,692 @@
+/**
+ * Copyright (C) 2021-2024 Saturneric <eric@bktus.com>
+ *
+ * This file is part of GpgFrontend.
+ *
+ * GpgFrontend is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * GpgFrontend is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with GpgFrontend. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * The initial version of the source code is inherited from
+ * the gpg4usb project, which is under GPL-3.0-or-later.
+ *
+ * All the source code of GpgFrontend was modified and released by
+ * Saturneric <eric@bktus.com> starting on May 12, 2021.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ */
+
+/**
+ * @file The Mailbox's session, driving the real worker on its own thread
+ * against the fake IMAP server, as the Mailbox does.
+ *
+ * What it checks is what the user would see go wrong: a flag shown before the
+ * server took it and never put back, a message marked read because it was
+ * downloaded, a folder listed again although nothing changed in it.
+ */
+
+#include <gtest/gtest.h>
+
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QSet>
+#include <QThread>
+
+#include "EMailFakeImapServer.h"
+#include "EMailMailboxSession.h"
+
+namespace {
+
+class ServerThread {
+ public:
+  explicit ServerThread(FakeImapServer* server) {
+    server->moveToThread(&thread_);
+    thread_.start();
+  }
+  ~ServerThread() {
+    thread_.quit();
+    thread_.wait(5000);
+  }
+
+ private:
+  QThread thread_;
+};
+
+template <typename F>
+auto WaitFor(F done, int ms = 5000) -> bool {
+  QElapsedTimer timer;
+  timer.start();
+  while (!done() && timer.elapsed() < ms) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+  }
+  return done();
+}
+
+auto CountVerb(const QStringList& commands, const QString& verb) -> int {
+  int n = 0;
+  for (const auto& command : commands) {
+    auto word = command.section(' ', 1, 1).toUpper();
+    if (word == "UID") word = command.section(' ', 2, 2).toUpper();
+    if (word == verb) ++n;
+  }
+  return n;
+}
+
+class EMailMailboxSessionTest : public ::testing::Test {
+ protected:
+  static void SetUpTestSuite() {
+    // Queued across the worker's thread, as in the module.
+    qRegisterMetaType<MailAccountConfig>("MailAccountConfig");
+    qRegisterMetaType<EMailSecretPtr>("EMailSecretPtr");
+    qRegisterMetaType<MailError>("MailError");
+    qRegisterMetaType<EMailFolderInfo>("EMailFolderInfo");
+    qRegisterMetaType<QList<EMailFolderInfo>>("QList<EMailFolderInfo>");
+    qRegisterMetaType<EMailMessagePage>("EMailMessagePage");
+    qRegisterMetaType<EMailFolderValidators>("EMailFolderValidators");
+    qRegisterMetaType<EMailFlag>("EMailFlag");
+    qRegisterMetaType<EMailSearchQuery>("EMailSearchQuery");
+    qRegisterMetaType<QList<quint64>>("QList<quint64>");
+  }
+
+  void SetUp() override {
+    ASSERT_TRUE(server_.listen(QHostAddress::LocalHost, 0));
+    running_ = std::make_unique<ServerThread>(&server_);
+  }
+
+  void TearDown() override {
+    session_.reset();
+    running_.reset();
+  }
+
+  [[nodiscard]] auto Account() const -> MailAccountConfig {
+    MailAccountConfig account;
+    account.id = "test";
+    account.address = "me@example.org";
+    account.imap.enabled = true;
+    account.imap.host = "127.0.0.1";
+    account.imap.port = server_.serverPort();
+    account.imap.tls = MailTlsMode::kNONE;
+    account.imap.username = "user";
+    return account;
+  }
+
+  /// Opens the account and waits for its first page.
+  void Open() {
+    session_ = std::make_unique<EMailMailboxSession>();
+    QObject::connect(session_.get(), &EMailMailboxSession::SignalFailed,
+                     session_.get(),
+                     [this](const MailError& error) { failed_ = error; });
+    session_->Open(Account(), EMailSecret::CopyFrom("password"));
+    ASSERT_TRUE(WaitFor([this] {
+      return !session_->Busy() && !session_->Rows().isEmpty();
+    })) << failed_.title.toStdString();
+  }
+
+  /// Waits for the worker to finish everything asked of it so far: a
+  /// listing asked now is answered only after them.
+  void Settle() {
+    session_->Reload();
+    ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+  }
+
+  /// Message 1 is signed, its signature in section 2; message 2 is plain.
+  void ServeASignedMessage() {
+    server_.search_uids = {1, 2};
+    server_.body_structures.insert(
+        1,
+        R"((("text" "plain" ("charset" "utf-8") NIL NIL "7bit" 12 1 NIL NIL )"
+        R"(NIL NIL)("application" "pgp-signature" NIL NIL NIL "7bit" 300 NIL )"
+        R"(NIL NIL NIL) "signed" ("protocol" "application/pgp-signature") )"
+        R"(NIL NIL NIL))");
+    server_.parts.insert("2.MIME",
+                         "Content-Type: application/pgp-signature\r\n\r\n");
+    server_.parts.insert("2", "-----BEGIN PGP SIGNATURE-----\r\nabc\r\n");
+  }
+
+  /// A checker whose keyring holds the signing key when @p key_here, and
+  /// whose engine says every signature is good.
+  void Check(bool* key_here, int* verified) {
+    EMailMessageChecker checker;
+    checker.signers = [key_here](const QByteArray& signature) {
+      EXPECT_TRUE(signature.startsWith("-----BEGIN PGP SIGNATURE-----"));
+      EMailEncRecipient signer;
+      signer.key_id = "0123456789ABCDEF";
+      signer.key_found = *key_here;
+      signer.uid = "Alice <alice@example.org>";
+      return QList<EMailEncRecipient>{signer};
+    };
+    checker.recipients = [](const QByteArray&) {
+      return QList<EMailEncRecipient>{};
+    };
+    checker.verify =
+        [verified](const QByteArray&,
+                   const std::function<void(const EMailRowCheck&)>& done) {
+          ++*verified;
+          done({EMailRowCheck::State::kGOOD, "Alice"});
+        };
+    session_->SetChecker(checker);
+  }
+
+  [[nodiscard]] auto StateOf(quint64 uid) const -> EMailRowCheck::State {
+    return session_->CheckOf(uid).state;
+  }
+
+  FakeImapServer server_;
+  std::unique_ptr<ServerThread> running_;
+  std::unique_ptr<EMailMailboxSession> session_;
+  MailError failed_;
+};
+
+}  // namespace
+
+TEST_F(EMailMailboxSessionTest, OpeningShowsTheInboxFirstAndItsMessages) {
+  server_.search_uids = {1, 2, 3};
+  server_.flags[2] = {"\\Seen"};
+  server_.content_types[3] =
+      "multipart/encrypted; protocol=\"application/pgp-encrypted\"; "
+      "boundary=\"x\"";
+  Open();
+
+  ASSERT_FALSE(session_->Folders().isEmpty());
+  EXPECT_TRUE(session_->Folders().front().is_inbox);
+  EXPECT_EQ(session_->Folder(), "INBOX");
+  ASSERT_EQ(session_->Rows().size(), 3);
+  ASSERT_NE(session_->Row(2), nullptr);
+  EXPECT_TRUE(session_->Row(2)->seen);
+  EXPECT_FALSE(session_->Row(1)->seen);
+  EXPECT_EQ(session_->Row(3)->protection, EMailListedProtection::kENCRYPTED);
+  EXPECT_FALSE(session_->Provisional());
+}
+
+// Reading is a download, and a download is peeked: only the Mailbox's own
+// explicit write may mark a message read.
+TEST_F(EMailMailboxSessionTest, DownloadingAMessageDoesNotMarkItRead) {
+  Open();
+  QByteArray fetched;
+  quint64 fetched_uid = 0;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFetched,
+                   session_.get(),
+                   [&](quint64, quint64 uid, const QByteArray& raw) {
+                     fetched_uid = uid;
+                     fetched = raw;
+                   });
+
+  const auto request = session_->Fetch(1);
+  EXPECT_NE(request, 0U);
+  ASSERT_TRUE(WaitFor([&] { return !fetched.isEmpty(); }));
+  EXPECT_EQ(fetched, server_.message_body);
+  EXPECT_EQ(fetched_uid, 1U);
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_FALSE(session_->Row(1)->seen);
+}
+
+TEST_F(EMailMailboxSessionTest, MarkingReadShowsAtOnceAndReachesTheServer) {
+  server_.search_uids = {1, 2};
+  Open();
+  QList<quint64> updated;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalRowsUpdated,
+                   session_.get(),
+                   [&](const QList<quint64>& uids) { updated += uids; });
+
+  session_->SetFlags({2}, EMailFlag::kSEEN, true);
+  EXPECT_TRUE(session_->Row(2)->seen) << "shown before the server answers";
+  EXPECT_EQ(updated, QList<quint64>{2});
+
+  ASSERT_TRUE(
+      WaitFor([this] { return server_.flags.value(2).contains("\\Seen"); }));
+  EXPECT_FALSE(server_.flags.value(1).contains("\\Seen"));
+
+  Settle();
+  EXPECT_TRUE(session_->Row(2)->seen) << "and still so when listed again";
+}
+
+TEST_F(EMailMailboxSessionTest, AFlagAlreadyAsAskedIsNotWrittenAgain) {
+  server_.flags[1] = {"\\Flagged"};
+  Open();
+
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  Settle();
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+}
+
+TEST_F(EMailMailboxSessionTest, ARefusedFlagWriteIsPutBack) {
+  server_.refuse_store = true;
+  Open();
+  bool refused = false;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFlagWriteFailed,
+                   session_.get(),
+                   [&refused](const MailError&) { refused = true; });
+
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  EXPECT_TRUE(session_->Row(1)->flagged);
+  ASSERT_TRUE(WaitFor([&refused] { return refused; }));
+  EXPECT_FALSE(session_->Row(1)->flagged)
+      << "the row says what the server holds";
+}
+
+// A check for new mail is one STATUS; only a folder that changed is listed
+// again.
+TEST_F(EMailMailboxSessionTest, ACheckListsAgainOnlyWhenTheFolderChanged) {
+  Open();
+  server_.ResetCommands();
+  session_->CheckForNew();
+  ASSERT_TRUE(
+      WaitFor([this] { return CountVerb(server_.Commands(), "STATUS") >= 1; }));
+  // Long enough for a listing that should not happen to have started.
+  WaitFor([] { return false; }, 300);
+  EXPECT_EQ(CountVerb(server_.Commands(), "FETCH"), 0)
+      << server_.Commands().join(" | ").toStdString();
+
+  server_.search_uids = {1, 2};
+  session_->CheckForNew();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 2; }));
+  EXPECT_FALSE(session_->Busy()) << "quietly, without a busy state";
+}
+
+// Back to a folder already read: its page is shown at once, and the server
+// asked with one STATUS whether it still holds.
+TEST_F(EMailMailboxSessionTest, ReturningToAFolderReusesItsPage) {
+  Open();
+  session_->SelectFolder("Sent Mail");
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && session_->Folder() == "Sent Mail";
+  }));
+
+  server_.ResetCommands();
+  session_->SelectFolder("INBOX");
+  EXPECT_TRUE(session_->Provisional()) << "drawn as unconfirmed";
+  EXPECT_FALSE(session_->Rows().isEmpty());
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+  EXPECT_FALSE(session_->Provisional());
+  EXPECT_EQ(CountVerb(server_.Commands(), "FETCH"), 0);
+}
+
+// Stop ends the listing at once, and takes nothing asked before it along:
+// the flag written just before stays written.
+TEST_F(EMailMailboxSessionTest, StoppingAListingKeepsAnEarlierFlagWrite) {
+  server_.search_uids = {1, 2};
+  Open();
+  session_->SetFlags({2}, EMailFlag::kSEEN, true);
+  session_->Reload();
+  ASSERT_TRUE(session_->Busy());
+  session_->CancelListing();
+  EXPECT_FALSE(session_->Busy());
+
+  ASSERT_TRUE(
+      WaitFor([this] { return server_.flags.value(2).contains("\\Seen"); }));
+  EXPECT_TRUE(session_->Row(2)->seen);
+}
+
+// The rows of the folder left are not shown as the next one's: a row is
+// named by its place, and the place has changed.
+TEST_F(EMailMailboxSessionTest, AnotherFolderStartsWithNoRows) {
+  Open();
+  session_->SelectFolder("Sent Mail");
+  EXPECT_TRUE(session_->Rows().isEmpty());
+  EXPECT_TRUE(session_->Busy());
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+}
+
+TEST_F(EMailMailboxSessionTest, ClosingForgetsTheAccount) {
+  Open();
+  session_->Close();
+  EXPECT_TRUE(session_->AccountId().isEmpty());
+  EXPECT_TRUE(session_->Folders().isEmpty());
+  EXPECT_TRUE(session_->Rows().isEmpty());
+  EXPECT_FALSE(session_->Busy());
+  EXPECT_EQ(session_->Fetch(1), 0U) << "nothing open to fetch from";
+}
+
+// A server that went away leaves the session disconnected, saying so, rather
+// than connected to a store that can only fail again; opening the account once
+// more brings it back at the folder it was in.
+TEST_F(EMailMailboxSessionTest, ALostConnectionIsReportedAndOpeningAgainWorks) {
+  Open();
+  ASSERT_TRUE(session_->Connected());
+  const auto folder = session_->Folder();
+
+  server_.DropAll();
+  session_->Reload();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+  EXPECT_TRUE(failed_.connection_lost) << failed_.title.toStdString();
+  EXPECT_EQ(failed_.category, MailErrorCategory::kCONNECT);
+  EXPECT_FALSE(session_->Connected());
+
+  // Asking the same worker again is answered the same way, not as our bug.
+  failed_ = {};
+  session_->Reload();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+  EXPECT_NE(failed_.category, MailErrorCategory::kINTERNAL);
+
+  failed_ = {};
+  session_->Open(Account(), EMailSecret::CopyFrom("password"), folder);
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && !session_->Rows().isEmpty();
+  })) << failed_.title.toStdString();
+  EXPECT_TRUE(session_->Connected());
+  EXPECT_EQ(session_->Folder(), folder);
+}
+
+// Said without the folder tree beside it, a folder is named with the folders
+// above it: "2025" alone does not say where that is.
+TEST_F(EMailMailboxSessionTest, ANestedFolderIsNamedWithItsParents) {
+  server_.nested_folders = true;
+  Open();
+  EXPECT_EQ(session_->FolderPathName("Archive/2025"), QString("Archive/2025"));
+  EXPECT_EQ(session_->FolderPathName("Archive"), QString("Archive"));
+  EXPECT_EQ(session_->FolderPathName("INBOX"), session_->FolderName("INBOX"));
+  EXPECT_EQ(session_->FolderName("Archive/2025"), QString("2025"));
+}
+
+// One message the server describes in a way that cannot be read costs only
+// its own row its details: the rest of the page is listed as before.
+TEST_F(EMailMailboxSessionTest, AnUnreadableMessageKeepsTheRestOfThePage) {
+  server_.search_uids = {1, 2, 3};
+  server_.unreadable_listing = {2};
+  server_.sizes[2] = 777;
+  Open();
+
+  ASSERT_EQ(session_->Rows().size(), 3) << failed_.title.toStdString();
+  EXPECT_FALSE(failed_.IsError()) << failed_.title.toStdString();
+  QHash<quint64, EMailMessageSummary> by_uid;
+  for (const auto& row : session_->Rows()) by_uid.insert(row.uid, row);
+  ASSERT_TRUE(by_uid.contains(2));
+  EXPECT_EQ(by_uid.value(2).size, 777) << "what identifies it is still read";
+  EXPECT_TRUE(by_uid.value(2).from.isEmpty());
+  EXPECT_FALSE(by_uid.value(2).subject.isEmpty());
+  EXPECT_FALSE(by_uid.value(1).from.isEmpty()) << "its neighbours in full";
+  EXPECT_FALSE(by_uid.value(3).from.isEmpty());
+  EXPECT_TRUE(session_->Connected());
+}
+
+// --- background checks ------------------------------------------------------
+
+// A signed message whose key is here is verified without being asked, and
+// reading it for that marks nothing read.
+TEST_F(EMailMailboxSessionTest, ASignedMessageWithItsKeyHereIsVerified) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  QList<quint64> checked;
+  QObject::connect(
+      session_.get(), &EMailMailboxSession::SignalRowChecked, session_.get(),
+      [&checked](quint64 uid, const EMailRowCheck&) { checked.append(uid); });
+  Check(&key_here, &verified);
+
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  EXPECT_EQ(verified, 1);
+  EXPECT_EQ(session_->CheckOf(1).detail, QString("Alice"));
+  EXPECT_EQ(StateOf(2), EMailRowCheck::State::kUNKNOWN) << "plain: no check";
+  EXPECT_TRUE(checked.contains(1));
+  EXPECT_FALSE(checked.contains(2));
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_FALSE(server_.flags.value(1).contains("\\Seen"));
+}
+
+// A search of every folder: the same UID in two folders is two rows, each
+// read, flagged and fetched in its own folder.
+TEST_F(EMailMailboxSessionTest, ASearchOfEveryFolderKeepsEachRowInItsFolder) {
+  Open();
+  server_.ResetCommands();
+
+  session_->Search("hello", true);
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && session_->Rows().size() == 2;
+  })) << failed_.title.toStdString();
+  ASSERT_TRUE(session_->SearchesAllFolders());
+
+  QSet<QString> folders;
+  QSet<quint64> ids;
+  for (const auto& row : session_->Rows()) {
+    const auto ref = session_->RefOf(row.uid);
+    folders.insert(ref.folder);
+    ids.insert(row.uid);
+    EXPECT_EQ(row.folder, ref.folder);
+    EXPECT_EQ(ref.uid, 1U) << "the server's UID, whatever the row's id";
+    EXPECT_EQ(ref.uid_validity, 1U);
+    EXPECT_EQ(ref.account_id, "test");
+  }
+  EXPECT_EQ(folders, (QSet<QString>{"INBOX", "Sent Mail"}));
+  EXPECT_EQ(ids.size(), 2) << "one id per row";
+  EXPECT_EQ(CountVerb(server_.Commands(), "SEARCH"), 2);
+
+  // Marked read where it is: Sent, not the inbox.
+  quint64 sent = 0;
+  for (const auto& row : session_->Rows()) {
+    if (row.folder == "Sent Mail") sent = row.uid;
+  }
+  server_.ResetCommands();
+  session_->SetFlags({sent}, EMailFlag::kSEEN, true);
+  ASSERT_TRUE(
+      WaitFor([this] { return CountVerb(server_.Commands(), "STORE") == 1; }));
+  const auto commands = server_.Commands();
+  QString opened;
+  for (const auto& command : commands) {
+    const auto verb = command.section(' ', 1, 1).toUpper();
+    if (verb == "SELECT") opened = command;
+    if (command.contains(" STORE ", Qt::CaseInsensitive)) break;
+  }
+  EXPECT_TRUE(opened.contains("Sent Mail")) << opened.toStdString();
+  EXPECT_TRUE(session_->Row(sent)->seen);
+
+  // Downloaded from there too.
+  server_.ResetCommands();
+  QByteArray fetched;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFetched,
+                   session_.get(),
+                   [&](quint64, quint64 uid, const QByteArray& raw) {
+                     if (uid == sent) fetched = raw;
+                   });
+  session_->Fetch(sent);
+  ASSERT_TRUE(WaitFor([&] { return !fetched.isEmpty(); }));
+  EXPECT_TRUE(server_.Commands().join(" | ").contains("EXAMINE \"Sent Mail\""))
+      << server_.Commands().join("\n").toStdString();
+
+  // Back to the folder: its own UIDs again.
+  session_->Reload();
+  EXPECT_FALSE(session_->SearchesAllFolders());
+  ASSERT_TRUE(WaitFor(
+      [this] { return !session_->Busy() && !session_->Rows().isEmpty(); }));
+  EXPECT_EQ(session_->RefOf(session_->Rows().front().uid).folder,
+            session_->Folder());
+}
+
+// Each folder's unread count is asked once the first page is listed, one
+// STATUS per folder, and again for a folder whose read marks were changed.
+TEST_F(EMailMailboxSessionTest, EveryFolderIsCountedAfterTheFirstPage) {
+  server_.unseen.insert("INBOX", 3);
+  server_.unseen.insert("Sent Mail", 1);
+  Open();
+
+  ASSERT_TRUE(WaitFor([this] {
+    return session_->UnseenOf("INBOX") == 3 &&
+           session_->UnseenOf("Sent Mail") == 1;
+  })) << server_.Commands().join("\n").toStdString();
+  const auto commands = server_.Commands();
+  int sent_status = -1;
+  int first_fetch = -1;
+  for (int i = 0; i < commands.size(); ++i) {
+    if (sent_status < 0 && commands.at(i).contains("STATUS \"Sent Mail\"")) {
+      sent_status = i;
+    }
+    if (first_fetch < 0 && commands.at(i).contains(" FETCH ")) first_fetch = i;
+  }
+  EXPECT_LT(first_fetch, sent_status) << "the user's page comes first";
+  // The listing's own STATUS counted the inbox; only Sent is asked.
+  EXPECT_EQ(CountVerb(commands, "STATUS"), 2);
+
+  server_.unseen.insert("INBOX", 2);
+  session_->SetFlags({1}, EMailFlag::kSEEN, true);
+  EXPECT_TRUE(WaitFor([this] { return session_->UnseenOf("INBOX") == 2; }));
+}
+
+// A folder the server will not count is passed over: the counts after it and
+// the background checks still run.
+TEST_F(EMailMailboxSessionTest,
+       AFolderThatCannotBeCountedDoesNotStopTheChecks) {
+  ServeASignedMessage();
+  server_.refuse_status.insert("Sent Mail");
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+
+  EXPECT_TRUE(WaitFor([this] {
+    return StateOf(1) == EMailRowCheck::State::kGOOD;
+  })) << server_.Commands().join("\n").toStdString();
+  EXPECT_EQ(session_->UnseenOf("Sent Mail"), -1);
+}
+
+// A check for new mail that finds nothing lets the checks waiting on it go
+// on.
+TEST_F(EMailMailboxSessionTest, AnUnchangedFolderLetsTheChecksGoOn) {
+  ServeASignedMessage();
+  Open();
+  session_->CheckForNew();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+
+  EXPECT_TRUE(WaitFor([this] {
+    return StateOf(1) == EMailRowCheck::State::kGOOD;
+  })) << server_.Commands().join("\n").toStdString();
+}
+
+// Too large to download unasked; asked for, it is verified all the same.
+TEST_F(EMailMailboxSessionTest, AskingChecksAMessageTooLargeToCheckUnasked) {
+  ServeASignedMessage();
+  server_.sizes.insert(1, kMailAutoVerifyMaxSize + 1);
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+
+  ASSERT_TRUE(WaitFor([this] {
+    return StateOf(1) == EMailRowCheck::State::kUNKNOWN &&
+           !session_->CheckOf(1).detail.isEmpty();
+  }));
+  EXPECT_EQ(verified, 0);
+  EXPECT_FALSE(session_->CheckQueued(1));
+
+  QList<quint64> answered;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalRowChecked,
+                   session_.get(), [&](quint64 uid, const EMailRowCheck& c) {
+                     if (c.state != EMailRowCheck::State::kPENDING &&
+                         !session_->CheckQueued(uid)) {
+                       answered.append(uid);
+                     }
+                   });
+  session_->CheckNow({1, 2});
+
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  EXPECT_EQ(verified, 1);
+  EXPECT_FALSE(session_->CheckQueued(1));
+  // The plain one has nothing to check, and says so at once.
+  EXPECT_FALSE(session_->CheckQueued(2));
+  EXPECT_TRUE(answered.contains(1));
+  EXPECT_TRUE(answered.contains(2));
+
+  // A verdict stands: asking again downloads nothing.
+  session_->CheckNow({1});
+  EXPECT_FALSE(session_->CheckQueued(1));
+  EXPECT_EQ(verified, 1);
+}
+
+// The key is not here: that is the answer, and the message itself is never
+// downloaded for it.
+TEST_F(EMailMailboxSessionTest, AMissingKeyIsAnAnswerWithoutADownload) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = false;
+  int verified = 0;
+  server_.ResetCommands();
+  Check(&key_here, &verified);
+
+  ASSERT_TRUE(WaitFor(
+      [this] { return StateOf(1) == EMailRowCheck::State::kKEY_MISSING; }));
+  EXPECT_EQ(session_->CheckOf(1).detail, QString("0123456789ABCDEF"));
+  EXPECT_EQ(verified, 0);
+  const auto commands = server_.Commands().join(" | ");
+  EXPECT_TRUE(commands.contains("BODY.PEEK[2]")) << commands.toStdString();
+  EXPECT_FALSE(commands.contains("BODY.PEEK[]")) << commands.toStdString();
+
+  // The key arrives: the message is checked again, and now verified.
+  key_here = true;
+  session_->RecheckKeys();
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  EXPECT_EQ(verified, 1);
+}
+
+// The user's download is not held behind the background: a check still
+// verifying leaves the connection free.
+TEST_F(EMailMailboxSessionTest, TheUsersDownloadComesBeforeTheChecks) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  std::function<void(const EMailRowCheck&)> pending;
+  EMailMessageChecker checker;
+  checker.signers = [&key_here](const QByteArray&) {
+    EMailEncRecipient signer;
+    signer.key_id = "0123456789ABCDEF";
+    signer.key_found = key_here;
+    return QList<EMailEncRecipient>{signer};
+  };
+  checker.recipients = [](const QByteArray&) {
+    return QList<EMailEncRecipient>{};
+  };
+  checker.verify = [&pending](const QByteArray&,
+                              std::function<void(const EMailRowCheck&)> done) {
+    pending = std::move(done);
+  };
+  session_->SetChecker(checker);
+  ASSERT_TRUE(WaitFor([&pending] { return static_cast<bool>(pending); }));
+
+  QByteArray fetched;
+  QObject::connect(
+      session_.get(), &EMailMailboxSession::SignalFetched, session_.get(),
+      [&fetched](quint64, quint64, const QByteArray& raw) { fetched = raw; });
+  session_->Fetch(2);
+  ASSERT_TRUE(WaitFor([&fetched] { return !fetched.isEmpty(); }));
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kPENDING);
+
+  pending({EMailRowCheck::State::kBAD, {}});
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kBAD; }));
+}
+
+// A verdict belongs to one UID in one UIDVALIDITY: when the folder's
+// UIDVALIDITY changes, the message is checked again.
+TEST_F(EMailMailboxSessionTest, AChangedUidValidityForgetsTheVerdicts) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+
+  server_.uid_validity = 7;
+  session_->Reload();
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
+
+  // Unchanged, a reload asks nothing again.
+  session_->Reload();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+  WaitFor([] { return false; }, 300);
+  EXPECT_EQ(verified, 2);
+}

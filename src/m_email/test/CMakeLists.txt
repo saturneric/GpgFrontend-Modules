@@ -116,6 +116,9 @@ add_executable(gf_mod_email_net_test
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSmtpWorker.cpp
   # ClassifyListedContentType, which marks PGP/MIME rows in a listing.
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailHelper.cpp
+  # The Mailbox's session: the worker driven as the Mailbox drives it.
+  EMailMailboxSessionTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxSession.cpp
   # The Mailbox's search line, parsed and mapped to SEARCH keys.
   EMailSearchQueryTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSearchQuery.cpp
