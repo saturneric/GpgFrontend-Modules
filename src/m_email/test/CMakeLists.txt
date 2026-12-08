@@ -66,7 +66,10 @@ add_executable(gf_mod_email_test
   # checked at all: EMailPageView needs Qt Widgets and the SDK, and a widget
   # built in one of these bodies would be built off the GUI thread.
   EMailViewLayoutTest.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailViewLayout.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailViewLayout.cpp
+  # What the Mailbox keeps per account, in memory and on disk.
+  EMailMailboxCacheTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxCache.cpp)
 
 target_include_directories(gf_mod_email_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
