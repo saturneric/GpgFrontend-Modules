@@ -28,7 +28,28 @@
 
 #include "EMailMailboxTask.h"
 
+#include <QDeadlineTimer>
+#include <QMutex>
 #include <QThread>
+
+#include "GFModule.h"
+
+namespace {
+
+/// The tasks whose thread runs, for StopAll. Its lock is also held while a
+/// task hands its worker a step, so a step is never handed to a worker that
+/// StopAll has let go with its thread.
+struct LiveTasks {
+  QMutex lock;
+  QSet<EMailMailboxTask*> tasks;
+};
+
+auto Live() -> LiveTasks& {
+  static LiveTasks live;
+  return live;
+}
+
+}  // namespace
 
 void EMailMailboxTask::SaveDraft(const MailAccountConfig& account,
                                  EMailSecretPtr password, const QByteArray& eml,
@@ -74,6 +95,10 @@ EMailMailboxTask::EMailMailboxTask(const MailAccountConfig& account,
       done_(std::move(done)) {}
 
 EMailMailboxTask::~EMailMailboxTask() {
+  {
+    QMutexLocker locker(&Live().lock);
+    Live().tasks.remove(this);
+  }
   // The step on the wire is let finish, for a bounded time, like every
   // other mail thread: a server that hangs must not hang the application.
   if (thread_ != nullptr) {
@@ -136,7 +161,10 @@ void EMailMailboxTask::start() {
             next();
           });
   thread_->start();
+  token_ = worker_->Token();
 
+  QMutexLocker locker(&Live().lock);
+  Live().tasks.insert(this);
   const auto seq = ++seq_;
   QMetaObject::invokeMethod(
       worker_,
@@ -148,6 +176,8 @@ void EMailMailboxTask::start() {
 }
 
 void EMailMailboxTask::next() {
+  QMutexLocker locker(&Live().lock);
+  if (abandoned_) return;
   if (steps_.isEmpty()) {
     result_.ok = !failed_;
     connect(thread_, &QThread::finished, this, &EMailMailboxTask::finish);
@@ -196,7 +226,34 @@ void EMailMailboxTask::next() {
   }
 }
 
+void EMailMailboxTask::StopAll() {
+  auto& live = Live();
+  QMutexLocker locker(&live.lock);
+  for (auto* task : std::as_const(live.tasks)) {
+    task->abandoned_ = true;
+    task->token_->CancelAll();
+    task->thread_->quit();
+  }
+  QDeadlineTimer deadline(5000);
+  for (auto* task : std::as_const(live.tasks)) {
+    if (!task->thread_->wait(deadline)) {
+      LOG_ERROR("a mailbox task's IMAP thread did not stop");
+    }
+    QMetaObject::invokeMethod(task, &EMailMailboxTask::finish,
+                              Qt::QueuedConnection);
+  }
+}
+
 void EMailMailboxTask::finish() {
+  // Once: a task StopAll let go may also have been ending by itself.
+  if (finished_) return;
+  finished_ = true;
+  {
+    QMutexLocker locker(&Live().lock);
+    if (abandoned_ && result_.error.title.isEmpty()) {
+      result_.error = MailCancelledError();
+    }
+  }
   eml_.fill('\0');
   eml_.clear();
   if (done_ && (receiver_ != nullptr)) done_(result_);

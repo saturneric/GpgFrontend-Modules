@@ -39,6 +39,24 @@
 
 using namespace Qt::StringLiterals;
 
+void EMailSortFolders(QList<EMailFolderInfo>& folders) {
+  const auto rank = [](const EMailFolderInfo& folder) {
+    if (folder.is_inbox) return 0;
+    if (folder.is_drafts) return 1;
+    if (folder.is_sent) return 2;
+    if (folder.is_archive) return 3;
+    if (folder.is_trash) return 4;
+    return 5;
+  };
+  std::stable_sort(folders.begin(), folders.end(),
+                   [&rank](const EMailFolderInfo& a, const EMailFolderInfo& b) {
+                     const auto ra = rank(a);
+                     const auto rb = rank(b);
+                     if (ra != rb) return ra < rb;
+                     return a.path.compare(b.path, Qt::CaseInsensitive) < 0;
+                   });
+}
+
 namespace {
 
 /// The row's own copy of @p flag: \Seen, else \Flagged, the two the
@@ -84,6 +102,8 @@ void EMailMailboxSession::start_worker() {
           &EMailMailboxSession::handle_fetch_progress);
   connect(worker_, &EMailImapWorker::SignalFlagsSet, this,
           &EMailMailboxSession::handle_flags_set);
+  connect(worker_, &EMailImapWorker::SignalMoved, this,
+          &EMailMailboxSession::handle_moved);
   connect(worker_, &EMailImapWorker::SignalFailed, this,
           &EMailMailboxSession::handle_failed);
   connect(worker_, &EMailImapWorker::SignalPartFetched, this,
@@ -118,12 +138,32 @@ void EMailMailboxSession::Open(const MailAccountConfig& account,
       Q_ARG(MailAccountConfig, account), Q_ARG(EMailSecretPtr, password));
 }
 
-void EMailMailboxSession::Close() {
+void EMailMailboxSession::Reconnect(const MailAccountConfig& account,
+                                    EMailSecretPtr password) {
+  // Another account, or search hits that came over the old link, are opened
+  // afresh.
+  if (account.id != account_id_ || folders_.isEmpty() || searching_ ||
+      all_folders_) {
+    Open(account, std::move(password), folder_);
+    return;
+  }
+  // The same account once its link was lost: what is on screen stays until
+  // the server answers, or a slow server shows an empty mailbox for as long
+  // as it takes to connect.
+  forget_requests();
+  start_worker();
+  wanted_folder_ = folder_;
+  const auto seq = begin_listing(tr("Connecting again..."));
+  QMetaObject::invokeMethod(
+      worker_, "Connect", Qt::QueuedConnection, Q_ARG(quint64, seq),
+      Q_ARG(MailAccountConfig, account), Q_ARG(EMailSecretPtr, password));
+}
+
+void EMailMailboxSession::forget_requests() {
   // A fresh worker for the next account: the old one's token is spent, and
   // nothing it still has queued may answer for the new account.
   stop_worker();
 
-  const bool had_rows = !rows_.isEmpty() || !folders_.isEmpty();
   const bool was_busy = listing_seq_ != 0;
   listing_seq_ = 0;
   listing_quiet_ = false;
@@ -131,20 +171,32 @@ void EMailMailboxSession::Close() {
   fetch_uid_ = 0;
   poll_seq_ = 0;
   flag_writes_.clear();
+  move_seq_ = 0;
   check_seq_ = 0;
   check_uid_ = 0;
   check_key_.clear();
   ++check_generation_;
   checks_.clear();
   forced_.clear();
-  unseen_.clear();
   count_queue_.clear();
+  counted_.clear();
+  polls_since_count_ = 0;
   count_seq_ = 0;
   all_folders_ = false;
-  places_.clear();
   all_queue_.clear();
   all_folder_.clear();
   all_hits_.clear();
+  link_lost_ = false;
+  link_up_ = false;
+  if (was_busy) emit SignalBusy(false, {});
+}
+
+void EMailMailboxSession::Close() {
+  forget_requests();
+
+  const bool had_rows = !rows_.isEmpty() || !folders_.isEmpty();
+  unseen_.clear();
+  places_.clear();
   account_id_.clear();
   wanted_folder_.clear();
   folders_.clear();
@@ -156,11 +208,9 @@ void EMailMailboxSession::Close() {
   searching_ = false;
   capped_ = false;
   provisional_ = false;
-  link_lost_ = false;
   validators_ = {};
   pages_.clear();
 
-  if (was_busy) emit SignalBusy(false, {});
   if (had_rows) {
     emit SignalFoldersChanged();
     emit SignalRowsChanged();
@@ -188,7 +238,7 @@ void EMailMailboxSession::cancel_superseded(quint64 seq) {
     return other != 0 && other != seq && other < seq;
   };
   if (older(listing_seq_) || older(fetch_seq_) || older(poll_seq_) ||
-      older(count_seq_) || older(check_seq_)) {
+      older(count_seq_) || older(check_seq_) || older(move_seq_)) {
     return;
   }
   for (auto it = flag_writes_.constBegin(); it != flag_writes_.constEnd();
@@ -461,6 +511,95 @@ void EMailMailboxSession::CheckForNew() {
   poll_seq_ = next_seq();
   QMetaObject::invokeMethod(worker_, "FolderStatus", Qt::QueuedConnection,
                             Q_ARG(quint64, poll_seq_), Q_ARG(QString, folder_));
+
+  // The others, now and then, one STATUS at a time while nothing else is
+  // asked (pump_checks), so the counts beside the folders stay true.
+  constexpr int kPollsPerRecount = 5;
+  if (++polls_since_count_ < kPollsPerRecount) return;
+  polls_since_count_ = 0;
+  for (const auto& folder : counted_) {
+    if (folder != folder_ && !count_queue_.contains(folder)) {
+      count_queue_.append(folder);
+    }
+  }
+}
+
+void EMailMailboxSession::MarkFolderRead(const QString& folder) {
+  if (worker_ == nullptr || folder.isEmpty()) return;
+
+  // What is listed of it reads as read at once; these rows are the ones put
+  // back should the server refuse.
+  QList<quint64> listed;
+  for (const auto& row : rows_) {
+    if (row.seen) continue;
+    const auto place = place_of(row.uid);
+    if (place.folder == folder) listed.append(place.uid);
+  }
+  apply_flags(folder, listed, EMailFlag::kSEEN, true);
+  pages_.remove(folder);
+  if (unseen_.value(folder, -1) > 0) {
+    unseen_.insert(folder, 0);
+    emit SignalFolderCountsChanged();
+  }
+
+  const quint32 validity =
+      folder == folder_ && !all_folders_ ? validators_.uid_validity : 0;
+  const auto seq = next_seq();
+  flag_writes_.insert(seq, {folder, listed, EMailFlag::kSEEN, true});
+  QMetaObject::invokeMethod(worker_, "MarkFolderSeen", Qt::QueuedConnection,
+                            Q_ARG(quint64, seq), Q_ARG(QString, folder),
+                            Q_ARG(quint32, validity));
+}
+
+auto EMailMailboxSession::MoveMessages(const QList<quint64>& uids,
+                                       const QString& target) -> bool {
+  if (worker_ == nullptr || move_seq_ != 0 || all_folders_ ||
+      folder_.isEmpty() || target.isEmpty() || target == folder_ ||
+      uids.isEmpty()) {
+    return false;
+  }
+
+  QList<quint64> server_uids;
+  QList<EMailMessageSummary> kept;
+  for (const auto& row : rows_) {
+    if (uids.contains(row.uid)) {
+      server_uids.append(place_of(row.uid).uid);
+    } else {
+      kept.append(row);
+    }
+  }
+  if (server_uids.isEmpty()) return false;
+
+  // The folder's count goes down with them, or the pager would place this
+  // page past messages that are gone ("2-30 of 30" for the only page).
+  const auto moved = static_cast<quint64>(server_uids.size());
+  validators_.message_count -= std::min(moved, validators_.message_count);
+
+  // Gone from the list at once; the pages kept of both folders are out of
+  // date.
+  set_rows(std::move(kept));
+  pages_.remove(folder_);
+  pages_.remove(target);
+  emit SignalRowsChanged();
+
+  move_seq_ = next_seq();
+  move_from_ = folder_;
+  QMetaObject::invokeMethod(
+      worker_, "MoveMessages", Qt::QueuedConnection, Q_ARG(quint64, move_seq_),
+      Q_ARG(QString, folder_), Q_ARG(QList<quint64>, server_uids),
+      Q_ARG(QString, target), Q_ARG(quint32, validators_.uid_validity));
+  return true;
+}
+
+void EMailMailboxSession::handle_moved(quint64 seq, const QString& folder,
+                                       const QList<quint64>& uids,
+                                       const QString& target) {
+  if (seq != move_seq_) return;
+  move_seq_ = 0;
+  RecountFolder(folder);
+  RecountFolder(target);
+  emit SignalMoved(static_cast<int>(uids.size()), target);
+  pump_checks();
 }
 
 auto EMailMailboxSession::Fetch(quint64 uid) -> quint64 {
@@ -476,7 +615,8 @@ auto EMailMailboxSession::Fetch(quint64 uid) -> quint64 {
   fetch_uid_ = uid;
   QMetaObject::invokeMethod(
       worker_, "FetchMessage", Qt::QueuedConnection, Q_ARG(quint64, fetch_seq_),
-      Q_ARG(QString, place.folder), Q_ARG(quint64, place.uid));
+      Q_ARG(QString, place.folder), Q_ARG(quint64, place.uid),
+      Q_ARG(quint32, place.uid_validity));
   return fetch_seq_;
 }
 
@@ -541,16 +681,24 @@ void EMailMailboxSession::SetFlags(const QList<quint64>& uids, EMailFlag flag,
 }
 
 auto EMailMailboxSession::PageFirst() const -> int {
-  return page_index_ * kMailDefaultPageSize + 1;
+  return Total() - remaining_ - static_cast<int>(rows_.size()) + 1;
 }
 
 auto EMailMailboxSession::Total() const -> int {
-  return page_index_ * kMailDefaultPageSize + static_cast<int>(rows_.size()) +
-         remaining_;
+  const auto listed = remaining_ + static_cast<int>(rows_.size());
+  // What the server counted when this page was read. Pages before it may have
+  // lost messages to another client since, so counting pages would place
+  // this one too far down.
+  if (validators_.known &&
+      validators_.message_count >= static_cast<quint64>(listed)) {
+    return static_cast<int>(validators_.message_count);
+  }
+  return page_index_ * kMailDefaultPageSize + listed;
 }
 
 void EMailMailboxSession::handle_connected(quint64 seq) {
   if (seq != listing_seq_) return;
+  link_up_ = true;
   listing_seq_ = next_seq();
   emit SignalBusy(true, tr("Loading folders..."));
   QMetaObject::invokeMethod(worker_, "ListFolders", Qt::QueuedConnection,
@@ -562,20 +710,10 @@ void EMailMailboxSession::handle_folders(
   if (seq != listing_seq_) return;
 
   folders_.clear();
-  // The inbox first, then Sent, then the rest as the server lists them: the
-  // two a mailbox is mostly read in.
-  QList<EMailFolderInfo> rest;
   for (const auto& folder : folders) {
-    if (!folder.selectable) continue;
-    if (folder.is_inbox) {
-      folders_.prepend(folder);
-    } else if (folder.is_sent) {
-      rest.prepend(folder);
-    } else {
-      rest.append(folder);
-    }
+    if (folder.selectable) folders_.append(folder);
   }
-  folders_ += rest;
+  EMailSortFolders(folders_);
   // Each folder's unread count, one STATUS at a time and only when nothing
   // else is asked. A very long list is counted no further than this.
   constexpr int kMaxCountedFolders = 64;
@@ -584,6 +722,8 @@ void EMailMailboxSession::handle_folders(
     if (count_queue_.size() >= kMaxCountedFolders) break;
     count_queue_.append(folder.path);
   }
+  counted_ = count_queue_;
+  polls_since_count_ = 0;
   emit SignalFoldersChanged();
 
   if (folders_.isEmpty()) {
@@ -756,20 +896,21 @@ void EMailMailboxSession::handle_flags_set(quint64 seq, const QString& folder,
                                            EMailFlag flag, bool /*on*/) {
   // Already on screen since it was asked; the server has agreed.
   flag_writes_.remove(seq);
-  // The folder's unread count moved with it.
-  if (flag == EMailFlag::kSEEN) {
-    RecountFolder(folder);
-    return;
-  }
+  // The folder's unread count moved with it. RecountFolder() does not pump
+  // when the folder is queued already, so the checks are pumped here.
+  if (flag == EMailFlag::kSEEN) RecountFolder(folder);
   pump_checks();
 }
 
 void EMailMailboxSession::handle_failed(quint64 seq, const MailError& error) {
   if (error.connection_lost && !link_lost_) {
     link_lost_ = true;
-    // Background work nobody is waiting on says so once, where a listing
-    // would have: otherwise the account looks fine until the next click.
-    if (seq != listing_seq_ && seq != fetch_seq_) emit SignalFailed(error);
+    // Said once, whatever noticed it: otherwise the account looks fine until
+    // the next click. A listing the user asked for says it below; a fetch
+    // says it on the card too, but the account needs reconnecting either
+    // way (a server drops the link when the open folder is deleted).
+    const bool answered_below = seq == listing_seq_ && !listing_quiet_;
+    if (!answered_below) emit SignalFailed(error);
   }
   if (seq != 0 && seq == check_seq_) {
     check_seq_ = 0;
@@ -788,12 +929,26 @@ void EMailMailboxSession::handle_failed(quint64 seq, const MailError& error) {
     finish_check({EMailRowCheck::State::kERROR, {}});
     return;
   }
+  if (seq != 0 && seq == move_seq_) {
+    move_seq_ = 0;
+    if (error.category != MailErrorCategory::kCANCELLED) {
+      emit SignalMoveFailed(error);
+    }
+    // What is still there is listed again, once there is a link to list it
+    // on: connecting again lists it anyway, and a listing on a link that is
+    // gone only fails a second time.
+    if (folder_ == move_from_ && !link_lost_) Reload();
+    pump_checks();
+    return;
+  }
   if (flag_writes_.contains(seq)) {
     const auto write = flag_writes_.take(seq);
     apply_flags(write.folder, write.uids, write.flag, !write.on);
     if (error.category != MailErrorCategory::kCANCELLED) {
       emit SignalFlagWriteFailed(error);
     }
+    // A count already shown as changed is asked again.
+    if (write.flag == EMailFlag::kSEEN) RecountFolder(write.folder);
     pump_checks();
     return;
   }
@@ -801,13 +956,20 @@ void EMailMailboxSession::handle_failed(quint64 seq, const MailError& error) {
     fetch_seq_ = 0;
     fetch_uid_ = 0;
     emit SignalFetchFailed(seq, error);
+    // The folder was re-created: every row of it names a stale UID.
+    if (error.category == MailErrorCategory::kFOLDER && !searching_) {
+      Reload();
+      return;
+    }
     pump_checks();
     return;
   }
-  if (seq == poll_seq_) {
+  if (seq == poll_seq_ || seq == count_seq_) {
     // A check nobody asked for that did not work says nothing worth
-    // interrupting the user with; the next one tries again.
-    poll_seq_ = 0;
+    // interrupting the user with; the next one tries again. A count left
+    // pending would stop every later count and check.
+    if (seq == poll_seq_) poll_seq_ = 0;
+    if (seq == count_seq_) count_seq_ = 0;
     pump_checks();
     return;
   }
@@ -1029,7 +1191,8 @@ void EMailMailboxSession::pump_checks() {
     QMetaObject::invokeMethod(
         worker_, "FetchPart", Qt::QueuedConnection, Q_ARG(quint64, check_seq_),
         Q_ARG(QString, place.folder), Q_ARG(quint64, place.uid),
-        Q_ARG(QString, section), Q_ARG(qint64, 0), Q_ARG(qint64, length));
+        Q_ARG(QString, section), Q_ARG(qint64, 0), Q_ARG(qint64, length),
+        Q_ARG(quint32, place.uid_validity));
     return;
   }
 }
@@ -1128,7 +1291,8 @@ void EMailMailboxSession::handle_sniffed(bool ciphertext,
   const auto place = place_of(check_uid_);
   QMetaObject::invokeMethod(
       worker_, "FetchMessage", Qt::QueuedConnection, Q_ARG(quint64, check_seq_),
-      Q_ARG(QString, place.folder), Q_ARG(quint64, place.uid));
+      Q_ARG(QString, place.folder), Q_ARG(quint64, place.uid),
+      Q_ARG(quint32, place.uid_validity));
 }
 
 void EMailMailboxSession::finish_check(const EMailRowCheck& check) {

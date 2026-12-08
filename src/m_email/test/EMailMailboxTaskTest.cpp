@@ -35,6 +35,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QTcpServer>
 #include <QThread>
 #include <optional>
 
@@ -186,6 +187,28 @@ TEST_F(EMailMailboxTaskTest, AGoneReceiverIsNotCalled) {
   ASSERT_TRUE(WaitUntil([this] { return server_.appended; }));
   WaitUntil([] { return false; }, 300);
   EXPECT_FALSE(called);
+}
+
+// At the module's unload a task still waiting on a server is stopped, not
+// left on the wire while the application goes away, and says it was stopped.
+TEST_F(EMailMailboxTaskTest, AnUnloadStopsATaskStillOnTheWire) {
+  QTcpServer silent;
+  ASSERT_TRUE(silent.listen(QHostAddress::LocalHost, 0));
+  account_.imap.port = silent.serverPort();
+
+  EMailMailboxTask::SaveDraft(account_, EMailSecret::CopyFrom("password"),
+                              "Subject: x\r\n\r\n", {}, {}, &receiver_, Done());
+  ASSERT_TRUE(WaitUntil([&silent] { return silent.hasPendingConnections(); }));
+
+  QElapsedTimer timer;
+  timer.start();
+  EMailMailboxTask::StopAll();
+  EXPECT_LT(timer.elapsed(), 2000);
+
+  ASSERT_TRUE(WaitUntil([this] { return result_.has_value(); }));
+  EXPECT_FALSE(result_->ok);
+  EXPECT_EQ(result_->error.category, MailErrorCategory::kCANCELLED)
+      << result_->error.title.toStdString();
 }
 
 }  // namespace

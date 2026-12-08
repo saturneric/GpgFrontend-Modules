@@ -87,6 +87,16 @@ class EMailMailboxTask : public QObject {
                         const EMailMailboxRef& answered, QObject* receiver,
                         Done done);
 
+  /**
+   * @brief Stops every task still running, for the module's unload.
+   *
+   * Callable from any thread: it only cancels the tasks' connections and
+   * waits, for a bounded time, for their threads to end. A task stopped so
+   * answers "Stopped" once the GUI thread's event loop runs again; at
+   * shutdown it never does, and nothing is left on the wire meanwhile.
+   */
+  static void StopAll();
+
  private:
   enum class Step : uint8_t { kSAVE, kREMOVE, kANSWER };
 
@@ -111,6 +121,12 @@ class EMailMailboxTask : public QObject {
 
   QThread* thread_{};
   EMailImapWorker* worker_{};
+  /// The worker's, kept apart: the worker goes with its thread.
+  EMailCancelTokenPtr token_;
+  /// Set by StopAll, under the live tasks' lock: the worker is gone or
+  /// going, and nothing more may be handed to it.
+  bool abandoned_{false};
+  bool finished_{false};
   quint64 seq_{0};
   Result result_;
   bool connected_{false};

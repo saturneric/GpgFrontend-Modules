@@ -39,6 +39,7 @@
 
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QSet>
 #include <QThread>
 
@@ -259,6 +260,20 @@ TEST_F(EMailMailboxSessionTest, AFlagAlreadyAsAskedIsNotWrittenAgain) {
   EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
 }
 
+// Marking a message, which opening an unread one does, is written on the
+// connections already open, and the folder is not opened again afterwards.
+TEST_F(EMailMailboxSessionTest, AFlagWriteNeedsNoNewLogin) {
+  Open();
+  server_.ResetCommands();
+
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  Settle();
+  const auto commands = server_.Commands();
+  EXPECT_EQ(CountVerb(commands, "STORE"), 1);
+  EXPECT_EQ(CountVerb(commands, "LOGIN"), 0)
+      << commands.join("\n").toStdString();
+}
+
 TEST_F(EMailMailboxSessionTest, ARefusedFlagWriteIsPutBack) {
   server_.refuse_store = true;
   Open();
@@ -375,6 +390,105 @@ TEST_F(EMailMailboxSessionTest, ALostConnectionIsReportedAndOpeningAgainWorks) {
   })) << failed_.title.toStdString();
   EXPECT_TRUE(session_->Connected());
   EXPECT_EQ(session_->Folder(), folder);
+}
+
+// The pager counts what the server has, not pages times their size: another
+// client's expunge shows as a smaller folder on the next reload.
+TEST_F(EMailMailboxSessionTest, ThePagerCountsWhatTheServerHasNow) {
+  server_.search_uids = {1, 2, 3};
+  Open();
+  EXPECT_EQ(session_->Total(), 3);
+  EXPECT_EQ(session_->PageFirst(), 1);
+
+  server_.search_uids = {1, 2};
+  server_.expunge_on_noop = {3};
+  server_.strict_ranges = true;
+  Settle();
+
+  EXPECT_EQ(session_->Rows().size(), 2) << failed_.title.toStdString();
+  EXPECT_EQ(session_->Total(), 2);
+  EXPECT_EQ(session_->PageFirst(), 1);
+}
+
+// A server that drops idle connections (a NAT timeout, an autologout) is found
+// by the next poll. It used to be swallowed: the account looked connected,
+// every later poll failed the same way, and the list silently froze.
+TEST_F(EMailMailboxSessionTest, APollOnADroppedConnectionSaysSo) {
+  Open();
+  failed_ = {};
+
+  server_.DropAll();
+  session_->CheckForNew();
+
+  ASSERT_TRUE(WaitFor([this] { return failed_.connection_lost; }))
+      << failed_.title.toStdString();
+  EXPECT_FALSE(session_->Connected());
+}
+
+// A message asked for on a dropped connection says so to the account as well
+// as on the card: the link is gone for every later request too.
+TEST_F(EMailMailboxSessionTest, AFetchOnADroppedConnectionSaysSo) {
+  Open();
+  failed_ = {};
+
+  server_.DropAll();
+  session_->Fetch(1);
+
+  ASSERT_TRUE(WaitFor([this] { return failed_.connection_lost; }))
+      << failed_.title.toStdString();
+  EXPECT_FALSE(session_->Connected());
+}
+
+// Connecting again after a drop keeps the folders and rows on screen until
+// the server answers: a slow server must not show an empty mailbox meanwhile.
+TEST_F(EMailMailboxSessionTest, ConnectingAgainKeepsWhatIsListed) {
+  Open();
+  const auto listed = session_->Rows().size();
+  server_.DropAll();
+  session_->CheckForNew();
+  ASSERT_TRUE(WaitFor([this] { return failed_.connection_lost; }));
+  failed_ = {};
+  server_.ResetCommands();
+
+  session_->Reconnect(Account(), EMailSecret::CopyFrom("password"));
+  EXPECT_EQ(session_->Rows().size(), listed);
+  EXPECT_FALSE(session_->Folders().isEmpty());
+  EXPECT_FALSE(session_->Connected());
+  EXPECT_TRUE(session_->Busy());
+
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }))
+      << failed_.title.toStdString();
+  EXPECT_TRUE(session_->Connected());
+  EXPECT_EQ(session_->Rows().size(), listed);
+  EXPECT_EQ(CountVerb(server_.Commands(), "LOGIN"), 2)
+      << server_.Commands().join('\n').toStdString();
+}
+
+// A move on a dropped connection says so once: the folder is listed again by
+// connecting again, not on the link that is gone, which would only fail a
+// second time and say so over the reconnect.
+TEST_F(EMailMailboxSessionTest, AMoveOnADroppedConnectionFailsOnce) {
+  server_.search_uids = {1, 2, 3};
+  server_.move = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  int failures = 0;
+  bool move_failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFailed, &scope,
+                   [&failures](const MailError&) { ++failures; });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope,
+                   [&move_failed](const MailError&) { move_failed = true; });
+
+  server_.DropAll();
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor([&move_failed] { return move_failed; }));
+  WaitFor([] { return false; }, 300);
+
+  EXPECT_EQ(failures, 1);
+  EXPECT_FALSE(session_->Busy()) << "nothing listed on the dead link";
 }
 
 // Said without the folder tree beside it, a folder is named with the folders
@@ -689,4 +803,166 @@ TEST_F(EMailMailboxSessionTest, AChangedUidValidityForgetsTheVerdicts) {
   ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
   WaitFor([] { return false; }, 300);
   EXPECT_EQ(verified, 2);
+}
+
+TEST_F(EMailMailboxSessionTest, MarkingAFolderReadIsOneWriteAndACount) {
+  server_.search_uids = {1, 2, 3};
+  server_.unseen.insert("INBOX", 3);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->UnseenOf("INBOX") == 3; }));
+  server_.ResetCommands();
+  server_.unseen.insert("INBOX", 0);
+
+  session_->MarkFolderRead("INBOX");
+  for (const auto& row : session_->Rows()) {
+    EXPECT_TRUE(row.seen) << "shown read before the server answers";
+  }
+  EXPECT_EQ(session_->UnseenOf("INBOX"), 0);
+
+  ASSERT_TRUE(WaitFor([this] {
+    return server_.flags.value(1).contains("\\Seen") &&
+           server_.flags.value(3).contains("\\Seen");
+  }));
+  Settle();
+  const auto commands = server_.Commands();
+  EXPECT_EQ(CountVerb(commands, "STORE"), 1);
+  EXPECT_TRUE(commands.filter("STORE 1:* +FLAGS").size() == 1)
+      << commands.join("\n").toStdString();
+  EXPECT_GE(CountVerb(commands, "STATUS"), 1) << "the folder is counted again";
+}
+
+TEST_F(EMailMailboxSessionTest, AMoveIsOneMoveWhenTheServerHasIt) {
+  server_.search_uids = {1, 2, 3};
+  server_.move = true;
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.ResetCommands();
+
+  int moved = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  EXPECT_EQ(session_->Row(2), nullptr) << "gone from the list at once";
+  EXPECT_EQ(session_->Rows().size(), 2);
+  EXPECT_EQ(session_->PageFirst(), 1) << "and from the pager";
+  EXPECT_EQ(session_->Total(), 2);
+  // One at a time.
+  EXPECT_FALSE(session_->MoveMessages({1}, "Trash"));
+
+  ASSERT_TRUE(WaitFor([&moved] { return moved == 1; }));
+  Settle();
+  const auto commands = server_.Commands();
+  EXPECT_EQ(commands.filter("UID MOVE 2 Trash").size() +
+                commands.filter("UID MOVE 2 \"Trash\"").size(),
+            1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(CountVerb(commands, "EXPUNGE"), 0);
+  EXPECT_EQ(CountVerb(commands, "COPY"), 0);
+  // On the connections already open: a login per move adds up against a
+  // server's limit on them.
+  EXPECT_EQ(CountVerb(commands, "LOGIN"), 0)
+      << commands.join("\n").toStdString();
+}
+
+TEST_F(EMailMailboxSessionTest, WithoutMoveOnlyTheMovedAreExpunged) {
+  server_.search_uids = {1, 2, 3};
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.ResetCommands();
+
+  int moved = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  ASSERT_TRUE(session_->MoveMessages({1, 3}, "Archive"));
+  ASSERT_TRUE(WaitFor([&moved] { return moved == 2; }));
+  Settle();
+  const auto commands = server_.Commands();
+  EXPECT_EQ(CountVerb(commands, "COPY"), 1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(commands.filter("UID EXPUNGE 3,1").size(), 1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(commands.filter("+FLAGS.SILENT (\\Deleted)").size(), 1);
+  // Never the CLOSE or plain EXPUNGE that would take others with them.
+  EXPECT_EQ(commands.filter(QRegularExpression(" EXPUNGE$")).size(), 0);
+  EXPECT_EQ(CountVerb(commands, "CLOSE"), 0);
+}
+
+TEST_F(EMailMailboxSessionTest, AServerThatCannotMoveIsNotAsked) {
+  server_.search_uids = {1, 2, 3};
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.ResetCommands();
+
+  bool failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError&) { failed = true; });
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor([&failed] { return failed; }));
+  // Listed again: it is still there.
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(2) != nullptr; }));
+  const auto commands = server_.Commands();
+  EXPECT_EQ(CountVerb(commands, "COPY"), 0);
+  EXPECT_EQ(CountVerb(commands, "MOVE"), 0);
+  EXPECT_EQ(CountVerb(commands, "EXPUNGE"), 0);
+}
+
+TEST_F(EMailMailboxSessionTest, TheServersTrashAndArchiveAreKnown) {
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Folders().isEmpty(); }));
+  bool trash = false;
+  bool archive = false;
+  for (const auto& folder : session_->Folders()) {
+    if (folder.is_trash) trash = folder.path == "Trash";
+    if (folder.is_archive) archive = folder.path == "Archive";
+  }
+  EXPECT_TRUE(trash);
+  EXPECT_TRUE(archive);
+}
+
+TEST_F(EMailMailboxSessionTest, EveryFewChecksTheOtherFoldersAreCountedAgain) {
+  server_.unseen.insert("Sent Mail", 1);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->UnseenOf("Sent Mail") == 1; }));
+  server_.unseen.insert("Sent Mail", 4);
+
+  for (int i = 0; i < 5; ++i) {
+    session_->CheckForNew();
+    Settle();
+  }
+  EXPECT_TRUE(WaitFor([this] { return session_->UnseenOf("Sent Mail") == 4; }))
+      << server_.Commands().join("\n").toStdString();
+}
+
+// Servers list folders in no particular order, and Dovecot's changes from one
+// visit to the next: the list is always shown the same way.
+TEST(EMailSortFoldersTest, TheInboxAndSpecialFoldersComeFirstThenByName) {
+  const auto folder = [](const QString& path) {
+    EMailFolderInfo info;
+    info.path = path;
+    return info;
+  };
+  QList<EMailFolderInfo> folders{
+      folder("zeta"), folder("Trash"), folder("Bulk"),   folder("INBOX"),
+      folder("Sent"), folder("alpha"), folder("Drafts"), folder("Archive")};
+  folders[1].is_trash = true;
+  folders[3].is_inbox = true;
+  folders[4].is_sent = true;
+  folders[6].is_drafts = true;
+  folders[7].is_archive = true;
+
+  EMailSortFolders(folders);
+
+  QStringList order;
+  for (const auto& info : folders) order.append(info.path);
+  EXPECT_EQ(order, (QStringList{"INBOX", "Drafts", "Sent", "Archive", "Trash",
+                                "alpha", "Bulk", "zeta"}));
 }

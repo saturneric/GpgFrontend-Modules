@@ -33,6 +33,7 @@
 
 #include "EMailAccountSettingsPage.h"
 #include "EMailAccountStore.h"
+#include "EMailMailboxTask.h"
 #include "EMailMailboxView.h"
 #include "EMailSecret.h"
 #include "EMailSendDialog.h"
@@ -385,7 +386,12 @@ auto OnActivate() -> GFResult {
              : GFResult::Fail("the mail widgets were not registered");
 }
 
-auto OnUnload() -> void { LOG_INFO("email module unregistering"); }
+auto OnUnload() -> void {
+  LOG_INFO("email module unregistering");
+  // A draft still being saved, or tidied after a send, is stopped here rather
+  // than left on the wire while the application goes away.
+  EMailMailboxTask::StopAll();
+}
 
 namespace {
 

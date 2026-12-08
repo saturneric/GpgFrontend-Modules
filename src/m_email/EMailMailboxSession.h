@@ -43,6 +43,15 @@
 class QThread;
 
 /**
+ * @brief Puts @p folders in the order the folder list shows them.
+ *
+ * The Inbox, then Drafts, Sent, Archive and Trash, then the rest by path,
+ * ignoring case. Servers list folders in no particular order, and one that
+ * changes between visits makes every folder hard to find.
+ */
+void EMailSortFolders(QList<EMailFolderInfo>& folders);
+
+/**
  * @brief How the Mailbox's background checks read what they fetch.
  *
  * Given by the session's owner, so the session moves bytes and decides what
@@ -77,7 +86,8 @@ struct EMailMessageChecker {
  * answer would describe something no longer asked about.
  *
  * What it writes to the server is \Seen and \Flagged, through
- * EMailImapWorker::SetFlags, and nothing else.
+ * EMailImapWorker::SetFlags, and the moves to Trash or Archive the user
+ * asks for, through EMailImapWorker::MoveMessages; nothing else.
  *
  * A search may cover every folder of the account. Its rows come from many
  * folders, and their UIDs may repeat, so the session numbers them itself:
@@ -105,6 +115,14 @@ class EMailMailboxSession : public QObject {
    */
   void Open(const MailAccountConfig& account, EMailSecretPtr password,
             const QString& folder = {});
+  /**
+   * @brief Connects again to the open account, at the open folder, after its
+   * link was lost.
+   *
+   * The folders and rows on screen stay until the server answers. Another
+   * account, or a search, is opened afresh as Open() would.
+   */
+  void Reconnect(const MailAccountConfig& account, EMailSecretPtr password);
   /// Disconnects and forgets the account, its folders and its rows.
   void Close();
 
@@ -112,7 +130,7 @@ class EMailMailboxSession : public QObject {
   /// Whether the account is open and its connection still usable. False once
   /// a request reported the connection lost: only Open() brings it back.
   [[nodiscard]] auto Connected() const -> bool {
-    return !folders_.isEmpty() && !link_lost_;
+    return link_up_ && !folders_.isEmpty() && !link_lost_;
   }
   [[nodiscard]] auto Folders() const -> const QList<EMailFolderInfo>& {
     return folders_;
@@ -160,6 +178,9 @@ class EMailMailboxSession : public QObject {
    * busy state, so the list does not blink; on a later page or during a
    * search nothing is listed, since the user is not looking at the newest
    * mail. Does nothing while a listing is in flight.
+   *
+   * Every few checks the other folders are counted again too, in the
+   * background, so their unread counts do not go stale.
    */
   void CheckForNew();
 
@@ -183,6 +204,26 @@ class EMailMailboxSession : public QObject {
    * are not written.
    */
   void SetFlags(const QList<quint64>& uids, EMailFlag flag, bool on);
+
+  /**
+   * @brief Marks every message in @p folder read, on the server too.
+   *
+   * \Seen, written to the whole folder at once: what is listed of it shows
+   * read at once, a refusal puts it back, and the folder is counted again.
+   */
+  void MarkFolderRead(const QString& folder);
+
+  /**
+   * @brief Moves @p uids of the folder listed to @p target, the account's
+   *        Trash or Archive.
+   *
+   * Gone from the list at once; should the server refuse, the folder is
+   * listed again. Both folders are counted again.
+   *
+   * @return false when nothing was asked: a move is on its way, or the list
+   *         is a search of every folder
+   */
+  auto MoveMessages(const QList<quint64>& uids, const QString& target) -> bool;
 
   /// Where the page starts in the folder, counted from 1, and the total.
   [[nodiscard]] auto PageFirst() const -> int;
@@ -243,6 +284,9 @@ class EMailMailboxSession : public QObject {
   /// Connecting or listing failed.
   void SignalFailed(const MailError& error);
   void SignalFlagWriteFailed(const MailError& error);
+  /// @p count messages went to @p target.
+  void SignalMoved(int count, const QString& target);
+  void SignalMoveFailed(const MailError& error);
   /// UnseenOf() changed for some folder.
   void SignalFolderCountsChanged();
   /// A background check found @p check about @p uid in the current folder.
@@ -281,6 +325,9 @@ class EMailMailboxSession : public QObject {
 
   void start_worker();
   void stop_worker();
+  /// Stops the worker and forgets every request in flight, keeping what is
+  /// shown: the account, its folders and rows.
+  void forget_requests();
   auto next_seq() -> quint64 { return ++seq_; }
   /// Stops request @p seq on the worker, unless something asked before it is
   /// still waiting: the token would stop that too.
@@ -304,6 +351,8 @@ class EMailMailboxSession : public QObject {
   void handle_fetch_progress(quint64 seq, qint64 current, qint64 total);
   void handle_flags_set(quint64 seq, const QString& folder,
                         const QList<quint64>& uids, EMailFlag flag, bool on);
+  void handle_moved(quint64 seq, const QString& folder,
+                    const QList<quint64>& uids, const QString& target);
   void handle_failed(quint64 seq, const MailError& error);
   void handle_part(quint64 seq, const QByteArray& bytes);
   /// What the part of the check on its way names: its recipients when
@@ -343,6 +392,10 @@ class EMailMailboxSession : public QObject {
   quint64 fetch_uid_{0};
   /// A STATUS asked by CheckForNew(); its answer may start a quiet listing.
   quint64 poll_seq_{0};
+  /// Checks for new mail since the other folders were last counted.
+  int polls_since_count_{0};
+  /// The folders counted, as listed: those every few checks count again.
+  QList<QString> counted_;
   QHash<quint64, PendingFlags> flag_writes_;
 
   EMailMessageChecker checker_;
@@ -368,6 +421,9 @@ class EMailMailboxSession : public QObject {
   QHash<QString, int> unseen_;
   QList<QString> count_queue_;
   quint64 count_seq_{0};
+  /// The move on its way, and where to.
+  quint64 move_seq_{0};
+  QString move_from_;
   /// The background request on the wire; 0: none.
   quint64 check_seq_{0};
   quint64 check_uid_{0};
@@ -394,6 +450,9 @@ class EMailMailboxSession : public QObject {
   bool provisional_{false};
   /// A request reported the connection gone; see Connected().
   bool link_lost_{false};
+  /// The server answered the current Connect. Reconnect() keeps the folders
+  /// on screen before it does.
+  bool link_up_{false};
   /// What the rows were read under; compared with a STATUS.
   EMailFolderValidators validators_;
   /// Pages of folders visited in this session, so going back to one is a
