@@ -263,6 +263,13 @@ struct MailSetupState {
 /// Whether every enabled transport connected.
 auto MailSetupChecksPassed(const MailSetupState& state) -> bool;
 
+/// Whether a certificate just trusted for one server of an account is trusted
+/// for its other server too: the same host serves both, and nothing is pinned
+/// there yet. A pin names one exact certificate, so a different one on the
+/// other server is still refused and asked about.
+auto MailPinCarriesOver(const QString& trusted_host, const QString& other_host,
+                        const QString& other_pin) -> bool;
+
 /// Whether @p step may be left forwards.
 auto MailSetupCanAdvance(MailSetupStep step, const MailSetupState& state)
     -> bool;

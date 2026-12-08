@@ -363,6 +363,13 @@ auto MailAccountProblems(const MailAccountConfig& account,
   return problems;
 }
 
+auto MailPinCarriesOver(const QString& trusted_host, const QString& other_host,
+                        const QString& other_pin) -> bool {
+  const auto host = trusted_host.trimmed();
+  return !host.isEmpty() && other_pin.isEmpty() &&
+         host.compare(other_host.trimmed(), Qt::CaseInsensitive) == 0;
+}
+
 auto MailSetupChecksPassed(const MailSetupState& state) -> bool {
   const auto& account = state.account;
   if (!account.imap.enabled && !account.smtp.enabled) return false;

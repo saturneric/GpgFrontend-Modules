@@ -987,6 +987,12 @@ void EMailAccountWizard::on_check_finished(bool imap,
       const auto host = fields(imap).host->text().trimmed();
       (imap ? imap_pin_host_ : smtp_pin_host_) = host;
       (imap ? imap_pin_ : smtp_pin_) = pin;
+      // One machine serving both is not asked about twice.
+      if (MailPinCarriesOver(host, fields(!imap).host->text(),
+                             imap ? smtp_pin_ : imap_pin_)) {
+        (imap ? smtp_pin_host_ : imap_pin_host_) = host;
+        (imap ? smtp_pin_ : imap_pin_) = pin;
+      }
       checked_ = build_account().ToJson();
 
       // Asked again at once, now with the certificate trusted.

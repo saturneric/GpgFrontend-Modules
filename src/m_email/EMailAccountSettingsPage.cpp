@@ -1013,6 +1013,13 @@ void EMailAccountSettingsPage::on_test_finished(
       auto& account = accounts_[index];
       (imap ? account.imap : account.smtp).pinned_cert_sha256 = pin;
       (imap ? tested_.imap : tested_.smtp).pinned_cert_sha256 = pin;
+      // Unless one machine serves both: then it is not asked about twice.
+      auto& other = imap ? account.smtp : account.imap;
+      if (MailPinCarriesOver((imap ? account.imap : account.smtp).host,
+                             other.host, other.pinned_cert_sha256)) {
+        other.pinned_cert_sha256 = pin;
+        (imap ? tested_.smtp : tested_.imap).pinned_cert_sha256 = pin;
+      }
       dirty_ = true;
 
       c.status->Set(

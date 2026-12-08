@@ -451,6 +451,18 @@ TEST(EMailAccountSetupTest, AStoppedCheckIsNeverAPass) {
   EXPECT_TRUE(MailSetupCanAdvance(MailSetupStep::kCHECK, state));
 }
 
+// A certificate trusted for receiving is not asked about again for sending
+// when one host serves both; another host, or one already pinned, is asked.
+TEST(EMailAccountSetupTest, APinCarriesOverOnlyToTheSameUnpinnedHost) {
+  EXPECT_TRUE(
+      MailPinCarriesOver(u"mail.example.org"_s, u"Mail.Example.org "_s, {}));
+  EXPECT_FALSE(
+      MailPinCarriesOver(u"imap.example.org"_s, u"smtp.example.org"_s, {}));
+  EXPECT_FALSE(MailPinCarriesOver(u"mail.example.org"_s, u"mail.example.org"_s,
+                                  u"ab12"_s));
+  EXPECT_FALSE(MailPinCarriesOver({}, {}, {}));
+}
+
 TEST(EMailAccountSetupTest, ADirectionNotUsedNeedsNoCheck) {
   MailSetupState state;
   state.account = Account(u"new"_s, u"a@example.org"_s);
