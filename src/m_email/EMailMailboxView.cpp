@@ -100,7 +100,7 @@ class MailboxTable : public QTreeView {
     if (mime == nullptr) return;
     auto* drag = new QDrag(this);
     drag->setMimeData(mime);
-    drag->setPixmap(QIcon(":/icons/email.png").pixmap(32));
+    drag->setPixmap(QIcon(kEMailIconEnvelope).pixmap(32));
     drag->exec(Qt::CopyAction);
   }
 };
@@ -735,7 +735,8 @@ auto EMailMailboxView::build_error_bar() -> QWidget* {
   row->setContentsMargins(2, 0, 2, 0);
   row->setSpacing(6);
   error_icon_ = new QLabel(error_bar_);
-  error_icon_->setPixmap(QIcon(":/icons/warning.png").pixmap(16, 16));
+  const auto extent = EMailIconExtent(this);
+  error_icon_->setPixmap(QIcon(kEMailIconCaveat).pixmap(extent, extent));
   error_text_ = new QLabel(error_bar_);
   error_text_->setTextFormat(Qt::PlainText);
   error_text_->setWordWrap(true);
@@ -781,7 +782,7 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
   // Hides the folder list; with it hidden, names the folder and lists the
   // folders in its menu.
   folders_button_ = new QToolButton(bar);
-  folders_button_->setIcon(QIcon(":/icons/folder.png"));
+  folders_button_->setIcon(QIcon(kEMailIconFolder));
   folders_button_->setAutoRaise(true);
   folders_button_->setToolButtonStyle(Qt::ToolButtonIconOnly);
   folders_menu_ = new QMenu(folders_button_);
@@ -818,15 +819,14 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
          "filters the messages already listed; Enter asks the server, which "
          "also searches body:. Escape clears it."));
   search_edit_->setClearButtonEnabled(true);
-  search_edit_->addAction(QIcon(":/icons/search.png"),
-                          QLineEdit::LeadingPosition);
+  search_edit_->addAction(QIcon(kEMailIconSearch), QLineEdit::LeadingPosition);
   // Common terms to tick, rather than to remember how to type.
   filter_menu_ = new QMenu(search_edit_);
   connect(filter_menu_, &QMenu::aboutToShow, this, [this]() {
     filter_menu_->clear();
     fill_filter_menu(filter_menu_);
   });
-  auto* filter = search_edit_->addAction(QIcon(":/icons/filter.png"),
+  auto* filter = search_edit_->addAction(QIcon(kEMailIconFilter),
                                          QLineEdit::TrailingPosition);
   filter->setToolTip(tr("Show Only..."));
   connect(filter, &QAction::triggered, this, [this]() {
@@ -853,7 +853,7 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
             }
           });
 
-  write_button_ = new QPushButton(QIcon(":/icons/email.png"), tr("Write"), bar);
+  write_button_ = new QPushButton(QIcon(kEMailIconWrite), tr("Write"), bar);
   write_button_->setToolTip(tr("Write a new message in a tab of its own"));
   connect(write_button_, &QPushButton::clicked, this,
           &EMailMailboxView::write_message);
@@ -874,12 +874,19 @@ auto EMailMailboxView::build_toolbar() -> QWidget* {
     fill_view_menu(more_menu_->addMenu(tr("View")));
   });
   more_button_ = new QToolButton(bar);
-  more_button_->setText(QStringLiteral("⋯"));
+  more_button_->setIcon(QIcon(kEMailIconMore));
   more_button_->setAutoRaise(true);
   more_button_->setPopupMode(QToolButton::InstantPopup);
   more_button_->setMenu(more_menu_);
   more_button_->setToolTip(tr("More"));
   more_button_->setAccessibleName(more_button_->toolTip());
+
+  // One icon size across the bar, whatever each button's own default.
+  const auto extent = EMailButtonIconExtent(this);
+  for (auto* button : std::initializer_list<QAbstractButton*>{
+           folders_button_, write_button_, refresh_button_, more_button_}) {
+    button->setIconSize(QSize(extent, extent));
+  }
 
   row->addWidget(folders_button_);
   row->addWidget(search_edit_, 1);
@@ -956,8 +963,7 @@ auto EMailMailboxView::build_details_pane() -> QWidget* {
 void EMailMailboxView::apply_colors() {
   auto tint = gf::ui::MutedColor(this);
   tint.setAlpha(140);
-  empty_icon_->setPixmap(EMailTintedPixmap(
-      QIcon::fromTheme("mail-unread", QIcon(":/icons/inbox.png")), 48, tint));
+  empty_icon_->setPixmap(EMailTintedPixmap(QIcon(kEMailIconInbox), 48, tint));
 
   for (auto* label : {empty_text_, list_notice_, details_notice_, page_label_,
                       counts_label_, status_label_}) {
@@ -1290,11 +1296,10 @@ void EMailMailboxView::refresh_or_stop() {
 
 void EMailMailboxView::sync_refresh_button() {
   if (busy_) {
-    refresh_button_->setIcon(QIcon(":/icons/button_cancel.png"));
+    refresh_button_->setIcon(QIcon(kEMailIconStop));
     refresh_button_->setToolTip(tr("Stop"));
   } else {
-    refresh_button_->setIcon(
-        QIcon::fromTheme("view-refresh", QIcon(":/icons/refresh.png")));
+    refresh_button_->setIcon(QIcon(kEMailIconRefresh));
     refresh_button_->setToolTip(
         tr("Check for New Mail (%1)")
             .arg(QKeySequence(Qt::Key_F5).toString(QKeySequence::NativeText)));
@@ -2726,8 +2731,7 @@ void EMailMailboxView::build_actions() {
     message_view_->addAction(action);
   };
 
-  open_action_ =
-      new QAction(QIcon(":/icons/email-open.png"), tr("Open in Tab"), this);
+  open_action_ = new QAction(QIcon(kEMailIconOpenTab), tr("Open in Tab"), this);
   add(open_action_,
       {QKeySequence(Qt::Key_Return), QKeySequence(Qt::Key_Enter)});
   connect(open_action_, &QAction::triggered, this,
@@ -2738,7 +2742,7 @@ void EMailMailboxView::build_actions() {
   connect(seen_action_, &QAction::triggered, this,
           &EMailMailboxView::toggle_seen);
 
-  flag_action_ = new QAction(QIcon(":/icons/flag.png"), tr("Flag"), this);
+  flag_action_ = new QAction(QIcon(kEMailIconFlag), tr("Flag"), this);
   add(flag_action_, {QKeySequence(Qt::Key_S)});
   connect(flag_action_, &QAction::triggered, this,
           &EMailMailboxView::toggle_flagged);
@@ -2750,12 +2754,11 @@ void EMailMailboxView::build_actions() {
 
   // Only to the folders the server itself names: nothing is guessed.
   trash_action_ =
-      new QAction(QIcon(":/icons/trash.png"), tr("Move to Trash"), this);
+      new QAction(QIcon(kEMailIconTrash), tr("Move to Trash"), this);
   add(trash_action_, {QKeySequence(QKeySequence::Delete)});
   connect(trash_action_, &QAction::triggered, this,
           [this]() { move_selected(true); });
-  archive_action_ =
-      new QAction(QIcon(":/icons/archive.png"), tr("Archive"), this);
+  archive_action_ = new QAction(QIcon(kEMailIconArchive), tr("Archive"), this);
   add(archive_action_, {QKeySequence(Qt::Key_E)});
   connect(archive_action_, &QAction::triggered, this,
           [this]() { move_selected(false); });
@@ -2781,8 +2784,7 @@ void EMailMailboxView::build_actions() {
       add_derive(tr("Forward"), QKeySequence(Qt::CTRL | Qt::Key_L),
                  EMailReplyMode::kFORWARD);
 
-  send_draft_action_ =
-      new QAction(QIcon(":/icons/export-email.png"), tr("Send..."), this);
+  send_draft_action_ = new QAction(QIcon(kEMailIconSend), tr("Send..."), this);
   connect(send_draft_action_, &QAction::triggered, this,
           &EMailMailboxView::send_draft);
 

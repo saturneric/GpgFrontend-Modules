@@ -45,6 +45,7 @@
 #include <array>
 #include <functional>
 
+#include "EMailIcons.h"
 #include "GFModule.h"
 #include "GFModuleTheme.h"
 #include "GFSDKUI.h"
@@ -269,6 +270,20 @@ inline auto EMailTintedBanner(QWidget* parent, const QColor& tint,
   banner->setFrameShape(QFrame::NoFrame);
   EMailTintBanner(banner, tint, strength);
   return banner;
+}
+
+/// The one size of the Mailbox's small glyphs: rows, column heads, folders
+/// and the card. Every glyph of the set is drawn alike, so one size is enough
+/// for them to read as one set.
+inline auto EMailIconExtent(const QWidget* w) -> int {
+  const auto* style = w != nullptr ? w->style() : QApplication::style();
+  return style->pixelMetric(QStyle::PM_SmallIconSize, nullptr, w);
+}
+
+/// And of the glyphs on the Mailbox's buttons.
+inline auto EMailButtonIconExtent(const QWidget* w) -> int {
+  const auto* style = w != nullptr ? w->style() : QApplication::style();
+  return style->pixelMetric(QStyle::PM_ButtonIconSize, nullptr, w);
 }
 
 /// One of this module's own settings -- the Host keeps them in the module's

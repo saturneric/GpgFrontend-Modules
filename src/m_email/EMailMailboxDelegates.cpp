@@ -48,8 +48,8 @@ using CheckState = EMailRowCheck::State;
 /// The gap between the two lines of a row, and around them.
 constexpr int kLineGap = 2;
 constexpr int kRowPadding = 5;
-/// The marks' size and the space between them.
-constexpr int kGlyph = 14;
+/// The space between the marks. Their size is EMailIconExtent(), the same as
+/// every glyph beside them.
 constexpr int kGlyphGap = 4;
 
 /// The tone a protection mark is written in: what checking it found.
@@ -79,22 +79,22 @@ auto ProtectionIconPath(const QModelIndex& index) -> QString {
   switch (static_cast<EMailListedProtection>(
       index.data(Model::kProtectionRole).toInt())) {
     case EMailListedProtection::kENCRYPTED:
-      return state == CheckState::kCAN_DECRYPT ? u":/icons/unlock.png"_s
-                                               : u":/icons/lock.png"_s;
+      return state == CheckState::kCAN_DECRYPT ? kEMailIconDecryptable
+                                               : kEMailIconEncrypted;
     case EMailListedProtection::kSIGNED:
       switch (state) {
         case CheckState::kGOOD:
-          return u":/icons/check.png"_s;
+          return kEMailIconGood;
         case CheckState::kBAD:
-          // Filled, so a forgery does not look like a key that is only
-          // missing; the colour says it again.
-          return u":/icons/warning-filling.png"_s;
+          // A shape of its own, so a forgery does not look like a key that
+          // is only missing; the colour says it again.
+          return kEMailIconBad;
         case CheckState::kKEY_MISSING:
         case CheckState::kCAVEAT:
         case CheckState::kERROR:
-          return u":/icons/warning.png"_s;
+          return kEMailIconCaveat;
         default:
-          return u":/icons/signature.png"_s;
+          return kEMailIconSigned;
       }
     case EMailListedProtection::kINLINE:
     case EMailListedProtection::kNONE:
@@ -144,12 +144,12 @@ auto EMailSelectableIcon(const QString& path, const QColor& selected) -> QIcon {
 auto EMailMailboxProxy::headerData(int section, Qt::Orientation orientation,
                                    int role) const -> QVariant {
   if (orientation == Qt::Horizontal && section == Model::kPROTECTION) {
-    if (role == Qt::DecorationRole) return QIcon(u":/icons/lock.png"_s);
+    if (role == Qt::DecorationRole) return QIcon(kEMailIconEncrypted);
     if (role == Qt::DisplayRole) return QString();
   }
   if (orientation == Qt::Horizontal && section == Model::kATTACHMENT &&
       role == Qt::DecorationRole) {
-    return QIcon(u":/icons/attachment.png"_s);
+    return QIcon(kEMailIconAttachment);
   }
   return EMailMessageFilterProxy::headerData(section, orientation, role);
 }
@@ -250,7 +250,7 @@ void EMailMailboxDelegate::initStyleOption(QStyleOptionViewItem* option,
     case Model::kATTACHMENT:
       if (index.data(Model::kAttachmentRole).toBool()) {
         option->features |= QStyleOptionViewItem::HasDecoration;
-        option->icon = icon(u":/icons/attachment.png"_s);
+        option->icon = icon(kEMailIconAttachment);
         option->decorationAlignment = Qt::AlignCenter;
       }
       break;
@@ -283,7 +283,7 @@ void EMailMailboxDelegate::paint_status(QPainter* painter,
 
   const auto selected = (option.state & QStyle::State_Selected) != 0;
   const auto rect = option.rect.adjusted(4, 0, -2, 0);
-  const int glyph = qMin(rect.height() - 4, kGlyph);
+  const int glyph = qMin(rect.height() - 4, EMailIconExtent(owner_));
   int x = rect.left();
 
   painter->save();
@@ -303,11 +303,11 @@ void EMailMailboxDelegate::paint_status(QPainter* painter,
     icon(path).paint(painter, target, Qt::AlignCenter, mode);
     x += glyph + 3;
   };
-  if (index.data(Model::kFlaggedRole).toBool()) mark(u":/icons/flag.png"_s);
+  if (index.data(Model::kFlaggedRole).toBool()) mark(kEMailIconFlag);
   if (index.data(Model::kInTabRole).toBool()) {
-    mark(u":/icons/email-open.png"_s);
+    mark(kEMailIconOpened);
   } else if (index.data(Model::kAnsweredRole).toBool()) {
-    mark(u":/icons/reply.png"_s);
+    mark(kEMailIconReplied);
   }
   painter->restore();
 }
@@ -334,30 +334,31 @@ auto EMailMailboxDelegate::paint_marks(QPainter* painter,
   const auto selected = (option.state & QStyle::State_Selected) != 0;
   QList<QIcon> marks;
   if (index.data(Model::kFlaggedRole).toBool()) {
-    marks << icon(u":/icons/flag.png"_s);
+    marks << icon(kEMailIconFlag);
   }
   if (index.data(Model::kInTabRole).toBool()) {
-    marks << icon(u":/icons/email-open.png"_s);
+    marks << icon(kEMailIconOpened);
   } else if (index.data(Model::kAnsweredRole).toBool()) {
-    marks << icon(u":/icons/reply.png"_s);
+    marks << icon(kEMailIconReplied);
   }
   if (const auto glyph = protection_icon(index); !glyph.isNull()) {
     marks << glyph;
   }
   if (index.data(Model::kAttachmentRole).toBool()) {
-    marks << icon(u":/icons/attachment.png"_s);
+    marks << icon(kEMailIconAttachment);
   }
 
   const auto mode = selected ? QIcon::Selected : QIcon::Normal;
+  const int glyph = EMailIconExtent(owner_);
   int x = right;
   for (auto it = marks.crbegin(); it != marks.crend(); ++it) {
-    x -= kGlyph;
+    x -= glyph;
     // Placed left to right, then mirrored for a right-to-left layout; the
     // glyphs themselves are not.
     it->paint(
         painter,
         QStyle::visualRect(option.direction, option.rect,
-                           QRect(x, center_y - (kGlyph / 2), kGlyph, kGlyph)),
+                           QRect(x, center_y - (glyph / 2), glyph, glyph)),
         Qt::AlignCenter, mode);
     x -= kGlyphGap;
   }

@@ -120,8 +120,7 @@ void EMailFolderTree::rebuild() {
   const QSignalBlocker blocker(this);
   clear();
   const auto selected = palette().color(QPalette::HighlightedText);
-  const auto folder_icon =
-      EMailSelectableIcon(u":/icons/folder.png"_s, selected);
+  const auto folder_icon = EMailSelectableIcon(kEMailIconFolder, selected);
 
   // Nested as the server names them: "Work/Projects" under "Work", which
   // the server may list or not.
@@ -157,10 +156,15 @@ void EMailFolderTree::rebuild() {
     // Every folder has an icon, so the names line up.
     if (folder.is_inbox) {
       item->setText(0, tr("Inbox"));
-      item->setIcon(0, EMailSelectableIcon(u":/icons/inbox.png"_s, selected));
+      item->setIcon(0, EMailSelectableIcon(kEMailIconInbox, selected));
+    } else if (folder.is_drafts) {
+      item->setIcon(0, EMailSelectableIcon(kEMailIconDrafts, selected));
     } else if (folder.is_sent) {
-      item->setIcon(
-          0, EMailSelectableIcon(u":/icons/email-check.png"_s, selected));
+      item->setIcon(0, EMailSelectableIcon(kEMailIconSend, selected));
+    } else if (folder.is_archive) {
+      item->setIcon(0, EMailSelectableIcon(kEMailIconArchive, selected));
+    } else if (folder.is_trash) {
+      item->setIcon(0, EMailSelectableIcon(kEMailIconTrash, selected));
     }
     if (folder.path == current_) current = item;
   }
@@ -171,7 +175,7 @@ void EMailFolderTree::rebuild() {
     heading->setText(0, tr("Saved Searches"));
     heading->setFlags(Qt::ItemIsEnabled);
     const auto search_icon =
-        EMailSelectableIcon(u":/icons/search.png"_s, selected);
+        EMailSelectableIcon(kEMailIconSavedSearch, selected);
     for (const auto& search : searches_) {
       auto* item = new QTreeWidgetItem(heading);
       item->setText(0, search.name);
@@ -278,10 +282,9 @@ void EMailFolderTree::context_menu(const QPoint& pos) {
     read->setEnabled(!unseen_ || unseen_(path) != 0);
     connect(read, &QAction::triggered, this,
             [this, path]() { emit SignalMarkFolderRead(path); });
-    connect(
-        menu.addAction(QIcon(":/icons/search.png"), tr("Search This Folder")),
-        &QAction::triggered, this,
-        [this, path]() { emit SignalSearchFolder(path); });
+    connect(menu.addAction(QIcon(kEMailIconSearch), tr("Search This Folder")),
+            &QAction::triggered, this,
+            [this, path]() { emit SignalSearchFolder(path); });
   }
   menu.exec(viewport()->mapToGlobal(pos));
 }

@@ -30,6 +30,7 @@
 
 #include <QLocale>
 
+#include "EMailIcons.h"
 #include "EMailModel.h"
 #include "EMailViewLayout.h"
 
@@ -285,12 +286,22 @@ TEST(EMailViewLayoutTest, TheSecurityStatusSaysOnlyWhatIsKnown) {
       u"Signing key not authorized"_s);
   EXPECT_EQ(EMailSecurityStatus(EMailBadgeState::kNOT_PROTECTED, false).text,
             u"Not signed or encrypted"_s);
-  // A verdict against the signature never wears the signature's icon.
+  // A verdict against the signature never wears the signature's icon, and a
+  // bad one wears a shape of its own.
   for (const auto badge :
-       {EMailBadgeState::kSIGNED_BAD, EMailBadgeState::kSIGNED_ERROR,
+       {EMailBadgeState::kSIGNED_ERROR,
         EMailBadgeState::kSIGNED_UNAUTHORIZED_KEY,
         EMailBadgeState::kSIGNED_MISMATCH, EMailBadgeState::kMALFORMED}) {
-    EXPECT_EQ(EMailSecurityStatus(badge, false).icon, u":/icons/warning.png"_s);
+    EXPECT_EQ(EMailSecurityStatus(badge, false).icon,
+              QString(kEMailIconCaveat));
+  }
+  EXPECT_EQ(EMailSecurityStatus(EMailBadgeState::kSIGNED_BAD, false).icon,
+            QString(kEMailIconBad));
+  // Every status is drawn from the Mailbox's one set.
+  for (int b = 0; b <= static_cast<int>(EMailBadgeState::kSIGNED_BAD); ++b) {
+    const auto icon =
+        EMailSecurityStatus(static_cast<EMailBadgeState>(b), false).icon;
+    EXPECT_TRUE(icon.startsWith(u":/icons/mail/"_s)) << icon.toStdString();
   }
 }
 

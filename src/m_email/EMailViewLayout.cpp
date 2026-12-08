@@ -32,6 +32,7 @@
 #include <QLocale>
 #include <algorithm>
 
+#include "EMailIcons.h"
 #include "EMailModel.h"
 
 using namespace Qt::StringLiterals;
@@ -115,13 +116,13 @@ auto EMailSecurityStatus(EMailBadgeState badge, bool encrypted)
   // Translated under the view's own context, spelled out at every call so
   // lupdate sees each one: these are the view's strings, moved here only so
   // they can be checked.
-  const auto warning = u":/icons/warning.png"_s;
-  const auto signature = u":/icons/signature.png"_s;
+  const QString warning = kEMailIconCaveat;
+  const QString signature = kEMailIconSigned;
 
   switch (badge) {
     case EMailBadgeState::kENCRYPTED_ONLY:
       return {QCoreApplication::translate("EMailPageView", "Encrypted"),
-              u":/icons/lock.png"_s};
+              kEMailIconEncrypted};
     case EMailBadgeState::kSIGNED_UNVERIFIED:
       // What is actually known at this point: the message CARRIES a
       // signature. Whether it is any good is a separate question that has
@@ -137,7 +138,7 @@ auto EMailSecurityStatus(EMailBadgeState badge, bool encrypted)
                               "EMailPageView", "Encrypted, signature verified")
                         : QCoreApplication::translate("EMailPageView",
                                                       "Signature verified"),
-              signature};
+              kEMailIconGood};
     case EMailBadgeState::kSIGNED_PARTIAL:
       return {
           QCoreApplication::translate("EMailPageView", "Only partly signed"),
@@ -156,7 +157,7 @@ auto EMailSecurityStatus(EMailBadgeState badge, bool encrypted)
               warning};
     case EMailBadgeState::kSIGNED_BAD:
       return {QCoreApplication::translate("EMailPageView", "Bad signature"),
-              warning};
+              kEMailIconBad};
     case EMailBadgeState::kSIGNED_UNAUTHORIZED_KEY:
       return {QCoreApplication::translate("EMailPageView",
                                           "Signing key not authorized"),
@@ -180,7 +181,7 @@ auto EMailSecurityStatus(EMailBadgeState badge, bool encrypted)
   }
   return {
       QCoreApplication::translate("EMailPageView", "Not signed or encrypted"),
-      u":/icons/email.png"_s};
+      kEMailIconEnvelope};
 }
 
 auto EMailRowCheckFor(const EMailVerificationResult& result) -> EMailRowCheck {

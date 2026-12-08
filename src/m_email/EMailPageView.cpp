@@ -703,16 +703,12 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   // shortcut works wherever the command is currently shown -- on the row, or
   // in a menu. Buttons and menus show the same actions; nothing is a copy.
   //
-  // Icons come from the desktop theme where there is one, because these
-  // actions have long-settled, instantly recognisable icons that no bundled
-  // substitute would improve on. The bundled files are the fallback for the
-  // platforms that have no icon theme at all.
-  const auto make_command = [this](const QString& theme_icon,
-                                   const QString& fallback_icon,
-                                   const QString& text, const QString& tip,
+  // Icons are the module's own set, as in the Mailbox: a desktop theme's
+  // glyphs would sit beside them in another hand and at another size.
+  const auto make_command = [this](const char* icon, const QString& text,
+                                   const QString& tip,
                                    const QKeySequence& shortcut) {
-    auto* action = new QAction(
-        QIcon::fromTheme(theme_icon, QIcon(fallback_icon)), text, this);
+    auto* action = new QAction(QIcon(icon), text, this);
     // The key and the sentence advertising it are set together, so they
     // cannot drift apart. A shortcut nothing mentions is a shortcut only the
     // person who wrote it knows about.
@@ -726,9 +722,12 @@ auto EMailPageView::build_message_surface() -> QWidget* {
     addAction(action);
     return action;
   };
-  const auto make_button = [this, body_row](QAction* action) {
+  const auto icon_size =
+      QSize(EMailButtonIconExtent(this), EMailButtonIconExtent(this));
+  const auto make_button = [this, body_row, icon_size](QAction* action) {
     auto* button = new QToolButton(this);
     button->setDefaultAction(action);
+    button->setIconSize(icon_size);
     button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     button->setAutoRaise(true);
     button->setVisible(false);
@@ -738,32 +737,30 @@ auto EMailPageView::build_message_surface() -> QWidget* {
 
   // Message-level actions. Each produces a NEW document in a new tab; none of
   // them writes to this one.
-  reply_act_ = make_command(u"mail-reply-sender"_s, ":/icons/reply.png",
-                            tr("Reply"), tr("Write a reply to the sender."),
+  reply_act_ = make_command(kEMailIconReply, tr("Reply"),
+                            tr("Write a reply to the sender."),
                             QKeySequence(Qt::CTRL | Qt::Key_R));
   reply_all_act_ = make_command(
-      u"mail-reply-all"_s, ":/icons/reply-all.png", tr("Reply All"),
+      kEMailIconReplyAll, tr("Reply All"),
       tr("Write a reply to the sender and everyone else who was addressed. "
          "Blind recipients are not included."),
       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_R));
-  forward_act_ =
-      make_command(u"mail-forward"_s, ":/icons/redo.png", tr("Forward"),
-                   tr("Pass this message on, with its attachments."),
-                   QKeySequence(Qt::CTRL | Qt::Key_L));
-  send_act_ =
-      make_command(u"mail-send"_s, ":/icons/export-email.png", tr("Send..."),
-                   tr("Send this message through a configured "
-                      "mail account."),
-                   QKeySequence(Qt::CTRL | Qt::Key_Return));
+  forward_act_ = make_command(kEMailIconForward, tr("Forward"),
+                              tr("Pass this message on, with its attachments."),
+                              QKeySequence(Qt::CTRL | Qt::Key_L));
+  send_act_ = make_command(kEMailIconSend, tr("Send..."),
+                           tr("Send this message through a configured "
+                              "mail account."),
+                           QKeySequence(Qt::CTRL | Qt::Key_Return));
   // The attachment menu's Attach is this same action, so the row and the
   // menu cannot disagree about it.
   attachment_attach_act_ = make_command(
-      u"mail-attachment"_s, ":/icons/attachment.png", tr("Attach File..."),
+      kEMailIconAttachment, tr("Attach File..."),
       tr("Add one or more files to this message. Files can also be dropped "
          "onto the message."),
       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
   details_act_ = make_command(
-      u"dialog-information"_s, ":/icons/detail.png",
+      kEMailIconInfo,
       // The ellipsis is doing its usual job: this opens a window rather than
       // changing anything here.
       tr("Details..."),
@@ -771,13 +768,13 @@ auto EMailPageView::build_message_surface() -> QWidget* {
          "structure and its headers."),
       QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
   forensic_act_ = make_command(
-      u"object-locked"_s, ":/icons/read-only.png", tr("Read-only"),
+      kEMailIconReadOnly, tr("Read-only"),
       tr("Lock this message so it cannot be edited or rewritten. Reply and "
          "Forward still work and produce new messages."),
       QKeySequence());
   forensic_act_->setCheckable(true);
   save_draft_act_ = make_command(
-      u"document-save"_s, ":/icons/save.png", tr("Save Draft to Mailbox"),
+      kEMailIconSave, tr("Save Draft to Mailbox"),
       tr("Keep the message as it is now in the Drafts folder of a mail "
          "account, in place of the copy saved there before. The server "
          "stores what the message holds: encrypt it first to keep it "
@@ -815,8 +812,8 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   // attachments to operate on. Built here, filled in with the section below.
   attachment_menu_ = new QMenu(this);
   attachments_button_ = new QToolButton(this);
-  attachments_button_->setIcon(
-      QIcon::fromTheme(u"mail-attachment"_s, QIcon(":/icons/attachment.png")));
+  attachments_button_->setIcon(QIcon(kEMailIconAttachment));
+  attachments_button_->setIconSize(icon_size);
   attachments_button_->setText(tr("Attachments"));
   attachments_button_->setToolTip(tr("Open, save and manage attachments"));
   attachments_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -840,8 +837,8 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   more_button_ = new QToolButton(this);
   more_button_->setText(tr("More"));
   more_button_->setToolTip(tr("More actions for this message"));
-  more_button_->setIcon(
-      QIcon::fromTheme(u"view-more"_s, QIcon(":/icons/detail.png")));
+  more_button_->setIcon(QIcon(kEMailIconMore));
+  more_button_->setIconSize(icon_size);
   more_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   more_button_->setAutoRaise(true);
   more_button_->setPopupMode(QToolButton::InstantPopup);
@@ -873,6 +870,7 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   security_button_->setVisible(false);
   security_button_->setAutoRaise(true);
   security_button_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+  security_button_->setIconSize(icon_size);
   // The whole control opens the menu: what a message IS and what can be done
   // about it are the same question, so there is no separate arrow to find.
   security_button_->setPopupMode(QToolButton::InstantPopup);
@@ -977,9 +975,9 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   };
 
   attachment_icon_ = new QLabel(this);
+  const auto extent = EMailIconExtent(this);
   attachment_icon_->setPixmap(
-      QIcon::fromTheme(u"mail-attachment"_s, QIcon(":/icons/attachment.png"))
-          .pixmap(16, 16));
+      QIcon(kEMailIconAttachment).pixmap(extent, extent));
 
   attachment_title_ = new QLabel(tr("Attachments"), this);
   {
@@ -1018,23 +1016,20 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   // so this bar is information only and never repeats them. Open acts on one
   // part, Save on the parts the user can see chosen, Save All on every one.
   attachment_open_act_ = attachment_menu_->addAction(tr("Open"));
-  attachment_save_act_ = attachment_menu_->addAction(
-      QIcon::fromTheme(u"document-save"_s, QIcon(":/icons/filesave.png")),
-      tr("Save..."));
+  attachment_save_act_ =
+      attachment_menu_->addAction(QIcon(kEMailIconDownload), tr("Save..."));
   attachment_save_act_->setToolTip(
       tr("Write the selected attachments to a folder."));
-  attachment_save_all_act_ = attachment_menu_->addAction(
-      QIcon::fromTheme(u"document-save-all"_s, QIcon(":/icons/save-all.png")),
-      tr("Save All..."));
+  attachment_save_all_act_ =
+      attachment_menu_->addAction(QIcon(kEMailIconSaveAll), tr("Save All..."));
   attachment_save_all_act_->setToolTip(tr("Write every attachment to a folder."));
   attachment_edit_separator_ = attachment_menu_->addSeparator();
   attachment_menu_->addAction(attachment_attach_act_);
   // Removing takes a part out of the message being composed; it deletes
   // nothing on disk, and the wording and icon both stay away from suggesting
   // it does.
-  attachment_remove_act_ = attachment_menu_->addAction(
-      QIcon::fromTheme(u"list-remove"_s, QIcon(":/icons/remove.png")),
-      tr("Remove"));
+  attachment_remove_act_ =
+      attachment_menu_->addAction(QIcon(kEMailIconRemove), tr("Remove"));
   attachment_remove_act_->setToolTip(
       tr("Take the selected attachments out of this message."));
   attachment_menu_->setToolTipsVisible(true);
@@ -1252,12 +1247,12 @@ void EMailPageView::apply_content_lock() {
   // The icon travels with the wording: the same reason, said twice, so the
   // state is recognisable before the sentence is read.
   QString notice;
-  QString icon;
+  const char* icon = nullptr;
   switch (reason) {
     case EMailLockReason::kNONE:
       break;
     case EMailLockReason::kFORENSIC:
-      icon = ":/icons/read-only.png";
+      icon = kEMailIconReadOnly;
       notice =
           tr("This message is open for inspection only. It cannot be edited or "
              "rewritten; Reply and Forward still work, and produce new "
@@ -1266,18 +1261,18 @@ void EMailPageView::apply_content_lock() {
     case EMailLockReason::kPROTECTED:
       switch (security_state_) {
         case EMailSecurityState::kENCRYPTED:
-          icon = ":/icons/lock.png";
+          icon = kEMailIconEncrypted;
           notice =
               tr("This message is encrypted. Decrypt it before editing it.");
           break;
         case EMailSecurityState::kSIGNED_ENCRYPTED:
-          icon = ":/icons/lock.png";
+          icon = kEMailIconEncrypted;
           notice = tr(
               "This message is encrypted and signed. Decrypt it, then remove "
               "the signature, before editing it.");
           break;
         default:
-          icon = ":/icons/signature.png";
+          icon = kEMailIconSigned;
           notice =
               tr("This message is signed. Remove the signature before editing "
                  "it. An edit under a signature reads as a forgery.");
@@ -1309,7 +1304,7 @@ void EMailPageView::apply_content_lock() {
   apply_render_toggle(locked);
 
   if (!locked && body_is_html_) {
-    icon = ":/icons/code.png";
+    icon = kEMailIconCode;
     notice = html_notice;
   }
 
@@ -1320,8 +1315,9 @@ void EMailPageView::apply_content_lock() {
   }
 
   if (locked_notice_ != nullptr) locked_notice_->setText(notice);
-  if (locked_banner_icon_ != nullptr && !icon.isEmpty()) {
-    locked_banner_icon_->setPixmap(QIcon(icon).pixmap(16, 16));
+  if (locked_banner_icon_ != nullptr && icon != nullptr) {
+    const auto extent = EMailIconExtent(this);
+    locked_banner_icon_->setPixmap(QIcon(icon).pixmap(extent, extent));
   }
   if (locked_banner_ != nullptr) {
     locked_banner_->setVisible(!notice.isEmpty());
@@ -1830,7 +1826,7 @@ auto EMailPageView::build_locked_panel() -> QWidget* {
 
   auto* icon = new QLabel(panel);
   icon->setAlignment(Qt::AlignCenter);
-  icon->setPixmap(QIcon(":/icons/lock.png").pixmap(48, 48));
+  icon->setPixmap(QIcon(kEMailIconEncrypted).pixmap(48, 48));
   layout->addWidget(icon);
 
   locked_heading_ = new QLabel(tr("This message is encrypted"), panel);
@@ -1861,7 +1857,7 @@ auto EMailPageView::build_locked_panel() -> QWidget* {
   auto* row = new QHBoxLayout();
   row->addStretch();
   locked_decrypt_button_ =
-      new QPushButton(QIcon(":/icons/unlock.png"), tr("Decrypt"), panel);
+      new QPushButton(QIcon(kEMailIconUnlock), tr("Decrypt"), panel);
   row->addWidget(locked_decrypt_button_);
   row->addStretch();
   layout->addLayout(row);
@@ -2918,8 +2914,8 @@ void EMailPageView::refresh_attachments() {
 
     // A key is not a document and the action it affords is a different one, so
     // telling them apart should not take a reading of the type column.
-    item->setIcon(kColName, QIcon(att.is_openpgp_key ? ":/icons/key.png"
-                                                     : ":/icons/misc_doc.png"));
+    item->setIcon(kColName,
+                  QIcon(att.is_openpgp_key ? kEMailIconKey : kEMailIconFile));
 
     // Type and size describe the name; they are not values in their own right.
     item->setText(kColType, att.mime_type);
@@ -3817,7 +3813,8 @@ auto EMailPageView::build_origin_bar() -> QWidget* {
   row->setSpacing(8);
 
   auto* icon = new QLabel(origin_bar_);
-  icon->setPixmap(QIcon(":/icons/inbox.png").pixmap(16, 16));
+  const auto extent = EMailIconExtent(this);
+  icon->setPixmap(QIcon(kEMailIconInbox).pixmap(extent, extent));
   row->addWidget(icon);
 
   const auto follow = [this](const QString& href) {

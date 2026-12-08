@@ -254,7 +254,7 @@ EMailMessageCard::EMailMessageCard(QWidget* parent) : QScrollArea(parent) {
   auto* status = new QHBoxLayout;
   status->setSpacing(6);
   status_icon_ = new QLabel(body_);
-  status_icon_->setFixedSize(16, 16);
+  status_icon_->setFixedSize(EMailIconExtent(this), EMailIconExtent(this));
   status_text_ = value();
   auto font = status_text_->font();
   font.setBold(true);
@@ -270,7 +270,7 @@ EMailMessageCard::EMailMessageCard(QWidget* parent) : QScrollArea(parent) {
   layout->addWidget(keys_box_);
 
   import_button_ = new QPushButton(tr("Import the Signer's Key"), body_);
-  import_button_->setIcon(QIcon(":/icons/key_import.png"));
+  import_button_->setIcon(QIcon(kEMailIconKey));
   import_button_->setToolTip(
       tr("Imports the key that signed this message from the copy the "
          "message carries. Only that key is imported, and nothing is looked "
@@ -618,7 +618,8 @@ void EMailMessageCard::refresh_protection() {
   status_text_->setText(text);
   gf::ui::SetLabelColor(status_text_,
                         EMailToneColor(this, ToneOf(ToneForBadge(badge))));
-  status_icon_->setPixmap(QIcon(status.icon).pixmap(16, 16));
+  const auto extent = EMailIconExtent(this);
+  status_icon_->setPixmap(QIcon(status.icon).pixmap(extent, extent));
 
   ClearLayout(keys_layout_);
   refresh_signers();

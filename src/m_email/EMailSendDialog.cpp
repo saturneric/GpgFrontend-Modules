@@ -158,8 +158,7 @@ auto EMailSendDialog::build_header() -> QWidget* {
   row->setSpacing(10);
 
   auto* icon = new QLabel(header);
-  icon->setPixmap(
-      QIcon::fromTheme("mail-send", QIcon(":/icons/email.png")).pixmap(32, 32));
+  icon->setPixmap(QIcon(kEMailIconSend).pixmap(32, 32));
   icon->setAlignment(Qt::AlignTop);
   row->addWidget(icon);
 
