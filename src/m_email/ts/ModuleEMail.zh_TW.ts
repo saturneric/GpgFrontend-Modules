@@ -405,17 +405,17 @@ Its stored password is forgotten as well. This cannot be undone once you press O
         <translation>連接埠 %1</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1056"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1063"/>
         <source>Receiving server</source>
         <translation>接收伺服器</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1056"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1063"/>
         <source>Sending server</source>
         <translation>傳送伺服器</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1058"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1065"/>
         <source>Trusting one certificate: %1 &amp;nbsp; &lt;a href=&quot;forget&quot;&gt;Stop trusting it&lt;/a&gt;</source>
         <translation>信任一個憑證：%1 &amp;nbsp; &lt;a href=&quot;forget&quot;&gt;停止信任它&lt;/a&gt;</translation>
     </message>
@@ -486,7 +486,7 @@ SHA-256: %2
         <translation type="vanished">信任此憑證？</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1020"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1027"/>
         <source>Certificate trusted for this account. Test again to confirm.</source>
         <translation>已信任此帳戶的憑證。請再次測試以確認。</translation>
     </message>
@@ -543,22 +543,22 @@ SHA-256: %2
         <translation>簽署金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1088"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1095"/>
         <source>None</source>
         <translation>無</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1102"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1109"/>
         <source>%1 (not in this key database)</source>
         <translation>%1 (不在此金鑰資料庫中)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1105"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1112"/>
         <source>%1 (subkey %2)</source>
         <translation>%1 (子金鑰 %2)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1107"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1114"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
@@ -823,30 +823,30 @@ SHA-256: %2
         <translation>已從 %1 的 DNS 找到</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1046"/>
+        <location filename="../EMailAccountWizard.cpp" line="1052"/>
         <source>%1 Added without a working connection.</source>
         <translation>%1 已在沒有可用連線的情況下新增。</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1056"/>
+        <location filename="../EMailAccountWizard.cpp" line="1062"/>
         <source>Not checked.</source>
         <translation>未檢查。</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="889"/>
-        <location filename="../EMailAccountWizard.cpp" line="1032"/>
+        <location filename="../EMailAccountWizard.cpp" line="1038"/>
         <source>Connected</source>
         <translation>已連線</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="790"/>
-        <location filename="../EMailAccountWizard.cpp" line="1074"/>
+        <location filename="../EMailAccountWizard.cpp" line="1080"/>
         <source>Incoming</source>
         <translation>接收</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="795"/>
-        <location filename="../EMailAccountWizard.cpp" line="1081"/>
+        <location filename="../EMailAccountWizard.cpp" line="1087"/>
         <source>Outgoing</source>
         <translation>寄送</translation>
     </message>
@@ -886,22 +886,22 @@ SHA-256: %2
         <translation>檢查已停止，因此未驗證任何項目。</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1044"/>
+        <location filename="../EMailAccountWizard.cpp" line="1050"/>
         <source>Could not connect. Added without a working connection.</source>
         <translation>無法連線。已新增，但沒有可用的連線。</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1052"/>
+        <location filename="../EMailAccountWizard.cpp" line="1058"/>
         <source>Not verified: the check was stopped.</source>
         <translation>未驗證：檢查已停止。</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1066"/>
+        <location filename="../EMailAccountWizard.cpp" line="1072"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1068"/>
+        <location filename="../EMailAccountWizard.cpp" line="1074"/>
         <source>Address</source>
         <translation>位址</translation>
     </message>
@@ -967,26 +967,36 @@ SHA-256: %2
 <context>
     <name>EMailFolderTree</name>
     <message>
-        <location filename="../EMailFolderTree.cpp" line="141"/>
+        <location filename="../EMailFolderTree.cpp" line="159"/>
         <source>Inbox</source>
         <translation>收件匣</translation>
     </message>
     <message>
-        <location filename="../EMailFolderTree.cpp" line="153"/>
+        <location filename="../EMailFolderTree.cpp" line="171"/>
         <source>Saved Searches</source>
         <translation>已儲存的搜尋</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailFolderTree.cpp" line="193"/>
+        <location filename="../EMailFolderTree.cpp" line="211"/>
         <source>%n unread</source>
         <translation>
             <numerusform>%n 封未讀</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailFolderTree.cpp" line="250"/>
+        <location filename="../EMailFolderTree.cpp" line="268"/>
         <source>Remove Saved Search</source>
         <translation>移除已儲存的搜尋</translation>
+    </message>
+    <message>
+        <location filename="../EMailFolderTree.cpp" line="276"/>
+        <source>Mark All as Read</source>
+        <translation>全部標示為已讀</translation>
+    </message>
+    <message>
+        <location filename="../EMailFolderTree.cpp" line="282"/>
+        <source>Search This Folder</source>
+        <translation>搜尋此資料夾</translation>
     </message>
 </context>
 <context>
@@ -1040,45 +1050,65 @@ SHA-256: %2
 <context>
     <name>EMailImapWorker</name>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="1715"/>
+        <location filename="../EMailImapWorker.cpp" line="679"/>
+        <source>(This message&apos;s details could not be read)</source>
+        <translation>（無法讀取此郵件的詳細資料）</translation>
+    </message>
+    <message>
+        <location filename="../EMailImapWorker.cpp" line="1978"/>
         <source>This account has no Drafts folder.</source>
         <translation>此帳戶沒有草稿資料夾。</translation>
+    </message>
+    <message>
+        <location filename="../EMailImapWorker.cpp" line="2059"/>
+        <source>This server cannot move messages.</source>
+        <translation>此伺服器無法移動郵件。</translation>
+    </message>
+    <message>
+        <location filename="../EMailImapWorker.cpp" line="2061"/>
+        <source>It offers neither MOVE nor UIDPLUS, so a message could only be moved by removing others with it. Nothing was moved.</source>
+        <translation>此伺服器未提供 MOVE 或 UIDPLUS，因此只能連同其他郵件一併移除才能移動郵件。未移動任何郵件。</translation>
     </message>
 </context>
 <context>
     <name>EMailMailboxSession</name>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="115"/>
+        <location filename="../EMailMailboxSession.cpp" line="135"/>
         <source>Connecting...</source>
         <translation>連線中...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="261"/>
+        <location filename="../EMailMailboxSession.cpp" line="156"/>
+        <source>Connecting again...</source>
+        <translation>正在重新連線...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxSession.cpp" line="312"/>
         <source>Checking for new messages...</source>
         <translation>正在檢查新郵件...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="320"/>
+        <location filename="../EMailMailboxSession.cpp" line="371"/>
         <source>Searching...</source>
         <translation>搜尋中...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="342"/>
+        <location filename="../EMailMailboxSession.cpp" line="393"/>
         <source>Searching %1 (%2 of %3)...</source>
         <translation>正在搜尋 %1（%2 / %3）...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="446"/>
+        <location filename="../EMailMailboxSession.cpp" line="497"/>
         <source>Loading messages...</source>
         <translation>載入郵件中...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="554"/>
+        <location filename="../EMailMailboxSession.cpp" line="703"/>
         <source>Loading folders...</source>
         <translation>載入資料夾中...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxSession.cpp" line="922"/>
+        <location filename="../EMailMailboxSession.cpp" line="1091"/>
         <source>Inbox</source>
         <translation>收件匣</translation>
     </message>
@@ -1086,7 +1116,7 @@ SHA-256: %2
 <context>
     <name>EMailMailboxTask</name>
     <message>
-        <location filename="../EMailMailboxTask.cpp" line="90"/>
+        <location filename="../EMailMailboxTask.cpp" line="115"/>
         <source>The account&apos;s mailbox cannot be opened.</source>
         <translation>無法開啟此帳戶的信箱。</translation>
     </message>
@@ -1094,79 +1124,106 @@ SHA-256: %2
 <context>
     <name>EMailMailboxView</name>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="282"/>
-        <location filename="../EMailMailboxView.cpp" line="1726"/>
+        <location filename="../EMailMailboxView.cpp" line="313"/>
+        <location filename="../EMailMailboxView.cpp" line="2127"/>
         <source>Stopped.</source>
         <translation>已停止。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="290"/>
+        <location filename="../EMailMailboxView.cpp" line="321"/>
         <source>The server did not take the change: %1</source>
         <translation>伺服器未接受此變更：%1</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="327"/>
+        <source>Moved %n message(s) to %1.</source>
+        <translation>
+            <numerusform>已將 %n 封郵件移至 %1。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="359"/>
+        <location filename="../EMailMailboxView.cpp" line="332"/>
+        <source>Nothing was moved: %1</source>
+        <translation>未移動任何郵件：%1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="408"/>
         <source>Drag one message at a time.</source>
         <translation>一次只能拖曳一封訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="360"/>
+        <location filename="../EMailMailboxView.cpp" line="409"/>
         <source>Wait until the message has been downloaded, then drag it.</source>
         <translation>請等訊息下載完成後再拖曳。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="467"/>
+        <location filename="../EMailMailboxView.cpp" line="517"/>
         <source>Messages listed, and how many of them are selected or verified; the unread count is the folder&apos;s. Messages hidden by the filter are not counted.</source>
         <translation>已列出的訊息，以及其中有多少已選取或已驗證；未讀數量為資料夾的未讀數。被篩選器隱藏的訊息不列入計算。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="486"/>
+        <location filename="../EMailMailboxView.cpp" line="540"/>
         <source>Newer messages</source>
         <translation>較新的訊息</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="491"/>
+        <location filename="../EMailMailboxView.cpp" line="545"/>
         <source>Older messages</source>
         <translation>較舊的訊息</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="545"/>
+        <location filename="../EMailMailboxView.cpp" line="608"/>
         <source>Try Again</source>
         <translation>重試</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="573"/>
+        <location filename="../EMailMailboxView.cpp" line="623"/>
+        <source>Details</source>
+        <translation>詳細資料</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="628"/>
+        <source>Settings...</source>
+        <translation>設定...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="654"/>
         <source>Show the Folder List</source>
         <translation>顯示資料夾清單</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="577"/>
+        <location filename="../EMailMailboxView.cpp" line="658"/>
         <source>The Mailbox is too narrow for it.</source>
         <translation>信箱寬度不足，無法顯示。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="596"/>
+        <location filename="../EMailMailboxView.cpp" line="677"/>
+        <location filename="../EMailMailboxView.cpp" line="685"/>
         <source>The account whose mail is shown</source>
         <translation>顯示郵件的帳戶</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="603"/>
         <source>Words match the subject or the sender. Narrow it down with from:, to:, subject:, body:, before: and after: (YYYY-MM-DD), is:unread, is:flagged, is:signed, is:encrypted, has:attachment and larger: (such as 2M). Typing filters the messages already listed; Enter asks the server, which also searches body:.</source>
-        <translation>關鍵字會比對主旨或寄件者。可用 from:、to:、subject:、body:、before: 與 after:（YYYY-MM-DD）、is:unread、is:flagged、is:signed、is:encrypted、has:attachment 及 larger:（例如 2M）縮小範圍。輸入時會篩選已列出的訊息；按 Enter 則會向伺服器查詢，屆時也會搜尋 body:。</translation>
+        <translation type="vanished">關鍵字會比對主旨或寄件者。可用 from:、to:、subject:、body:、before: 與 after:（YYYY-MM-DD）、is:unread、is:flagged、is:signed、is:encrypted、has:attachment 及 larger:（例如 2M）縮小範圍。輸入時會篩選已列出的訊息；按 Enter 則會向伺服器查詢，屆時也會搜尋 body:。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="619"/>
+        <location filename="../EMailMailboxView.cpp" line="721"/>
         <source>This Folder</source>
         <translation>此資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="620"/>
-        <location filename="../EMailMailboxView.cpp" line="942"/>
+        <location filename="../EMailMailboxView.cpp" line="2188"/>
+        <source>Search In</source>
+        <translation>搜尋範圍</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="722"/>
+        <location filename="../EMailMailboxView.cpp" line="1053"/>
         <source>All Folders</source>
         <translation>所有資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="622"/>
+        <location filename="../EMailMailboxView.cpp" line="724"/>
         <source>Where Enter searches: the folder shown, or every folder of the account</source>
         <translation>按 Enter 搜尋的範圍：目前顯示的資料夾，或帳戶中的所有資料夾</translation>
     </message>
@@ -1175,254 +1232,278 @@ SHA-256: %2
         <translation type="vanished">搜尋主旨或寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="645"/>
+        <location filename="../EMailMailboxView.cpp" line="747"/>
         <source>Write</source>
         <translation>撰寫</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="646"/>
+        <location filename="../EMailMailboxView.cpp" line="748"/>
         <source>Write a new message in a tab of its own</source>
         <translation>在獨立分頁中撰寫新郵件</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="663"/>
+        <location filename="../EMailMailboxView.cpp" line="765"/>
         <source>View</source>
         <translation>檢視</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="664"/>
+        <location filename="../EMailMailboxView.cpp" line="2070"/>
         <source>Save This Search...</source>
         <translation>儲存此搜尋...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="665"/>
+        <location filename="../EMailMailboxView.cpp" line="2071"/>
         <source>Keep the search typed above among the folders.</source>
         <translation>將上方輸入的搜尋保留在資料夾清單中。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="675"/>
+        <location filename="../EMailMailboxView.cpp" line="772"/>
         <source>More</source>
         <translation>更多</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1062"/>
         <source>Check for new messages</source>
-        <translation>檢查新郵件</translation>
+        <translation type="vanished">檢查新郵件</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="698"/>
+        <location filename="../EMailMailboxView.cpp" line="690"/>
+        <source>Words match the subject or the sender. Narrow it down with from:, to:, subject:, body:, before: and after: (YYYY-MM-DD), is:read, is:unread, is:flagged, is:unflagged, is:signed, is:encrypted, has:attachment and larger: (such as 2M). Typing filters the messages already listed; Enter asks the server, which also searches body:. Escape clears it.</source>
+        <translation>關鍵字會比對主旨或寄件者。可用 from:、to:、subject:、body:、before: 與 after:（YYYY-MM-DD）、is:read、is:unread、is:flagged、is:unflagged、is:signed、is:encrypted、has:attachment 及 larger:（例如 2M）縮小範圍。輸入時會篩選已列出的訊息；按 Enter 則會向伺服器查詢，屆時也會搜尋 body:。按 Escape 可清除。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="707"/>
+        <source>Show Only...</source>
+        <translation>僅顯示...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="796"/>
         <source>Add a mail account to read your mail here.</source>
         <translation>新增郵件帳戶，即可在此閱讀您的郵件。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="710"/>
+        <location filename="../EMailMailboxView.cpp" line="808"/>
         <source>Add Account...</source>
         <translation>新增帳戶...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="744"/>
-        <location filename="../EMailMailboxView.cpp" line="1877"/>
+        <location filename="../EMailMailboxView.cpp" line="846"/>
+        <location filename="../EMailMailboxView.cpp" line="2307"/>
         <source>Select a message to see what it is.</source>
         <translation>選取郵件以查看內容。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="932"/>
+        <location filename="../EMailMailboxView.cpp" line="1043"/>
         <source>Hide the folder list</source>
         <translation>隱藏資料夾清單</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="948"/>
+        <location filename="../EMailMailboxView.cpp" line="1059"/>
         <source>Choose a folder</source>
         <translation>選擇資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="966"/>
+        <location filename="../EMailMailboxView.cpp" line="1077"/>
         <source>Messages</source>
         <translation>郵件</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="967"/>
-        <location filename="../EMailMailboxView.cpp" line="974"/>
+        <location filename="../EMailMailboxView.cpp" line="1078"/>
+        <location filename="../EMailMailboxView.cpp" line="1085"/>
         <source>Fit the Width</source>
         <translation>符合寬度</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="967"/>
+        <location filename="../EMailMailboxView.cpp" line="1078"/>
         <source>Two Lines Each</source>
         <translation>每項兩行</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="967"/>
+        <location filename="../EMailMailboxView.cpp" line="1078"/>
         <source>Table</source>
         <translation>表格</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="973"/>
+        <location filename="../EMailMailboxView.cpp" line="1084"/>
         <source>Message Card</source>
         <translation>郵件卡片</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="974"/>
+        <location filename="../EMailMailboxView.cpp" line="1085"/>
         <source>Beside the List</source>
         <translation>清單旁</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="974"/>
+        <location filename="../EMailMailboxView.cpp" line="1085"/>
         <source>Below the List</source>
         <translation>清單下方</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="982"/>
+        <location filename="../EMailMailboxView.cpp" line="1093"/>
         <source>Folder List</source>
         <translation>資料夾清單</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="987"/>
+        <location filename="../EMailMailboxView.cpp" line="1098"/>
         <source>Group Replies into Threads</source>
         <translation>將回覆分組為討論串</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="993"/>
+        <location filename="../EMailMailboxView.cpp" line="1102"/>
+        <source>Reuse One Tab for Reading</source>
+        <translation>重複使用同一分頁閱讀</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1109"/>
         <source>Columns</source>
         <translation>欄位</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="995"/>
+        <location filename="../EMailMailboxView.cpp" line="1111"/>
         <source>Sort By</source>
         <translation>排序方式</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1016"/>
-        <location filename="../EMailMailboxView.cpp" line="1548"/>
+        <location filename="../EMailMailboxView.cpp" line="1132"/>
+        <location filename="../EMailMailboxView.cpp" line="1852"/>
         <source>Date</source>
         <translation>日期</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1018"/>
-        <location filename="../EMailMailboxView.cpp" line="1547"/>
+        <location filename="../EMailMailboxView.cpp" line="1134"/>
+        <location filename="../EMailMailboxView.cpp" line="1851"/>
         <source>Recipients</source>
         <translation>收件者</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1018"/>
-        <location filename="../EMailMailboxView.cpp" line="1547"/>
+        <location filename="../EMailMailboxView.cpp" line="1134"/>
+        <location filename="../EMailMailboxView.cpp" line="1851"/>
         <source>Sender</source>
         <translation>寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1019"/>
+        <location filename="../EMailMailboxView.cpp" line="1135"/>
         <source>Subject</source>
         <translation>主旨</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1020"/>
-        <location filename="../EMailMailboxView.cpp" line="1549"/>
+        <location filename="../EMailMailboxView.cpp" line="1136"/>
+        <location filename="../EMailMailboxView.cpp" line="1853"/>
         <source>Size</source>
         <translation>大小</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1021"/>
-        <location filename="../EMailMailboxView.cpp" line="1550"/>
+        <location filename="../EMailMailboxView.cpp" line="1137"/>
+        <location filename="../EMailMailboxView.cpp" line="1854"/>
         <source>OpenPGP</source>
         <translation>OpenPGP</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1023"/>
+        <location filename="../EMailMailboxView.cpp" line="1139"/>
         <source>Reverse Order</source>
         <translation>反向排序</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1058"/>
+        <location filename="../EMailMailboxView.cpp" line="1184"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1108"/>
+        <location filename="../EMailMailboxView.cpp" line="1189"/>
+        <source>Check for New Mail (%1)</source>
+        <translation>檢查新郵件 (%1)</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1245"/>
         <source>no server is configured</source>
         <translation>未設定伺服器</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1110"/>
+        <location filename="../EMailMailboxView.cpp" line="1247"/>
         <source>no username is configured</source>
         <translation>未設定使用者名稱</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1112"/>
-        <location filename="../EMailMailboxView.cpp" line="1156"/>
+        <location filename="../EMailMailboxView.cpp" line="1249"/>
+        <location filename="../EMailMailboxView.cpp" line="1308"/>
         <source>no password is stored</source>
         <translation>未儲存密碼</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1141"/>
+        <location filename="../EMailMailboxView.cpp" line="1293"/>
         <source>No account can be opened. Check Settings, under Mail Accounts.</source>
         <translation>無法開啟任何帳戶。請檢查設定中的郵件帳戶。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1148"/>
+        <location filename="../EMailMailboxView.cpp" line="1300"/>
         <source>This account cannot be opened: %1.</source>
         <translation>無法開啟此帳戶：%1。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1160"/>
+        <location filename="../EMailMailboxView.cpp" line="1312"/>
         <source>No password is stored for this account. Set one in Settings, under Mail Accounts, then use Refresh.</source>
         <translation>此帳戶未儲存密碼。請在設定中的郵件帳戶下設定密碼，然後使用重新整理。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1175"/>
+        <location filename="../EMailMailboxView.cpp" line="1331"/>
         <source>Mail Accounts</source>
         <translation>郵件帳戶</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1176"/>
+        <location filename="../EMailMailboxView.cpp" line="1332"/>
         <source>The stored mail accounts could not be read by this version, so it will not change them. Use Settings, under Mail Accounts.</source>
         <translation>此版本無法讀取已儲存的郵件帳戶，因此不會變更它們。請使用設定中的郵件帳戶。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1214"/>
+        <location filename="../EMailMailboxView.cpp" line="1370"/>
         <source>%1, in all folders</source>
         <translation>%1，在所有資料夾中</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1215"/>
+        <location filename="../EMailMailboxView.cpp" line="1371"/>
         <source>%1, in %2</source>
         <translation>%1，在 %2 中</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1252"/>
+        <location filename="../EMailMailboxView.cpp" line="1417"/>
+        <source>Every message in %1 is marked read.</source>
+        <translation>%1 中的每封郵件都已標示為已讀。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1435"/>
         <source>Save Search</source>
         <translation>儲存搜尋</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1254"/>
+        <location filename="../EMailMailboxView.cpp" line="1437"/>
         <source>Name it. It is kept for this account, and searches all of its folders.</source>
         <translation>為它命名。它會保留在此帳戶中，並搜尋該帳戶的所有資料夾。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1256"/>
+        <location filename="../EMailMailboxView.cpp" line="1439"/>
         <source>Name it. It is kept for this account, and runs in the folder it was saved in.</source>
         <translation>為它命名。它會保留在此帳戶中，並在儲存所在的資料夾中執行。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1376"/>
+        <location filename="../EMailMailboxView.cpp" line="1567"/>
         <source>Showing the newest %1 matches in all folders.</source>
         <translation>顯示所有資料夾中最新的 %1 筆相符結果。</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="1377"/>
+        <location filename="../EMailMailboxView.cpp" line="1568"/>
         <source>%n match(es) in all folders.</source>
         <translation>
             <numerusform>所有資料夾中共有 %n 筆相符結果。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="1381"/>
+        <location filename="../EMailMailboxView.cpp" line="1572"/>
         <source>%n match(es) on the server.</source>
         <translation>
             <numerusform>伺服器上有 %n 筆相符結果。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1380"/>
+        <location filename="../EMailMailboxView.cpp" line="1571"/>
         <source>Showing the first %1 matches.</source>
         <translation>顯示前 %1 筆相符結果。</translation>
     </message>
@@ -1435,221 +1516,362 @@ SHA-256: %2
         <translation type="vanished">(無主旨)</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1407"/>
+        <location filename="../EMailMailboxView.cpp" line="1650"/>
         <source>%1-%2 of %3</source>
         <translation>%1-%2，共 %3 項</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1422"/>
+        <location filename="../EMailMailboxView.cpp" line="1666"/>
+        <source>Nothing left to read on this page.</source>
+        <translation>此頁已無未讀郵件。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1668"/>
+        <source>Nothing to decrypt on this page.</source>
+        <translation>此頁沒有可解密的內容。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1671"/>
         <source>No message listed matches. Press Enter to ask the server.</source>
         <translation>清單中沒有郵件符合。按 Enter 向伺服器查詢。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1428"/>
+        <location filename="../EMailMailboxView.cpp" line="1678"/>
         <source>Loading...</source>
         <translation>載入中...</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1432"/>
+        <location filename="../EMailMailboxView.cpp" line="1683"/>
         <source>No message in any folder matches that search.</source>
         <translation>任何資料夾中都沒有郵件符合該搜尋。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1434"/>
+        <location filename="../EMailMailboxView.cpp" line="1685"/>
         <source>No message in this folder matches that search.</source>
         <translation>此資料夾中沒有郵件符合該搜尋。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1436"/>
+        <location filename="../EMailMailboxView.cpp" line="1687"/>
         <source>This folder is empty.</source>
         <translation>此資料夾為空。</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="1450"/>
+        <location filename="../EMailMailboxView.cpp" line="1702"/>
         <source>%n message(s)</source>
         <translation>
             <numerusform>%n 封郵件</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="1451"/>
+        <location filename="../EMailMailboxView.cpp" line="1703"/>
         <source>%1 of %n message(s)</source>
         <translation>
             <numerusform>%1／共 %n 封郵件</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1454"/>
+        <location filename="../EMailMailboxView.cpp" line="1706"/>
         <source>%1 selected</source>
         <translation>已選取 %1 封</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1456"/>
+        <location filename="../EMailMailboxView.cpp" line="1708"/>
+        <source>%1 new</source>
+        <translation>%1 封新郵件</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1714"/>
+        <source>%1 to decrypt</source>
+        <translation>%1 封待解密</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1726"/>
         <source>%1 unread</source>
         <translation>%1 封未讀</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1459"/>
+        <location filename="../EMailMailboxView.cpp" line="1729"/>
         <source>%1 verified</source>
         <translation>%1 封已驗證</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1545"/>
+        <location filename="../EMailMailboxView.cpp" line="1849"/>
         <source>Status</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1551"/>
+        <location filename="../EMailMailboxView.cpp" line="1855"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1607"/>
+        <location filename="../EMailMailboxView.cpp" line="1911"/>
         <source>The account this message is in is no longer set up.</source>
         <translation>此郵件所屬的帳號已不再設定。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1643"/>
+        <location filename="../EMailMailboxView.cpp" line="1957"/>
         <source>The folder this message was in is no longer there.</source>
         <translation>此郵件所在的資料夾已不存在。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1654"/>
+        <location filename="../EMailMailboxView.cpp" line="1968"/>
         <source>The folder was re-created on the server, so this message cannot be found by its place.</source>
         <translation>該資料夾已在伺服器上重新建立，因此無法依位置找到此郵件。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1656"/>
+        <location filename="../EMailMailboxView.cpp" line="1970"/>
         <source>The message is not on this page of the folder.</source>
         <translation>此郵件不在資料夾的這一頁。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1690"/>
+        <location filename="../EMailMailboxView.cpp" line="2024"/>
+        <source>Wait for the last move to finish.</source>
+        <translation>請等待上一次移動完成。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2046"/>
         <source>Filter what is listed, or press Enter to search all folders</source>
         <translation>篩選列出的項目，或按 Enter 搜尋所有資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1691"/>
+        <location filename="../EMailMailboxView.cpp" line="2047"/>
         <source>Filter this page, or press Enter to search the folder</source>
         <translation>篩選此頁，或按 Enter 搜尋此資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1705"/>
+        <location filename="../EMailMailboxView.cpp" line="2062"/>
+        <source>Unread</source>
+        <translation>未讀</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2063"/>
+        <source>Flagged</source>
+        <translation>已標記</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2065"/>
+        <source>Encrypted to Me</source>
+        <translation>加密至我</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2066"/>
+        <source>Signed</source>
+        <translation>已簽署</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2067"/>
+        <source>Signer&apos;s Key Missing</source>
+        <translation>缺少簽署者的金鑰</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2068"/>
+        <source>Has Attachments</source>
+        <translation>含有附件</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2106"/>
         <source>the password was refused</source>
         <translation>密碼被拒絕</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1708"/>
+        <location filename="../EMailMailboxView.cpp" line="2109"/>
         <source>the server was not found</source>
         <translation>找不到伺服器</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1714"/>
+        <location filename="../EMailMailboxView.cpp" line="2115"/>
         <source>the secure connection was refused</source>
         <translation>安全連線被拒絕</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2135"/>
+        <source>The connection was lost. Connecting again...</source>
+        <translation>連線已中斷。正在重新連線...</translation>
+    </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="1787"/>
+        <location filename="../EMailMailboxView.cpp" line="2206"/>
         <source>%n message(s) selected.</source>
         <translation>
             <numerusform>已選取 %n 封郵件。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1817"/>
-        <location filename="../EMailMailboxView.cpp" line="2137"/>
+        <location filename="../EMailMailboxView.cpp" line="2237"/>
+        <location filename="../EMailMailboxView.cpp" line="2770"/>
+        <location filename="../EMailMailboxView.cpp" line="2832"/>
         <source>This message is too large for this application to open.</source>
         <translation>此郵件太大，本應用程式無法開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="1830"/>
+        <location filename="../EMailMailboxView.cpp" line="2250"/>
         <source>That message came back empty.</source>
         <translation>該郵件內容為空。</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2008"/>
+        <location filename="../EMailMailboxView.cpp" line="2491"/>
         <source>None of the selected messages is signed.</source>
         <translation>選取的郵件皆未簽署。</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="2023"/>
+        <location filename="../EMailMailboxView.cpp" line="2506"/>
         <source>Verifying %n message(s)...</source>
         <translation>
             <numerusform>正在驗證 %n 封郵件...</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="2051"/>
+        <location filename="../EMailMailboxView.cpp" line="2534"/>
         <source>%n with a good signature</source>
         <translation>
             <numerusform>%n 封簽章有效</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="2052"/>
+        <location filename="../EMailMailboxView.cpp" line="2535"/>
         <source>%n with a bad signature</source>
         <translation>
             <numerusform>%n 封簽章無效</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="2054"/>
+        <location filename="../EMailMailboxView.cpp" line="2537"/>
         <source>%n whose signer&apos;s key is missing</source>
         <translation>
             <numerusform>%n 封缺少簽署者金鑰</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="2056"/>
+        <location filename="../EMailMailboxView.cpp" line="2539"/>
         <source>%n with a caveat or not checked</source>
         <translation>
             <numerusform>%n 封有注意事項或未檢查</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMailboxView.cpp" line="2058"/>
+        <location filename="../EMailMailboxView.cpp" line="2541"/>
         <source>Verified %n signed message(s): %1.</source>
         <translation>
             <numerusform>已驗證 %n 封簽署郵件：%1。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2079"/>
+        <location filename="../EMailMailboxView.cpp" line="2566"/>
+        <source>Open in Tab</source>
+        <translation>在分頁中開啟</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2572"/>
+        <location filename="../EMailMailboxView.cpp" line="2641"/>
         <source>Mark as Read</source>
         <translation>標示為已讀</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2080"/>
+        <location filename="../EMailMailboxView.cpp" line="2582"/>
+        <source>Next Unread</source>
+        <translation>下一封未讀</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2589"/>
+        <source>Move to Trash</source>
+        <translation>移至垃圾桶</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2594"/>
+        <source>Archive</source>
+        <translation>封存</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2611"/>
+        <source>Reply</source>
+        <translation>回覆</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2613"/>
+        <source>Reply All</source>
+        <translation>全部回覆</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2617"/>
+        <source>Forward</source>
+        <translation>轉寄</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2621"/>
+        <source>Send...</source>
+        <translation>傳送...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2642"/>
         <source>Mark as Unread</source>
         <translation>標示為未讀</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2086"/>
-        <source>Remove Flag</source>
-        <translation>移除旗標</translation>
+        <location filename="../EMailMailboxView.cpp" line="2645"/>
+        <source>Unflag</source>
+        <translation>取消旗標</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2086"/>
+        <location filename="../EMailMailboxView.cpp" line="2756"/>
+        <source>No other unread message on this page.</source>
+        <translation>此頁沒有其他未讀郵件。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2757"/>
+        <source>No other unread message.</source>
+        <translation>沒有其他未讀郵件。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2859"/>
+        <source>This message could not be read.</source>
+        <translation>無法讀取此郵件。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2878"/>
+        <source>Decrypt it first (%1), then forward it.</source>
+        <translation>請先解密（%1），再轉寄。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2893"/>
+        <source>Nothing is quoted: the message is still encrypted.</source>
+        <translation>未引用任何內容：此郵件仍處於加密狀態。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2925"/>
+        <source>This draft needs a sender and at least one recipient before it can be sent. Open it in a tab to finish it.</source>
+        <translation>此草稿需要寄件者與至少一位收件者才能傳送。請在分頁中開啟以完成。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2929"/>
+        <source>This draft could not be read.</source>
+        <translation>無法讀取此草稿。</translation>
+    </message>
+    <message>
+        <source>Remove Flag</source>
+        <translation type="vanished">移除旗標</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2577"/>
+        <location filename="../EMailMailboxView.cpp" line="2644"/>
         <source>Flag</source>
         <translation>加上旗標</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2091"/>
         <source>Open</source>
-        <translation>開啟</translation>
+        <translation type="vanished">開啟</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2097"/>
+        <location filename="../EMailMailboxView.cpp" line="2697"/>
         <source>Copy Subject</source>
         <translation>複製主旨</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2099"/>
+        <location filename="../EMailMailboxView.cpp" line="2699"/>
         <source>Copy Sender</source>
         <translation>複製寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMailboxView.cpp" line="2101"/>
+        <location filename="../EMailMailboxView.cpp" line="2701"/>
         <source>Copy Message-ID</source>
         <translation>複製 Message-ID</translation>
     </message>
@@ -1657,164 +1879,221 @@ SHA-256: %2
 <context>
     <name>EMailMessageCard</name>
     <message numerus="yes">
-        <location filename="../EMailMessageCard.cpp" line="171"/>
+        <location filename="../EMailMessageCard.cpp" line="191"/>
         <source>%1 and %n more</source>
         <translation>
             <numerusform>%1 及另外 %n 個</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="219"/>
+        <location filename="../EMailMessageCard.cpp" line="244"/>
         <source>From</source>
         <translation>寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="220"/>
+        <location filename="../EMailMessageCard.cpp" line="245"/>
         <source>To</source>
         <translation>收件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="221"/>
+        <location filename="../EMailMessageCard.cpp" line="246"/>
         <source>Cc</source>
         <translation>副本</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="222"/>
+        <location filename="../EMailMessageCard.cpp" line="247"/>
         <source>Date</source>
         <translation>日期</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="223"/>
+        <location filename="../EMailMessageCard.cpp" line="248"/>
         <source>In</source>
         <translation>位於</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="247"/>
+        <location filename="../EMailMessageCard.cpp" line="272"/>
+        <location filename="../EMailMessageCard.cpp" line="635"/>
         <source>Import the Signer&apos;s Key</source>
         <translation>匯入簽署者的金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="250"/>
+        <location filename="../EMailMessageCard.cpp" line="275"/>
+        <location filename="../EMailMessageCard.cpp" line="637"/>
         <source>Imports the key that signed this message from the copy the message carries. Only that key is imported, and nothing is looked up online.</source>
         <translation>從郵件內附的副本匯入簽署此訊息的金鑰。只會匯入該金鑰，不會在線上查詢任何資料。</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="289"/>
+        <location filename="../EMailMessageCard.cpp" line="334"/>
+        <location filename="../EMailMessageCard.cpp" line="808"/>
         <source>Verify and Decrypt are in the Operations menu.</source>
         <translation>「驗證」與「解密」位於「操作」選單中。</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="343"/>
+        <location filename="../EMailMessageCard.cpp" line="391"/>
         <source>(no subject)</source>
         <translation>(無主旨)</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="344"/>
+        <location filename="../EMailMessageCard.cpp" line="392"/>
         <source>Unknown sender</source>
         <translation>未知寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="353"/>
+        <location filename="../EMailMessageCard.cpp" line="401"/>
         <source>No date</source>
         <translation>無日期</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailMessageCard.cpp" line="363"/>
+        <location filename="../EMailMessageCard.cpp" line="411"/>
         <source>%n attachment(s)</source>
         <translation>
             <numerusform>%n 個附件</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="543"/>
+        <location filename="../EMailMessageCard.cpp" line="616"/>
         <source>%1, checking...</source>
         <translation>%1，檢查中...</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="590"/>
+        <location filename="../EMailMessageCard.cpp" line="630"/>
+        <source>Import the Sender&apos;s Key</source>
+        <translation>匯入寄件者的金鑰</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="632"/>
+        <source>Imports the key the sender&apos;s Autocrypt header carries. Nothing is looked up online.</source>
+        <translation>匯入寄件者 Autocrypt 標頭所帶的金鑰。不會在線上查詢任何資料。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="644"/>
+        <source>The message carries its sender&apos;s key, unverified: nothing in it shows the key is really theirs.</source>
+        <translation>此訊息帶有寄件者的金鑰，但未經驗證：其中沒有任何內容能證明該金鑰確實屬於寄件者。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="675"/>
         <source>Key Details</source>
         <translation>金鑰詳細資訊</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="608"/>
-        <location filename="../EMailMessageCard.cpp" line="631"/>
+        <location filename="../EMailMessageCard.cpp" line="696"/>
+        <location filename="../EMailMessageCard.cpp" line="719"/>
         <source>Unknown key</source>
         <translation>未知金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="613"/>
-        <location filename="../EMailMessageCard.cpp" line="635"/>
+        <location filename="../EMailMessageCard.cpp" line="701"/>
+        <location filename="../EMailMessageCard.cpp" line="723"/>
         <source>your key</source>
         <translation>您的金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="616"/>
+        <location filename="../EMailMessageCard.cpp" line="704"/>
         <source>not in your keyring, and not in the message</source>
         <translation>不在您的金鑰環中，也不在訊息中</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="617"/>
-        <location filename="../EMailMessageCard.cpp" line="637"/>
+        <location filename="../EMailMessageCard.cpp" line="705"/>
+        <location filename="../EMailMessageCard.cpp" line="725"/>
         <source>not in your keyring</source>
         <translation>不在您的金鑰環中</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="619"/>
+        <location filename="../EMailMessageCard.cpp" line="707"/>
         <source>Signed by %1</source>
         <translation>由 %1 簽署</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="629"/>
+        <location filename="../EMailMessageCard.cpp" line="717"/>
         <source>A hidden recipient</source>
         <translation>隱藏的收件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="639"/>
+        <location filename="../EMailMessageCard.cpp" line="727"/>
         <source>Encrypted to %1</source>
         <translation>已加密給 %1</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="648"/>
+        <location filename="../EMailMessageCard.cpp" line="736"/>
         <source>You can decrypt it here.</source>
         <translation>您可以在此解密。</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="651"/>
+        <location filename="../EMailMessageCard.cpp" line="739"/>
         <source>None of these keys is yours, so it cannot be decrypted here.</source>
         <translation>這些金鑰都不是您的，因此無法在此解密。</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="665"/>
         <source>It is open in a tab. &lt;a href=&quot;open&quot;&gt;Show it&lt;/a&gt;</source>
-        <translation>已在分頁中開啟。&lt;a href=&quot;open&quot;&gt;顯示&lt;/a&gt;</translation>
+        <translation type="vanished">已在分頁中開啟。&lt;a href=&quot;open&quot;&gt;顯示&lt;/a&gt;</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="668"/>
         <source>Open in a tab</source>
-        <translation>在分頁中開啟</translation>
+        <translation type="vanished">在分頁中開啟</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="683"/>
+        <location filename="../EMailMessageCard.cpp" line="788"/>
         <source>Downloading the message...</source>
         <translation>正在下載訊息...</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="685"/>
+        <location filename="../EMailMessageCard.cpp" line="790"/>
         <source>Reading the message...</source>
         <translation>正在讀取訊息...</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="710"/>
+        <location filename="../EMailMessageCard.cpp" line="851"/>
         <source>Importing the key. The signature is checked again once it is in your keyring.</source>
         <translation>正在匯入金鑰。金鑰進入您的金鑰環後，會再次檢查簽章。</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="717"/>
+        <location filename="../EMailMessageCard.cpp" line="828"/>
+        <location filename="../EMailMessageCard.cpp" line="858"/>
         <source>The key could not be imported.</source>
         <translation>無法匯入金鑰。</translation>
     </message>
     <message>
-        <location filename="../EMailMessageCard.cpp" line="723"/>
+        <location filename="../EMailMessageCard.cpp" line="753"/>
+        <source>It is open in a tab. &lt;a href=&quot;open&quot;&gt;Show Tab&lt;/a&gt;</source>
+        <translation>已在分頁中開啟。&lt;a href=&quot;open&quot;&gt;顯示分頁&lt;/a&gt;</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="755"/>
+        <source>Open in Tab</source>
+        <translation>在分頁中開啟</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="768"/>
+        <source>Send...</source>
+        <translation>傳送...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="770"/>
+        <source>Reply</source>
+        <translation>回覆</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="771"/>
+        <source>Reply All</source>
+        <translation>全部回覆</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="772"/>
+        <source>Forward</source>
+        <translation>轉寄</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="803"/>
+        <source>Press %1 to decrypt it (Operations menu).</source>
+        <translation>按下 %1 進行解密（「操作」選單）。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="824"/>
+        <source>Importing the sender&apos;s key. It is unverified: compare its fingerprint with them before you rely on it.</source>
+        <translation>正在匯入寄件者的金鑰。此金鑰未經驗證：在您依賴它之前，請先與寄件者核對其指紋。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="864"/>
         <source>The key this message carries is not the one that signed it, so nothing was imported.</source>
         <translation>此訊息附帶的金鑰並非簽署此訊息的金鑰，因此未匯入任何內容。</translation>
     </message>
@@ -1822,137 +2101,137 @@ SHA-256: %2
 <context>
     <name>EMailMessageModel</name>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="365"/>
+        <location filename="../EMailMessageModel.cpp" line="379"/>
         <source>To</source>
         <translation>收件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="365"/>
+        <location filename="../EMailMessageModel.cpp" line="379"/>
         <source>From</source>
         <translation>寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="367"/>
+        <location filename="../EMailMessageModel.cpp" line="381"/>
         <source>Subject</source>
         <translation>主旨</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="369"/>
+        <location filename="../EMailMessageModel.cpp" line="383"/>
         <source>Date</source>
         <translation>日期</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="371"/>
+        <location filename="../EMailMessageModel.cpp" line="385"/>
         <source>Size</source>
         <translation>大小</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="373"/>
+        <location filename="../EMailMessageModel.cpp" line="387"/>
         <source>OpenPGP</source>
         <translation>OpenPGP</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="375"/>
+        <location filename="../EMailMessageModel.cpp" line="389"/>
         <source>Folder</source>
         <translation>資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="383"/>
+        <location filename="../EMailMessageModel.cpp" line="397"/>
         <source>Unread, flagged, answered or open in a tab</source>
         <translation>未讀、已標記、已回覆或已在分頁中開啟</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="385"/>
+        <location filename="../EMailMessageModel.cpp" line="399"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="387"/>
+        <location filename="../EMailMessageModel.cpp" line="401"/>
         <source>Whether the message is signed or encrypted, and what checking it found</source>
         <translation>訊息是否已簽署或加密，以及檢查結果</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="446"/>
+        <location filename="../EMailMessageModel.cpp" line="462"/>
         <source>(no recipient)</source>
         <translation>（沒有收件者）</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="448"/>
+        <location filename="../EMailMessageModel.cpp" line="464"/>
         <source>Unknown sender</source>
         <translation>未知寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="452"/>
+        <location filename="../EMailMessageModel.cpp" line="468"/>
         <source>(no subject)</source>
         <translation>(無主旨)</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="485"/>
+        <location filename="../EMailMessageModel.cpp" line="501"/>
         <source>Encrypted to you</source>
         <translation>加密至您</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="487"/>
+        <location filename="../EMailMessageModel.cpp" line="503"/>
         <source>Encrypted, no key</source>
         <translation>已加密，無金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="489"/>
+        <location filename="../EMailMessageModel.cpp" line="505"/>
         <source>Encrypted</source>
         <translation>已加密</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="496"/>
+        <location filename="../EMailMessageModel.cpp" line="512"/>
         <source>Checking...</source>
         <translation>檢查中…</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="498"/>
+        <location filename="../EMailMessageModel.cpp" line="514"/>
         <source>Signer key missing</source>
         <translation>缺少簽署者金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="500"/>
+        <location filename="../EMailMessageModel.cpp" line="516"/>
         <source>Verified</source>
         <translation>已驗證</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="502"/>
+        <location filename="../EMailMessageModel.cpp" line="518"/>
         <source>Bad signature</source>
         <translation>簽章無效</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="505"/>
+        <location filename="../EMailMessageModel.cpp" line="521"/>
         <source>Signed, with a caveat</source>
         <translation>已簽署，但有警示</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="508"/>
+        <location filename="../EMailMessageModel.cpp" line="524"/>
         <source>Not checked</source>
         <translation>未檢查</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="510"/>
+        <location filename="../EMailMessageModel.cpp" line="526"/>
         <source>Signed</source>
         <translation>已簽署</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="548"/>
+        <location filename="../EMailMessageModel.cpp" line="564"/>
         <source>Unread</source>
         <translation>未讀</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="549"/>
+        <location filename="../EMailMessageModel.cpp" line="565"/>
         <source>Flagged</source>
         <translation>已標記</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="550"/>
+        <location filename="../EMailMessageModel.cpp" line="566"/>
         <source>Answered</source>
         <translation>已回覆</translation>
     </message>
     <message>
-        <location filename="../EMailMessageModel.cpp" line="551"/>
+        <location filename="../EMailMessageModel.cpp" line="567"/>
         <source>Open in a tab</source>
         <translation>在分頁中開啟</translation>
     </message>
@@ -2027,7 +2306,6 @@ SHA-256: %2
 <context>
     <name>EMailModule</name>
     <message>
-        <location filename="../EMailModule.cpp" line="478"/>
         <source># EML Data Error
 
 The provided EML data does not conform to RFC 3156 standards and cannot be processed.
@@ -2042,7 +2320,7 @@ EML is a file format for representing email messages, typically including header
 2. Refer to the official documentation for the EML structure: %2
 
 After correcting the EML data, try the operation again.</source>
-        <translation># EML 資料錯誤
+        <translation type="vanished"># EML 資料錯誤
 
 提供的 EML 資料不符合 RFC 3156 標準，無法處理。
 
@@ -2058,7 +2336,6 @@ EML 是一種用於表示電子郵件訊息的檔案格式，通常包含標頭�
 修正 EML 資料後，請再次嘗試操作。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="503"/>
         <source># Email Operation Error
 
 An error occurred during the email operation. The process could not be completed.
@@ -2079,7 +2356,7 @@ An error occurred during the email operation. The process could not be completed
 4. Review the error details above or application logs for further troubleshooting.
 
 If the issue persists, consider seeking technical support or consulting the documentation.</source>
-        <translation># 電子郵件操作錯誤
+        <translation type="vanished"># 電子郵件操作錯誤
 
 電子郵件操作期間發生錯誤，無法完成處理。
 
@@ -2101,48 +2378,48 @@ If the issue persists, consider seeking technical support or consulting the docu
 若問題持續發生，請尋求技術支援或查閱文件。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="104"/>
-        <location filename="../EMailModule.cpp" line="220"/>
+        <location filename="../EMailModule.cpp" line="105"/>
+        <location filename="../EMailModule.cpp" line="221"/>
         <source>From</source>
         <translation>寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="103"/>
+        <location filename="../EMailModule.cpp" line="104"/>
         <source>E-Mail</source>
         <translation>電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="105"/>
-        <location filename="../EMailModule.cpp" line="223"/>
+        <location filename="../EMailModule.cpp" line="106"/>
+        <location filename="../EMailModule.cpp" line="224"/>
         <source>To</source>
         <translation>收件者</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="106"/>
-        <location filename="../EMailModule.cpp" line="226"/>
+        <location filename="../EMailModule.cpp" line="107"/>
+        <location filename="../EMailModule.cpp" line="227"/>
         <source>Subject</source>
         <translation>主旨</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="107"/>
-        <location filename="../EMailModule.cpp" line="229"/>
+        <location filename="../EMailModule.cpp" line="108"/>
+        <location filename="../EMailModule.cpp" line="230"/>
         <source>CC</source>
         <translation>副本</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="108"/>
-        <location filename="../EMailModule.cpp" line="232"/>
+        <location filename="../EMailModule.cpp" line="109"/>
+        <location filename="../EMailModule.cpp" line="233"/>
         <source>BCC</source>
         <translation>密件副本</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="109"/>
-        <location filename="../EMailModule.cpp" line="235"/>
+        <location filename="../EMailModule.cpp" line="110"/>
+        <location filename="../EMailModule.cpp" line="236"/>
         <source>Date</source>
         <translation>日期</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="116"/>
+        <location filename="../EMailModule.cpp" line="117"/>
         <source>OpenPGP</source>
         <translation>OpenPGP</translation>
     </message>
@@ -2155,36 +2432,36 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">訊息完整性檢查演算法</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="120"/>
-        <location filename="../EMailModule.cpp" line="835"/>
-        <location filename="../EMailModule.cpp" line="1536"/>
+        <location filename="../EMailModule.cpp" line="121"/>
+        <location filename="../EMailModule.cpp" line="804"/>
+        <location filename="../EMailModule.cpp" line="1543"/>
         <source>Digest of Signed MIME Entity (SHA-256)</source>
         <translation>已簽署 MIME 實體摘要 (SHA-256)</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="123"/>
-        <location filename="../EMailModule.cpp" line="839"/>
-        <location filename="../EMailModule.cpp" line="1541"/>
+        <location filename="../EMailModule.cpp" line="124"/>
+        <location filename="../EMailModule.cpp" line="808"/>
+        <location filename="../EMailModule.cpp" line="1548"/>
         <source>Declared Signature Hash (micalg)</source>
         <translation>宣告的簽章雜湊值 (micalg)</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1742"/>
+        <location filename="../EMailHelper.cpp" line="1780"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="178"/>
+        <location filename="../EMailModule.cpp" line="179"/>
         <source>Encryption Recipient</source>
         <translation>加密收件者</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="179"/>
+        <location filename="../EMailModule.cpp" line="180"/>
         <source>Recipient</source>
         <translation>收件者</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="180"/>
+        <location filename="../EMailModule.cpp" line="181"/>
         <source>Key ID</source>
         <translation>金鑰 ID</translation>
     </message>
@@ -2197,7 +2474,7 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">加密至（不在標頭中）</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1787"/>
+        <location filename="../EMailHelper.cpp" line="1825"/>
         <source>Hidden recipient</source>
         <translation>隱藏收件者</translation>
     </message>
@@ -2206,12 +2483,12 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">寄件者未提供此金鑰 ID</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1797"/>
+        <location filename="../EMailHelper.cpp" line="1835"/>
         <source>Recipient Check</source>
         <translation>收件者檢查</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="288"/>
+        <location filename="../EMailModule.cpp" line="289"/>
         <source>DETAILS</source>
         <translation>詳細資料</translation>
     </message>
@@ -2220,7 +2497,7 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">解密</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="290"/>
+        <location filename="../EMailModule.cpp" line="291"/>
         <source>RECIPIENT</source>
         <translation>收件者</translation>
     </message>
@@ -2233,118 +2510,128 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">驗證</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="292"/>
+        <location filename="../EMailModule.cpp" line="293"/>
         <source>SIGNER</source>
         <translation>簽署者</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="433"/>
+        <location filename="../EMailModule.cpp" line="439"/>
         <source>Check before sending</source>
         <translation>傳送前檢查</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="434"/>
+        <location filename="../EMailModule.cpp" line="440"/>
         <source>Check before exporting</source>
         <translation>匯出前檢查</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="437"/>
+        <location filename="../EMailModule.cpp" line="443"/>
         <source>Something about this message is worth checking before you send it.</source>
         <translation>此訊息在傳送前有值得檢查的內容。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="440"/>
+        <location filename="../EMailModule.cpp" line="446"/>
         <source>Something about this message is worth checking before you save it.</source>
         <translation>此訊息在儲存前有值得檢查的內容。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="450"/>
+        <location filename="../EMailModule.cpp" line="456"/>
         <source>Continue to Send</source>
         <translation>繼續傳送</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="699"/>
+        <location filename="../EMailModule.cpp" line="485"/>
+        <source>This message is not laid out the way an OpenPGP e-mail must be (RFC 3156), so it cannot be processed. %1</source>
+        <translation>此訊息的結構不符合 OpenPGP 電子郵件應有的格式（RFC 3156），因此無法處理。%1</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="492"/>
+        <source>The e-mail operation could not be completed. %1 (code %2)</source>
+        <translation>電子郵件操作無法完成。%1（代碼 %2）</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="668"/>
         <source> The bytes the signature covers were rewritten after it was made: their line endings are no longer CRLF. This is usually caused by a program that changed them while saving or copying the message. Checking the signature requires the original bytes.</source>
         <translation> 簽章所涵蓋的位元組在簽章建立後遭到改寫：其行結尾不再是 CRLF。這通常是由程式在儲存或複製訊息時變更行結尾所致。檢查簽章需要原始位元組。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="710"/>
+        <location filename="../EMailModule.cpp" line="679"/>
         <source>The signature is valid, and the key that made it speaks for the address this message says it is from.</source>
         <translation>簽章有效，且產生簽章的金鑰為此訊息所聲稱的寄件地址背書。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="716"/>
+        <location filename="../EMailModule.cpp" line="685"/>
         <source>The signatures that were checked are valid, but this message also carries parts no signature covers. Those parts could have been added or changed by anyone in the path, and the text shown may be one of them. See the Security tab for which parts are signed.</source>
         <translation>已檢查的簽章有效，但此訊息還帶有不受任何簽章涵蓋的部分。這些部分可能由路徑上的任何人新增或變更，而目前顯示的文字可能正是其中之一。哪些部分已簽署，請參閱「安全性」分頁。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="724"/>
+        <location filename="../EMailModule.cpp" line="693"/>
         <source>The signature itself is valid, but the key that made it does not speak for the address this message says it is from. That is what a signature moved from another message looks like, so it is worth checking who the signer is before trusting the contents.</source>
         <translation>簽章本身有效，但產生簽章的金鑰並不為此訊息所聲稱的寄件地址背書。這看起來就像從另一則訊息搬移過來的簽章，因此在信任內容之前，值得先檢查簽署者是誰。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="732"/>
+        <location filename="../EMailModule.cpp" line="701"/>
         <source>The key that made this signature is not in your keyring, so nothing here can say whether the signature is genuine. Import the sender&apos;s key and verify again.</source>
         <translation>產生此簽章的金鑰不在您的金鑰環中，因此這裡無法判斷簽章是否真實。請匯入寄件者的金鑰並重新驗證。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="739"/>
+        <location filename="../EMailModule.cpp" line="708"/>
         <source>The signature was made with a key that has expired, or the signature itself has. It may still be genuine; what cannot be confirmed is that the key was valid at the time it was used.</source>
         <translation>此簽章是由已過期的金鑰所產生，或簽章本身已過期。它仍可能是真實的；無法確認的是金鑰在使用時是否有效。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="746"/>
+        <location filename="../EMailModule.cpp" line="715"/>
         <source>The signature does not match the bytes it covers. Either the message was changed after it was signed, or the signature was not made for this message.</source>
         <translation>簽章與其所涵蓋的位元組不符。可能是訊息在簽署後遭到變更，或此簽章並非為這則訊息所產生。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="754"/>
+        <location filename="../EMailModule.cpp" line="723"/>
         <source>The signature matches the bytes it covers, but it was made with a key the sender&apos;s certificate does not authorize to sign. It cannot be relied on as the sender&apos;s signature.</source>
         <translation>簽章與其涵蓋的位元組相符，但它是以寄件者憑證未授權簽署的金鑰所產生，不能將其視為寄件者的簽章。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="762"/>
+        <location filename="../EMailModule.cpp" line="731"/>
         <source>The check could not be completed, so nothing is known about this signature either way. This is not a statement that the signature is bad.</source>
         <translation>檢查無法完成，因此對這個簽章的好壞一無所知。這並非表示簽章無效。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="770"/>
+        <location filename="../EMailModule.cpp" line="739"/>
         <source>This message claims to carry an OpenPGP signature, but its structure does not hold up well enough to check one.</source>
         <translation>此訊息聲稱帶有 OpenPGP 簽章，但其結構不足以進行檢查。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="776"/>
+        <location filename="../EMailModule.cpp" line="745"/>
         <source>The signatures in this message cover the encrypted data rather than the content you read. They confirm who encrypted the message, but say nothing about who wrote what is inside it.</source>
         <translation>此訊息中的簽章涵蓋的是加密資料，而非您所閱讀的內容。它們只能確認誰加密了訊息，但無法說明內部內容的作者是誰。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="784"/>
+        <location filename="../EMailModule.cpp" line="753"/>
         <source>Not every signed part of this message was checked, so it cannot be called verified. A message with this many signatures is unusual.</source>
         <translation>此訊息中並非每個已簽署的部分都經過檢查，因此不能稱為已驗證。帶有這麼多簽章的訊息並不尋常。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="795"/>
+        <location filename="../EMailModule.cpp" line="764"/>
         <source>There was no signature in this message to check.</source>
         <translation>此訊息中沒有可供檢查的簽章。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="847"/>
-        <location filename="../EMailModule.cpp" line="1550"/>
+        <location filename="../EMailModule.cpp" line="816"/>
+        <location filename="../EMailModule.cpp" line="1557"/>
         <source>**Note**: the signed part is not in canonical form, because its line endings are not CRLF. Something rewrote this message after it was signed, which is usually a program that changed line endings while saving or copying it. A signature cannot verify against these bytes, and importing the sender&apos;s key will not change that.</source>
         <translation>**注意**：簽署的部分並非規範形式，因為其行結尾不是 CRLF。此訊息在簽署後曾被重寫，通常是某個程式在儲存或複製時變更了行結尾。簽章無法針對這些位元組進行驗證，匯入寄件者的金鑰也不會改變這一點。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="863"/>
+        <location filename="../EMailModule.cpp" line="832"/>
         <source>Verify E-Mail</source>
         <translation>驗證電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1729"/>
+        <location filename="../EMailHelper.cpp" line="1767"/>
         <source>, an OpenPGP key</source>
         <translation>，一個 OpenPGP 金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1732"/>
+        <location filename="../EMailHelper.cpp" line="1770"/>
         <source>, not covered by the signature</source>
         <translation>，未受簽章涵蓋</translation>
     </message>
@@ -2353,50 +2640,55 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">在 %1 中，但未加密給它：無法讀取</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="905"/>
-        <location filename="../EMailModule.cpp" line="952"/>
+        <location filename="../EMailModule.cpp" line="876"/>
+        <location filename="../EMailModule.cpp" line="923"/>
         <source>Decrypt E-Mail</source>
         <translation>解密電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1000"/>
-        <location filename="../EMailModule.cpp" line="1041"/>
-        <location filename="../EMailModule.cpp" line="1088"/>
-        <location filename="../EMailModule.cpp" line="1113"/>
+        <location filename="../EMailModule.cpp" line="972"/>
+        <location filename="../EMailModule.cpp" line="1013"/>
+        <location filename="../EMailModule.cpp" line="1060"/>
+        <location filename="../EMailModule.cpp" line="1085"/>
         <source>Sign E-Mail</source>
         <translation>簽署電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1150"/>
-        <location filename="../EMailModule.cpp" line="1198"/>
-        <location filename="../EMailModule.cpp" line="1241"/>
-        <location filename="../EMailModule.cpp" line="1266"/>
+        <location filename="../EMailModule.cpp" line="1122"/>
+        <location filename="../EMailModule.cpp" line="1170"/>
+        <location filename="../EMailModule.cpp" line="1213"/>
+        <location filename="../EMailModule.cpp" line="1238"/>
         <source>Encrypt E-Mail</source>
         <translation>加密電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1391"/>
-        <location filename="../EMailModule.cpp" line="1420"/>
+        <location filename="../EMailModule.cpp" line="1363"/>
+        <location filename="../EMailModule.cpp" line="1392"/>
         <source>Encrypt and Sign E-Mail</source>
         <translation>加密並簽署電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1457"/>
+        <location filename="../EMailModule.cpp" line="1458"/>
         <source>This message is not signed, so there is no signature to check. It was decrypted successfully.</source>
         <translation>此訊息未簽署，因此沒有簽章可檢查。已成功解密。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1461"/>
+        <location filename="../EMailModule.cpp" line="1462"/>
         <source>The decrypted content is not a MIME message, so there is no signature to check. It was decrypted successfully.</source>
         <translation>解密內容不是 MIME 訊息，因此沒有簽章可檢查。已成功解密。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1529"/>
+        <location filename="../EMailModule.cpp" line="1530"/>
         <source>This message was decrypted. It carries no signature, so nothing here says who sent it.</source>
         <translation>此訊息已解密。它未帶有簽章，因此這裡沒有任何資訊能指出寄件者是誰。</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1574"/>
+        <location filename="../EMailModule.cpp" line="1536"/>
+        <source>The signature was made inside the encryption and covers the whole message.</source>
+        <translation>此簽章是在加密內部產生，涵蓋整則訊息。</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1581"/>
         <source>Decrypt and Verify E-Mail</source>
         <translation>解密並驗證電子郵件</translation>
     </message>
@@ -2421,7 +2713,7 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">已加密給該收件者，但未列於標頭中</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1788"/>
+        <location filename="../EMailHelper.cpp" line="1826"/>
         <source>the sender withheld this key ID</source>
         <translation>寄件者隱藏了此金鑰 ID</translation>
     </message>
@@ -2456,27 +2748,27 @@ If the issue persists, consider seeking technical support or consulting the docu
 %2。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1736"/>
+        <location filename="../EMailHelper.cpp" line="1774"/>
         <source>File</source>
         <translation>檔案</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1755"/>
+        <location filename="../EMailHelper.cpp" line="1793"/>
         <source>Encrypted to</source>
         <translation>加密至</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1768"/>
+        <location filename="../EMailHelper.cpp" line="1806"/>
         <source>Not encrypted to</source>
         <translation>未加密至</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1770"/>
+        <location filename="../EMailHelper.cpp" line="1808"/>
         <source>in %1: they cannot read this message</source>
         <translation>在 %1 中：他們無法讀取此訊息</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1779"/>
+        <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>未列於標頭中</translation>
     </message>
@@ -2484,92 +2776,117 @@ If the issue persists, consider seeking technical support or consulting the docu
 <context>
     <name>EMailPageView</name>
     <message>
+        <location filename="../EMailPageView.cpp" line="3862"/>
+        <source>Draft saved at %1</source>
+        <translation>草稿已於 %1 儲存</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3875"/>
+        <source>Draft</source>
+        <translation>草稿</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3880"/>
+        <source>Reply to a message here</source>
+        <translation>回覆此處的一封郵件</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3884"/>
+        <source>Decrypted</source>
+        <translation>已解密</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3903"/>
+        <source>Mailbox</source>
+        <translation>信箱</translation>
+    </message>
+    <message>
         <source>separate several addresses with &quot;;&quot;</source>
         <translation type="vanished">以「;」分隔多個地址</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="621"/>
+        <location filename="../EMailPageView.cpp" line="624"/>
         <source>From:</source>
         <translation>寄件者:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="634"/>
+        <location filename="../EMailPageView.cpp" line="637"/>
         <source>Cc/Bcc</source>
         <translation>副本/密件副本</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="655"/>
+        <location filename="../EMailPageView.cpp" line="658"/>
         <source>To:</source>
         <translation>收件者:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="656"/>
+        <location filename="../EMailPageView.cpp" line="659"/>
         <source>Cc:</source>
         <translation>副本:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="657"/>
+        <location filename="../EMailPageView.cpp" line="660"/>
         <source>Bcc:</source>
         <translation>密件副本:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="668"/>
+        <location filename="../EMailPageView.cpp" line="671"/>
         <source>Subject:</source>
         <translation>主旨:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="744"/>
+        <location filename="../EMailPageView.cpp" line="747"/>
         <source>Send...</source>
         <translation>傳送...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="745"/>
+        <location filename="../EMailPageView.cpp" line="748"/>
         <source>Send this message through a configured mail account.</source>
         <translation>透過已設定的郵件帳號傳送此訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="770"/>
+        <location filename="../EMailPageView.cpp" line="773"/>
         <source>Save Draft to Mailbox</source>
         <translation>儲存草稿至信箱</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="771"/>
+        <location filename="../EMailPageView.cpp" line="774"/>
         <source>Keep the message as it is now in the Drafts folder of a mail account, in place of the copy saved there before. The server stores what the message holds: encrypt it first to keep it unreadable there.</source>
         <translation>將訊息目前的內容保留在郵件帳號的「草稿」資料夾中，取代先前儲存在該處的副本。伺服器會儲存訊息目前的內容：請先加密，以確保內容在伺服器上無法被讀取。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="891"/>
-        <location filename="../EMailPageView.cpp" line="1356"/>
+        <location filename="../EMailPageView.cpp" line="896"/>
+        <location filename="../EMailPageView.cpp" line="1360"/>
         <source>Write your message here.</source>
         <translation>在此輸入您的訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="752"/>
+        <location filename="../EMailPageView.cpp" line="755"/>
         <source>Add one or more files to this message. Files can also be dropped onto the message.</source>
         <translation>將一或多個檔案新增至此訊息。也可以將檔案拖曳到訊息上。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1028"/>
+        <location filename="../EMailPageView.cpp" line="1033"/>
         <source>Take the selected attachments out of this message.</source>
         <translation>將選取的附件從此訊息中移除。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1014"/>
+        <location filename="../EMailPageView.cpp" line="1019"/>
         <source>Write the selected attachments to a folder.</source>
         <translation>將選取的附件寫入資料夾。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1018"/>
+        <location filename="../EMailPageView.cpp" line="1023"/>
         <source>Write every attachment to a folder.</source>
         <translation>將所有附件寫入資料夾。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1261"/>
+        <location filename="../EMailPageView.cpp" line="1265"/>
         <source>This message is encrypted. Decrypt it before editing it.</source>
         <translation>此訊息已加密。編輯前請先解密。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1265"/>
+        <location filename="../EMailPageView.cpp" line="1269"/>
         <source>This message is encrypted and signed. Decrypt it, then remove the signature, before editing it.</source>
         <translation>此訊息已加密並簽署。編輯前請先解密，然後移除簽章。</translation>
     </message>
@@ -2578,13 +2895,13 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">原始來源</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="594"/>
+        <location filename="../EMailPageView.cpp" line="597"/>
         <source>Separate several addresses with &quot;;&quot;</source>
         <translation>以 &quot;;&quot; 分隔多個地址</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="809"/>
-        <location filename="../EMailPageView.cpp" line="973"/>
+        <location filename="../EMailPageView.cpp" line="814"/>
+        <location filename="../EMailPageView.cpp" line="978"/>
         <source>Attachments</source>
         <translation>附件</translation>
     </message>
@@ -2597,7 +2914,7 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">受保護的訊息</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="4028"/>
+        <location filename="../EMailPageView.cpp" line="4081"/>
         <source>These bytes are covered by a signature, or are ciphertext. Remove the signature, or decrypt the message, before editing its source.</source>
         <translation>這些位元組受簽章保護，或為密文。編輯其來源前，請先移除簽章或解密訊息。</translation>
     </message>
@@ -2614,7 +2931,7 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">您正在編輯原始訊息來源。您在此輸入的內容即為文件。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="4025"/>
+        <location filename="../EMailPageView.cpp" line="4078"/>
         <source>This message is locked for inspection. Its source cannot be edited.</source>
         <translation>此訊息已鎖定以供檢視。其來源無法編輯。</translation>
     </message>
@@ -2623,181 +2940,191 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">唯讀。解鎖後即可直接編輯訊息來源。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1759"/>
+        <location filename="../EMailPageView.cpp" line="1796"/>
         <source>untitled.eml</source>
         <translation>未命名.eml</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1804"/>
-        <location filename="../EMailPageView.cpp" line="1853"/>
+        <location filename="../EMailPageView.cpp" line="1830"/>
+        <location filename="../EMailPageView.cpp" line="1879"/>
         <source>This message is encrypted</source>
         <translation>此郵件已加密</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1832"/>
-        <location filename="../EMailPageView.cpp" line="2719"/>
-        <location filename="../EMailPageView.cpp" line="2730"/>
+        <location filename="../EMailPageView.cpp" line="1858"/>
+        <location filename="../EMailPageView.cpp" line="2745"/>
+        <location filename="../EMailPageView.cpp" line="2756"/>
         <source>Decrypt</source>
         <translation>解密</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1852"/>
+        <location filename="../EMailPageView.cpp" line="1878"/>
         <source>This message is encrypted and signed</source>
         <translation>此郵件已加密並簽署</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1876"/>
+        <location filename="../EMailPageView.cpp" line="1902"/>
         <source>The recipients are not named in the headers.</source>
         <translation>收件者未在標頭中指名。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1877"/>
+        <location filename="../EMailPageView.cpp" line="1903"/>
         <source>Addressed to %1</source>
         <translation>收件者：%1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1944"/>
+        <location filename="../EMailPageView.cpp" line="1970"/>
         <source>You hold the private key for %1, so this message can be opened here.</source>
         <translation>您持有 %1 的私鑰，因此此郵件可以在這裡開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1947"/>
+        <location filename="../EMailPageView.cpp" line="1973"/>
         <source>You hold private keys for %1, so this message can be opened here.</source>
         <translation>您持有 %1 的多個私鑰，因此此郵件可以在這裡開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1956"/>
+        <location filename="../EMailPageView.cpp" line="1982"/>
         <source>This message is encrypted to keys you do not hold the private half of, so it cannot be opened on this computer.</source>
         <translation>此郵件已使用您未持有對應私鑰的金鑰加密，因此無法在此電腦上開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1964"/>
+        <location filename="../EMailPageView.cpp" line="1990"/>
         <source>Some recipients of this message were deliberately not named, so there is no way to tell whether you can open it until you try.</source>
         <translation>此郵件的部分收件者刻意未在標頭中指名，因此在嘗試之前無法得知您是否能開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1967"/>
+        <location filename="../EMailPageView.cpp" line="1993"/>
         <source>The recipients of this message cannot be read, so there is no way to tell whether you can open it until you try.</source>
         <translation>此郵件的收件者資訊無法讀取，因此在嘗試之前無法得知您是否能開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2005"/>
+        <location filename="../EMailPageView.cpp" line="2031"/>
         <source>The recipients are not named, so there is no way to tell whether you can open this until you try.</source>
         <translation>收件者未具名，因此在你嘗試之前無從得知是否能開啟此訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2039"/>
+        <location filename="../EMailPageView.cpp" line="2065"/>
         <source>attach a public key</source>
         <translation>附加公鑰</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2060"/>
+        <location filename="../EMailPageView.cpp" line="2086"/>
         <source>add text to this message</source>
         <translation>新增文字至此郵件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2077"/>
+        <location filename="../EMailPageView.cpp" line="2103"/>
         <source>Message Locked</source>
         <translation>郵件已鎖定</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2078"/>
+        <location filename="../EMailPageView.cpp" line="2104"/>
         <source>This message is open for inspection only, so it is not possible to %1.</source>
         <translation>此郵件僅供檢視，因此無法%1。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2087"/>
+        <location filename="../EMailPageView.cpp" line="2113"/>
         <source>Message Is Encrypted</source>
         <translation>郵件已加密</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2088"/>
+        <location filename="../EMailPageView.cpp" line="2114"/>
         <source>Decrypt this message before trying to %1.</source>
         <translation>請先解密此郵件，再嘗試%1。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2096"/>
+        <location filename="../EMailPageView.cpp" line="2122"/>
         <source>Message Is Signed</source>
         <translation>郵件已簽署</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailPageView.cpp" line="3766"/>
+        <location filename="../EMailPageView.cpp" line="3799"/>
         <source>Saved %n file(s).</source>
         <translation>
             <numerusform>已儲存 %n 個檔案。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3811"/>
+        <location filename="../EMailPageView.cpp" line="3849"/>
         <source>In %1</source>
         <translation>於 %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3813"/>
-        <location filename="../EMailPageView.cpp" line="3825"/>
+        <location filename="../EMailPageView.cpp" line="3851"/>
+        <location filename="../EMailPageView.cpp" line="3866"/>
         <source>Draft saved in %1 at %2</source>
         <translation>草稿已儲存於 %1，時間為 %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3817"/>
+        <location filename="../EMailPageView.cpp" line="3855"/>
         <source>Draft in %1</source>
         <translation>%1 中的草稿</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3819"/>
+        <location filename="../EMailPageView.cpp" line="3857"/>
         <source>Show in Mailbox</source>
         <translation>在信箱中顯示</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3821"/>
+        <location filename="../EMailPageView.cpp" line="3859"/>
         <source>Reply to a message in %1</source>
         <translation>回覆 %1 中的訊息</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3822"/>
+        <location filename="../EMailPageView.cpp" line="3860"/>
         <source>Show the Original</source>
         <translation>顯示原始訊息</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3831"/>
+        <location filename="../EMailPageView.cpp" line="3863"/>
+        <source>Decrypted from %1</source>
+        <translation>已從 %1 解密</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3872"/>
         <source>%1 · %2</source>
         <comment>where the draft is, then what became of the earlier copy</comment>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3890"/>
-        <location filename="../EMailPageView.cpp" line="3899"/>
-        <location filename="../EMailPageView.cpp" line="3920"/>
+        <location filename="../EMailPageView.cpp" line="3886"/>
+        <source>Keep Open</source>
+        <translation>保持開啟</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3942"/>
+        <location filename="../EMailPageView.cpp" line="3951"/>
+        <location filename="../EMailPageView.cpp" line="3972"/>
         <source>Draft Not Saved</source>
         <translation>草稿未儲存</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3891"/>
+        <location filename="../EMailPageView.cpp" line="3943"/>
         <source>No password is stored for %1. Set one in Settings, under Mail Accounts.</source>
         <translation>未儲存 %1 的密碼。請在「設定」的「郵件帳戶」下設定密碼。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3900"/>
+        <location filename="../EMailPageView.cpp" line="3952"/>
         <source>The message could not be assembled.</source>
         <translation>無法組合此訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3940"/>
+        <location filename="../EMailPageView.cpp" line="3992"/>
         <source>the earlier copy is marked deleted</source>
         <translation>先前的副本已標記為刪除</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3942"/>
+        <location filename="../EMailPageView.cpp" line="3994"/>
         <source>the earlier copy was kept</source>
         <translation>先前的副本已保留</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="4000"/>
+        <location filename="../EMailPageView.cpp" line="4053"/>
         <source>Cannot Save</source>
         <translation>無法儲存</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="4001"/>
+        <location filename="../EMailPageView.cpp" line="4054"/>
         <source>This message could not be assembled from what is in the window, most often because an attachment could not be encoded. Saving now would write an older version of it, so nothing was saved. Your changes are still here.</source>
         <translation>無法從視窗中的內容組合出此郵件，最常見的原因是附件無法編碼。若現在儲存，將會寫入較舊的版本，因此未儲存任何內容。您的變更仍保留在此。</translation>
     </message>
@@ -2810,32 +3137,32 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation type="vanished">此訊息本來就無法編輯：它已簽署或加密，因此已受到保護，無法被改寫。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2446"/>
+        <location filename="../EMailPageView.cpp" line="2472"/>
         <source>No mail account is set up yet. Add one in Settings, under Mail Accounts, and this message can be sent.</source>
         <translation>尚未設定郵件帳戶。請在「設定」的「郵件帳戶」下新增一個帳戶，即可傳送此訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2449"/>
+        <location filename="../EMailPageView.cpp" line="2475"/>
         <source>Fill in who this message is from.</source>
         <translation>請填寫此訊息的寄件人。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2451"/>
+        <location filename="../EMailPageView.cpp" line="2477"/>
         <source>The From address does not look like an e-mail address.</source>
         <translation>寄件人地址看起來不像電子郵件地址。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2453"/>
+        <location filename="../EMailPageView.cpp" line="2479"/>
         <source>Add at least one recipient.</source>
         <translation>請至少新增一位收件者。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2455"/>
+        <location filename="../EMailPageView.cpp" line="2481"/>
         <source>Give this message a subject.</source>
         <translation>請為此訊息填寫主旨。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2464"/>
+        <location filename="../EMailPageView.cpp" line="2490"/>
         <source>This does not look like an e-mail address: %1</source>
         <translation>這看起來不像電子郵件地址：%1</translation>
     </message>
@@ -2865,65 +3192,65 @@ If the issue persists, consider seeking technical support or consulting the docu
         <translation>未簽署且未加密</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2684"/>
+        <location filename="../EMailPageView.cpp" line="2710"/>
         <source>This message is locked for inspection.</source>
         <translation>此訊息已鎖定，僅供檢視。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2699"/>
+        <location filename="../EMailPageView.cpp" line="2725"/>
         <source>Sign...</source>
         <translation>簽署...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2700"/>
+        <location filename="../EMailPageView.cpp" line="2726"/>
         <source>Encrypt...</source>
         <translation>加密...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2701"/>
+        <location filename="../EMailPageView.cpp" line="2727"/>
         <source>Encrypt and Sign...</source>
         <translation>加密並簽署...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2705"/>
+        <location filename="../EMailPageView.cpp" line="2731"/>
         <source>Verify Signature</source>
         <translation>驗證簽章</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2706"/>
+        <location filename="../EMailPageView.cpp" line="2732"/>
         <source>Signature Details...</source>
         <translation>簽章詳細資料...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2710"/>
+        <location filename="../EMailPageView.cpp" line="2736"/>
         <source>Sign Again With Another Key...</source>
         <translation>使用另一個金鑰重新簽署...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2711"/>
-        <location filename="../EMailPageView.cpp" line="2736"/>
+        <location filename="../EMailPageView.cpp" line="2737"/>
+        <location filename="../EMailPageView.cpp" line="2762"/>
         <source>Remove Signature...</source>
         <translation>移除簽章...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2720"/>
-        <location filename="../EMailPageView.cpp" line="2729"/>
+        <location filename="../EMailPageView.cpp" line="2746"/>
+        <location filename="../EMailPageView.cpp" line="2755"/>
         <source>Decrypt and Verify</source>
         <translation>解密並驗證</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2722"/>
+        <location filename="../EMailPageView.cpp" line="2748"/>
         <source>Encryption Details...</source>
         <translation>加密詳細資料...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="759"/>
-        <location filename="../EMailPageView.cpp" line="2732"/>
+        <location filename="../EMailPageView.cpp" line="762"/>
+        <location filename="../EMailPageView.cpp" line="2758"/>
         <source>Details...</source>
         <translation>詳細資料...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="600"/>
+        <location filename="../EMailPageView.cpp" line="603"/>
         <source>%1.
 
 Blind recipients are never written into the message: a Bcc header would tell every recipient who was blind-copied. They are not saved with the file, and they do not choose encryption keys.
@@ -2936,77 +3263,77 @@ An encrypted message lists the key ID of every key it was encrypted to, where ev
 加密的郵件會列出加密時所用每把金鑰的金鑰 ID，且每位收件者都能讀取。因此，使用密件副本收件者的金鑰加密，會揭露他們收到了此郵件。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2237"/>
+        <location filename="../EMailPageView.cpp" line="2263"/>
         <source>Restart to Show Preview</source>
         <translation>重新啟動以顯示預覽</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2239"/>
+        <location filename="../EMailPageView.cpp" line="2265"/>
         <source>The message preview was just installed. Restart GpgFrontend to use it.</source>
         <translation>訊息預覽剛剛安裝完成。請重新啟動 GpgFrontend 以使用它。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2244"/>
+        <location filename="../EMailPageView.cpp" line="2270"/>
         <source>Show Preview</source>
         <translation>顯示預覽</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2746"/>
+        <location filename="../EMailPageView.cpp" line="2772"/>
         <source>Decrypt this message first.</source>
         <translation>請先解密此訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2755"/>
+        <location filename="../EMailPageView.cpp" line="2781"/>
         <source>What Is Wrong With This Message?</source>
         <translation>此訊息有什麼問題？</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2759"/>
+        <location filename="../EMailPageView.cpp" line="2785"/>
         <source>Try to Verify Anyway</source>
         <translation>仍嘗試驗證</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2760"/>
+        <location filename="../EMailPageView.cpp" line="2786"/>
         <source>Try to Decrypt Anyway</source>
         <translation>仍嘗試解密</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2775"/>
+        <location filename="../EMailPageView.cpp" line="2801"/>
         <source>Signature Not Reachable</source>
         <translation>無法取得簽章</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2776"/>
+        <location filename="../EMailPageView.cpp" line="2802"/>
         <source>The signature is inside the encrypted part of this message. Decrypt it first.</source>
         <translation>簽章位於此訊息的加密部分。請先解密。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2780"/>
+        <location filename="../EMailPageView.cpp" line="2806"/>
         <source>Nothing to Remove</source>
         <translation>沒有可移除的簽章</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2781"/>
+        <location filename="../EMailPageView.cpp" line="2807"/>
         <source>This message carries no signature.</source>
         <translation>此訊息沒有簽章。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2785"/>
+        <location filename="../EMailPageView.cpp" line="2811"/>
         <source>Cannot Remove the Signature</source>
         <translation>無法移除簽章</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2786"/>
+        <location filename="../EMailPageView.cpp" line="2812"/>
         <source>This message does not follow RFC 3156 closely enough to take its signature off safely. Edit the raw source instead.</source>
         <translation>此訊息未充分遵循 RFC 3156，無法安全地移除簽章。請改為編輯原始來源。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2794"/>
+        <location filename="../EMailPageView.cpp" line="2820"/>
         <source>Remove Signature</source>
         <translation>移除簽章</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2795"/>
+        <location filename="../EMailPageView.cpp" line="2821"/>
         <source>Remove the signature from this message?
 
 The signature is discarded and the message becomes an ordinary, unsigned one. The message itself is kept exactly as it is. This cannot be undone.</source>
@@ -3015,12 +3342,12 @@ The signature is discarded and the message becomes an ordinary, unsigned one. Th
 簽章將被丟棄，訊息將變成一般未簽署的訊息。訊息本身會保持原樣。此操作無法復原。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2915"/>
+        <location filename="../EMailPageView.cpp" line="2941"/>
         <source>signed</source>
         <translation>已簽署</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2941"/>
+        <location filename="../EMailPageView.cpp" line="2967"/>
         <source>unsigned</source>
         <translation>未簽署</translation>
     </message>
@@ -3029,12 +3356,12 @@ The signature is discarded and the message becomes an ordinary, unsigned one. Th
         <translation type="vanished">無法傳送</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3186"/>
+        <location filename="../EMailPageView.cpp" line="3212"/>
         <source>This message needs a sender and at least one recipient before it can be sent.</source>
         <translation>此訊息需要有寄件者和至少一位收件者才能傳送。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="994"/>
+        <location filename="../EMailPageView.cpp" line="999"/>
         <source>Type</source>
         <translation>類型</translation>
     </message>
@@ -3043,22 +3370,22 @@ The signature is discarded and the message becomes an ordinary, unsigned one. Th
         <translation type="vanished">訊息</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="465"/>
+        <location filename="../EMailPageView.cpp" line="468"/>
         <source>Structure</source>
         <translation>結構</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="464"/>
+        <location filename="../EMailPageView.cpp" line="467"/>
         <source>Security</source>
         <translation>安全性</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="445"/>
+        <location filename="../EMailPageView.cpp" line="448"/>
         <source>Message Details</source>
         <translation>訊息詳細資料</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="466"/>
+        <location filename="../EMailPageView.cpp" line="469"/>
         <source>Headers</source>
         <translation>標頭</translation>
     </message>
@@ -3071,12 +3398,12 @@ Blind recipients are never written into the message: a Bcc header would tell eve
 密件收件者永遠不會被寫入訊息中：Bcc 標頭會讓所有收件者得知誰被密件副本。密件收件者只用來選擇加密收件者，且不會隨檔案儲存。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="639"/>
+        <location filename="../EMailPageView.cpp" line="642"/>
         <source>Show carbon copy and blind carbon copy (%1)</source>
         <translation>顯示副本與密件副本 (%1)</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="714"/>
+        <location filename="../EMailPageView.cpp" line="717"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
@@ -3089,100 +3416,100 @@ Blind recipients are never written into the message: a Bcc header would tell eve
         <translation type="vanished">顯示原始文件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="732"/>
+        <location filename="../EMailPageView.cpp" line="735"/>
         <source>Reply</source>
         <translation>回覆</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="732"/>
+        <location filename="../EMailPageView.cpp" line="735"/>
         <source>Write a reply to the sender.</source>
         <translation>撰寫回覆給寄件者。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="735"/>
+        <location filename="../EMailPageView.cpp" line="738"/>
         <source>Reply All</source>
         <translation>全部回覆</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="736"/>
+        <location filename="../EMailPageView.cpp" line="739"/>
         <source>Write a reply to the sender and everyone else who was addressed. Blind recipients are not included.</source>
         <translation>撰寫回覆給寄件者和所有其他收件者。不包含密件副本收件者。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="740"/>
+        <location filename="../EMailPageView.cpp" line="743"/>
         <source>Forward</source>
         <translation>轉寄</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="741"/>
+        <location filename="../EMailPageView.cpp" line="744"/>
         <source>Pass this message on, with its attachments.</source>
         <translation>轉寄此訊息及其附件。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="764"/>
-        <location filename="../EMailPageView.cpp" line="844"/>
+        <location filename="../EMailPageView.cpp" line="767"/>
+        <location filename="../EMailPageView.cpp" line="849"/>
         <source>Read-only</source>
         <translation>唯讀</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="765"/>
+        <location filename="../EMailPageView.cpp" line="768"/>
         <source>Lock this message so it cannot be edited or rewritten. Reply and Forward still work and produce new messages.</source>
         <translation>鎖定此訊息，使其無法編輯或重寫。回覆和轉寄仍可運作，並產生新訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="760"/>
+        <location filename="../EMailPageView.cpp" line="763"/>
         <source>Show what is known about this message: its signatures, its structure and its headers.</source>
         <translation>顯示此訊息的已知資訊：簽章、結構和標頭。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="994"/>
+        <location filename="../EMailPageView.cpp" line="999"/>
         <source>Size</source>
         <translation>大小</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="994"/>
+        <location filename="../EMailPageView.cpp" line="999"/>
         <source>Signed</source>
         <translation>已簽署</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="994"/>
+        <location filename="../EMailPageView.cpp" line="999"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="751"/>
+        <location filename="../EMailPageView.cpp" line="754"/>
         <source>Attach File...</source>
         <translation>附加檔案...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1026"/>
-        <location filename="../EMailPageView.cpp" line="3486"/>
+        <location filename="../EMailPageView.cpp" line="1031"/>
+        <location filename="../EMailPageView.cpp" line="3519"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1012"/>
-        <location filename="../EMailPageView.cpp" line="3473"/>
+        <location filename="../EMailPageView.cpp" line="1017"/>
+        <location filename="../EMailPageView.cpp" line="3506"/>
         <source>Save...</source>
         <translation>儲存...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1017"/>
+        <location filename="../EMailPageView.cpp" line="1022"/>
         <source>Save All...</source>
         <translation>全部儲存...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1252"/>
+        <location filename="../EMailPageView.cpp" line="1256"/>
         <source>This message is open for inspection only. It cannot be edited or rewritten; Reply and Forward still work, and produce new messages.</source>
         <translation>此訊息僅供檢視。無法編輯或重寫；回覆和轉寄仍可使用，並會產生新訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1272"/>
+        <location filename="../EMailPageView.cpp" line="1276"/>
         <source>This message is signed. Remove the signature before editing it. An edit under a signature reads as a forgery.</source>
         <translation>此訊息已簽署。編輯前請先移除簽章。在簽章下進行編輯會被視為偽造。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1295"/>
+        <location filename="../EMailPageView.cpp" line="1299"/>
         <source>This message was written in HTML. It is shown as its source rather than rendered: nothing here loads images or follows links.</source>
         <translation>此訊息以 HTML 撰寫。顯示為原始碼而非轉譯結果：此處不會載入圖片或連結。</translation>
     </message>
@@ -3191,27 +3518,27 @@ Blind recipients are never written into the message: a Bcc header would tell eve
         <translation type="vanished">唯讀。這些位元組受到保護。若要編輯，請移除簽章或解密訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1613"/>
+        <location filename="../EMailPageView.cpp" line="1628"/>
         <source>This message could not be assembled for inspection, so there is nothing to show here. The message itself is unchanged.</source>
         <translation>此訊息無法組裝以供檢視，因此此處沒有可顯示的內容。訊息本身未變更。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1706"/>
+        <location filename="../EMailPageView.cpp" line="1747"/>
         <source>Cannot Reply</source>
         <translation>無法回覆</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1708"/>
+        <location filename="../EMailPageView.cpp" line="1749"/>
         <source>Cannot Reply to All</source>
         <translation>無法回覆所有人</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1712"/>
+        <location filename="../EMailPageView.cpp" line="1753"/>
         <source>Cannot Forward</source>
         <translation>無法轉寄</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1718"/>
+        <location filename="../EMailPageView.cpp" line="1760"/>
         <source>
 
 This message itself has not been changed.</source>
@@ -3224,12 +3551,12 @@ This message itself has not been changed.</source>
         <translation type="vanished">無法從此處開啟新訊息，因為此檢視不在包含分頁的視窗內。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1747"/>
+        <location filename="../EMailPageView.cpp" line="1783"/>
         <source>The new message could not be assembled. This usually means a part of the original could not be re-encoded, most often an attachment.</source>
         <translation>無法組合新訊息。這通常表示原始訊息中有部分無法重新編碼，最常見的是附件。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1787"/>
+        <location filename="../EMailPageView.cpp" line="1813"/>
         <source>A tab for the new message could not be opened.</source>
         <translation>無法開啟新訊息的分頁。</translation>
     </message>
@@ -3242,22 +3569,22 @@ This message itself has not been changed.</source>
         <translation type="vanished">收件者未具名，因此是否能開啟此訊息，必須嘗試後才能得知。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2022"/>
+        <location filename="../EMailPageView.cpp" line="2048"/>
         <source>You do not hold a private key for any of these addresses. Unless the message was also encrypted to a key that is not named here, it cannot be opened on this computer.</source>
         <translation>您未持有這些電子郵件地址中任何一個對應的私鑰。除非此訊息同時也加密到此處未列出的金鑰，否則無法在此電腦上開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2031"/>
+        <location filename="../EMailPageView.cpp" line="2057"/>
         <source>You hold the private key for %1.</source>
         <translation>您持有 %1 的私鑰。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2032"/>
+        <location filename="../EMailPageView.cpp" line="2058"/>
         <source>You hold private keys for %1.</source>
         <translation>您持有 %1 的多把私鑰。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2097"/>
+        <location filename="../EMailPageView.cpp" line="2123"/>
         <source>This message is signed, so it cannot be changed: an edit under a signature reads as a forgery.
 
 Remove the signature and make it an ordinary message?</source>
@@ -3311,22 +3638,22 @@ Remove the signature and make it an ordinary message?</source>
         <translation>簽章無效</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2918"/>
+        <location filename="../EMailPageView.cpp" line="2944"/>
         <source>signed, not checked</source>
         <translation>已簽署，未檢查</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2923"/>
+        <location filename="../EMailPageView.cpp" line="2949"/>
         <source>signed, could not be checked</source>
         <translation>已簽署，無法檢查</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2929"/>
+        <location filename="../EMailPageView.cpp" line="2955"/>
         <source>signature not good</source>
         <translation>簽章無效</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2957"/>
+        <location filename="../EMailPageView.cpp" line="2983"/>
         <source>Some parts are outside the signed section of this message. They are not covered by the signature and could have been added by anyone.</source>
         <translation>此訊息的某些部分位於簽章區段之外。這些部分不受簽章涵蓋，可能由任何人新增。</translation>
     </message>
@@ -3343,38 +3670,38 @@ Remove the signature and make it an ordinary message?</source>
         <translation type="vanished">電子郵件訊息 (*.eml);;所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3185"/>
+        <location filename="../EMailPageView.cpp" line="3211"/>
         <source>Cannot Send</source>
         <translation>無法傳送</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3336"/>
-        <location filename="../EMailPageView.cpp" line="3403"/>
+        <location filename="../EMailPageView.cpp" line="3369"/>
+        <location filename="../EMailPageView.cpp" line="3436"/>
         <source>Attach Files</source>
         <translation>附加檔案</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3366"/>
+        <location filename="../EMailPageView.cpp" line="3399"/>
         <source>%1 is a folder</source>
         <translation>%1 是資料夾</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3367"/>
+        <location filename="../EMailPageView.cpp" line="3400"/>
         <source>%1 is not an ordinary file</source>
         <translation>%1 不是一般檔案</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3372"/>
+        <location filename="../EMailPageView.cpp" line="3405"/>
         <source>%1 is too large (%2); the most that can be attached is %3</source>
         <translation>%1 太大 (%2)；最多可附加 %3</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3378"/>
+        <location filename="../EMailPageView.cpp" line="3411"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3405"/>
+        <location filename="../EMailPageView.cpp" line="3438"/>
         <source>Nothing was attached:
 
 %1</source>
@@ -3383,7 +3710,7 @@ Remove the signature and make it an ordinary message?</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3406"/>
+        <location filename="../EMailPageView.cpp" line="3439"/>
         <source>These were not attached:
 
 %1</source>
@@ -3392,33 +3719,33 @@ Remove the signature and make it an ordinary message?</source>
 %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1009"/>
-        <location filename="../EMailPageView.cpp" line="3472"/>
+        <location filename="../EMailPageView.cpp" line="1014"/>
+        <location filename="../EMailPageView.cpp" line="3505"/>
         <source>Open</source>
         <translation>開啟</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="810"/>
+        <location filename="../EMailPageView.cpp" line="815"/>
         <source>Open, save and manage attachments</source>
         <translation>開啟、儲存和管理附件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="830"/>
+        <location filename="../EMailPageView.cpp" line="835"/>
         <source>More</source>
         <translation>更多</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="831"/>
+        <location filename="../EMailPageView.cpp" line="836"/>
         <source>More actions for this message</source>
         <translation>此郵件的更多操作</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="846"/>
+        <location filename="../EMailPageView.cpp" line="851"/>
         <source>This message is open for inspection only. Turn it off in More.</source>
         <translation>此郵件僅供檢查。可在「更多」中關閉。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1290"/>
+        <location filename="../EMailPageView.cpp" line="1294"/>
         <source>This message was written in HTML and is shown formatted. Nothing is loaded from the internet: pictures from the web stay blank, and links ask before they open.</source>
         <translation>此郵件以 HTML 撰寫，並以格式化方式顯示。不會從網際網路載入任何內容：網路圖片會保持空白，連結開啟前會先詢問。</translation>
     </message>
@@ -3431,7 +3758,7 @@ Remove the signature and make it an ordinary message?</source>
         <translation type="vanished">格式化檢視剛安裝完成。請重新啟動 GpgFrontend 以使用。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2243"/>
+        <location filename="../EMailPageView.cpp" line="2269"/>
         <source>Show Source</source>
         <translation>顯示原始碼</translation>
     </message>
@@ -3440,55 +3767,55 @@ Remove the signature and make it an ordinary message?</source>
         <translation type="vanished">顯示格式化內容</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3001"/>
+        <location filename="../EMailPageView.cpp" line="3027"/>
         <source>%1 · %2 · %3</source>
         <translation>%1 · %2 · %3</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3007"/>
+        <location filename="../EMailPageView.cpp" line="3033"/>
         <source>%1 files · %2</source>
         <translation>%1 個檔案 · %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3051"/>
+        <location filename="../EMailPageView.cpp" line="3077"/>
         <source>Collapse</source>
         <translation>收合</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3051"/>
+        <location filename="../EMailPageView.cpp" line="3077"/>
         <source>Expand</source>
         <translation>展開</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3052"/>
+        <location filename="../EMailPageView.cpp" line="3078"/>
         <source>Show only the summary</source>
         <translation>僅顯示摘要</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3053"/>
+        <location filename="../EMailPageView.cpp" line="3079"/>
         <source>Show every attachment</source>
         <translation>顯示所有附件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3481"/>
+        <location filename="../EMailPageView.cpp" line="3514"/>
         <source>Import Key</source>
         <translation>匯入金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3485"/>
+        <location filename="../EMailPageView.cpp" line="3518"/>
         <source>Copy Name</source>
         <translation>複製名稱</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3558"/>
-        <location filename="../EMailPageView.cpp" line="3573"/>
-        <location filename="../EMailPageView.cpp" line="3588"/>
-        <location filename="../EMailPageView.cpp" line="3596"/>
+        <location filename="../EMailPageView.cpp" line="3591"/>
+        <location filename="../EMailPageView.cpp" line="3606"/>
+        <location filename="../EMailPageView.cpp" line="3621"/>
+        <location filename="../EMailPageView.cpp" line="3629"/>
         <source>Open Attachment</source>
         <translation>開啟附件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3559"/>
+        <location filename="../EMailPageView.cpp" line="3592"/>
         <source>%1 is not a kind of file this program will open for you, because opening it would mean running it or handing it to something that might.
 
 Save it instead, and open it yourself if you are sure of where it came from.</source>
@@ -3497,27 +3824,27 @@ Save it instead, and open it yourself if you are sure of where it came from.</so
 請改為儲存它，並在確定其來源後自行開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3574"/>
+        <location filename="../EMailPageView.cpp" line="3607"/>
         <source>A temporary folder to open %1 from could not be created.</source>
         <translation>無法建立用來開啟 %1 的暫存資料夾。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3589"/>
+        <location filename="../EMailPageView.cpp" line="3622"/>
         <source>%1 could not be written out to be opened.</source>
         <translation>無法將 %1 寫出以開啟。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3597"/>
+        <location filename="../EMailPageView.cpp" line="3630"/>
         <source>Nothing on this system is registered to open %1.</source>
         <translation>此系統上沒有註冊可開啟 %1 的程式。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3627"/>
+        <location filename="../EMailPageView.cpp" line="3660"/>
         <source>Remove Attachment</source>
         <translation>移除附件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3628"/>
+        <location filename="../EMailPageView.cpp" line="3661"/>
         <source>Take out of this message:
 
 %1
@@ -3530,12 +3857,12 @@ This message came from somewhere else, so unless these have been saved already t
 此訊息來自其他地方，因此除非這些附件已儲存，否則這將是唯一的副本。移除後無法復原。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3753"/>
+        <location filename="../EMailPageView.cpp" line="3786"/>
         <source>%1 -&gt; %2</source>
         <translation>%1 -&gt; %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3759"/>
+        <location filename="../EMailPageView.cpp" line="3792"/>
         <source>Saved. Some names were already taken in that folder, so these were written under a different name:
 
 %1</source>
@@ -3552,55 +3879,55 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">已儲存 %1 個檔案。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3707"/>
-        <location filename="../EMailPageView.cpp" line="3716"/>
+        <location filename="../EMailPageView.cpp" line="3740"/>
+        <location filename="../EMailPageView.cpp" line="3749"/>
         <source>Save Attachment</source>
         <translation>儲存附件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3717"/>
+        <location filename="../EMailPageView.cpp" line="3750"/>
         <source>Cannot write %1.</source>
         <translation>無法寫入 %1。</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3723"/>
-        <location filename="../EMailPageView.cpp" line="3740"/>
-        <location filename="../EMailPageView.cpp" line="3758"/>
+        <location filename="../EMailPageView.cpp" line="3756"/>
+        <location filename="../EMailPageView.cpp" line="3773"/>
+        <location filename="../EMailPageView.cpp" line="3791"/>
         <source>Save Attachments</source>
         <translation>儲存附件</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3741"/>
+        <location filename="../EMailPageView.cpp" line="3774"/>
         <source>Could not write: %1</source>
         <translation>無法寫入：%1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2384"/>
+        <location filename="../EMailPageView.cpp" line="2410"/>
         <source>The Key ToolBox shows another key database. Switch back to it and try again.</source>
         <translation>金鑰工具箱顯示的是另一個金鑰資料庫。請切換回去後再試一次。</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailPageView.cpp" line="2391"/>
-        <location filename="../EMailPageView.cpp" line="2397"/>
+        <location filename="../EMailPageView.cpp" line="2417"/>
+        <location filename="../EMailPageView.cpp" line="2423"/>
         <source>%n key(s) selected.</source>
         <translation>
             <numerusform>已選取 %n 把金鑰。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2392"/>
+        <location filename="../EMailPageView.cpp" line="2418"/>
         <source>No usable key was found for: %1</source>
         <translation>找不到可用的金鑰：%1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="646"/>
-        <location filename="../EMailPageView.cpp" line="2383"/>
-        <location filename="../EMailPageView.cpp" line="2390"/>
+        <location filename="../EMailPageView.cpp" line="649"/>
+        <location filename="../EMailPageView.cpp" line="2409"/>
+        <location filename="../EMailPageView.cpp" line="2416"/>
         <source>Select Keys</source>
         <translation>選擇金鑰</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="649"/>
+        <location filename="../EMailPageView.cpp" line="652"/>
         <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
         <translation>在金鑰工具箱中勾選寄件者與收件者（寄件者、收件者與副本）的金鑰，以便加密。</translation>
     </message>
@@ -4003,140 +4330,145 @@ This message came from somewhere else, so unless these have been saved already t
 <context>
     <name>EMailSendDialog</name>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="85"/>
+        <location filename="../EMailSendDialog.cpp" line="538"/>
+        <source>%1 is not this account&apos;s address: the server may refuse it, or the recipient may take it for forged.</source>
+        <translation>%1 不是此帳戶的位址：伺服器可能拒絕傳送，收件人也可能將其視為偽造。</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="83"/>
         <source>Send message</source>
         <translation>傳送訊息</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="146"/>
+        <location filename="../EMailSendDialog.cpp" line="174"/>
         <source>(no subject)</source>
         <translation>(無主旨)</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="151"/>
+        <location filename="../EMailSendDialog.cpp" line="179"/>
         <source>Ready to send. Nothing has left this computer yet.</source>
         <translation>準備好傳送。尚無任何資料離開這台電腦。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="170"/>
+        <location filename="../EMailSendDialog.cpp" line="198"/>
         <source>Message</source>
         <translation>訊息</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="184"/>
+        <location filename="../EMailSendDialog.cpp" line="212"/>
         <source>From</source>
         <translation>寄件者</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="190"/>
+        <location filename="../EMailSendDialog.cpp" line="218"/>
         <source>To</source>
         <translation>收件者</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="191"/>
+        <location filename="../EMailSendDialog.cpp" line="219"/>
         <source>No visible recipients</source>
         <translation>沒有可見的收件者</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="197"/>
+        <location filename="../EMailSendDialog.cpp" line="225"/>
         <source>Blind copies</source>
         <translation>密件副本</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailSendDialog.cpp" line="203"/>
+        <location filename="../EMailSendDialog.cpp" line="231"/>
         <source>%1, %n attachment(s)</source>
         <translation>
             <numerusform>%1，%n 個附件</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="205"/>
+        <location filename="../EMailSendDialog.cpp" line="233"/>
         <source>Contains</source>
         <translation>包含</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="209"/>
+        <location filename="../EMailSendDialog.cpp" line="237"/>
         <source>Protection</source>
         <translation>保護</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="211"/>
+        <location filename="../EMailSendDialog.cpp" line="239"/>
         <source>Encrypted</source>
         <translation>已加密</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="213"/>
+        <location filename="../EMailSendDialog.cpp" line="241"/>
         <source>Signed, not encrypted</source>
         <translation>已簽署，未加密</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="215"/>
+        <location filename="../EMailSendDialog.cpp" line="243"/>
         <source>Not encrypted or signed</source>
         <translation>未加密且未簽署</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="240"/>
+        <location filename="../EMailSendDialog.cpp" line="268"/>
         <source>Send using</source>
         <translation>傳送方式</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="272"/>
+        <location filename="../EMailSendDialog.cpp" line="303"/>
         <source>Result</source>
         <translation>結果</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="304"/>
+        <location filename="../EMailSendDialog.cpp" line="335"/>
         <source>Submission</source>
         <translation>提交</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="315"/>
+        <location filename="../EMailSendDialog.cpp" line="346"/>
         <source>Copy in Sent</source>
         <translation>在寄件備份中保留副本</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="492"/>
+        <location filename="../EMailSendDialog.cpp" line="523"/>
         <source>No password is stored for this account, so nothing can be sent through it. Set the password in Settings, under Mail Accounts.</source>
         <translation>此帳戶未儲存密碼，因此無法透過它傳送任何郵件。請在「設定」的「郵件帳戶」下設定密碼。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="502"/>
+        <location filename="../EMailSendDialog.cpp" line="533"/>
         <source>%1 port %2 · %3</source>
         <translation>%1 連接埠 %2 · %3</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="308"/>
-        <location filename="../EMailSendDialog.cpp" line="317"/>
+        <location filename="../EMailSendDialog.cpp" line="339"/>
+        <location filename="../EMailSendDialog.cpp" line="348"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="330"/>
+        <location filename="../EMailSendDialog.cpp" line="361"/>
         <source>Details</source>
         <translation>詳細資料</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="339"/>
+        <location filename="../EMailSendDialog.cpp" line="370"/>
         <source>Copy details</source>
         <translation>複製詳細資料</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="387"/>
+        <location filename="../EMailSendDialog.cpp" line="418"/>
         <source>These addresses are given to the outgoing server only. They do not appear in the message, so no other recipient can see them.</source>
         <translation>這些地址只會提供給外寄伺服器。它們不會出現在郵件中，因此其他收件者無法看到。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="423"/>
+        <location filename="../EMailSendDialog.cpp" line="454"/>
         <source>Send</source>
         <translation>傳送</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="425"/>
+        <location filename="../EMailSendDialog.cpp" line="456"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="474"/>
+        <location filename="../EMailSendDialog.cpp" line="505"/>
         <source>No outgoing account is configured.</source>
         <translation>未設定任何外寄帳戶。</translation>
     </message>
@@ -4145,169 +4477,178 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此帳戶未儲存密碼，因此無法透過它傳送任何郵件。請在「設定」的「郵件帳戶」下設定密碼，並開啟記住密碼的選項。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="526"/>
-        <location filename="../EMailSendDialog.cpp" line="972"/>
+        <location filename="../EMailSendDialog.cpp" line="557"/>
         <source>Close</source>
         <translation>關閉</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="527"/>
+        <location filename="../EMailSendDialog.cpp" line="558"/>
         <source>Sending. This window will say what happened.</source>
         <translation>正在傳送。此視窗會顯示傳送結果。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="628"/>
+        <location filename="../EMailSendDialog.cpp" line="659"/>
         <source>This account is set up for sending only, so there is no mailbox to keep a copy in.</source>
         <translation>此帳戶僅設定為傳送，因此沒有信箱可存放副本。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="705"/>
+        <location filename="../EMailSendDialog.cpp" line="736"/>
         <source>a copy was put in %1, but it cannot be looked up afterwards: this message carries no Message-ID. A message sent exactly as it arrived is never given one, because adding it would change bytes a signature may cover.</source>
         <translation>副本已放入 %1，但之後無法查詢：此郵件沒有 Message-ID。完全按原樣傳送的郵件永遠不會獲得 Message-ID，因為加入它會變更簽章可能涵蓋的位元組。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="720"/>
+        <location filename="../EMailSendDialog.cpp" line="751"/>
         <source>no Sent folder could be identified for this account.</source>
         <translation>找不到此帳戶的寄件備份資料夾。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="726"/>
+        <location filename="../EMailSendDialog.cpp" line="757"/>
         <source>the copy could not be written to the mailbox.</source>
         <translation>無法將副本寫入信箱。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="727"/>
+        <location filename="../EMailSendDialog.cpp" line="758"/>
         <source>the copy could not be written to the mailbox: %1</source>
         <translation>無法將副本寫入信箱：%1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="760"/>
+        <location filename="../EMailSendDialog.cpp" line="791"/>
         <source>Stopping...</source>
         <translation>正在停止...</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="771"/>
+        <location filename="../EMailSendDialog.cpp" line="802"/>
         <source>Still sending</source>
         <translation>仍在傳送</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="772"/>
+        <location filename="../EMailSendDialog.cpp" line="803"/>
         <source>This message is still being sent.</source>
         <translation>此郵件仍在傳送中。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="774"/>
+        <location filename="../EMailSendDialog.cpp" line="805"/>
         <source>The server may already have accepted it. If you close this window now, you will not find out whether it was delivered, and sending it again could deliver it twice.</source>
         <translation>伺服器可能已接受該郵件。如果您現在關閉此視窗，將無法得知它是否已送達，而且再次傳送可能導致重複送達。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="777"/>
+        <location filename="../EMailSendDialog.cpp" line="808"/>
         <source>Keep Waiting</source>
         <translation>繼續等待</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="778"/>
+        <location filename="../EMailSendDialog.cpp" line="809"/>
         <source>Close Anyway</source>
         <translation>仍要關閉</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="829"/>
+        <location filename="../EMailSendDialog.cpp" line="860"/>
         <source>Not sent yet</source>
         <translation>尚未寄出</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="832"/>
+        <location filename="../EMailSendDialog.cpp" line="863"/>
         <source>Sending...</source>
         <translation>傳送中...</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="836"/>
+        <location filename="../EMailSendDialog.cpp" line="867"/>
         <source>Unknown. The connection was lost after the message had been sent, so the server may or may not have accepted it. Check the Sent folder or the recipient before sending again: resending may deliver it twice.</source>
         <translation>未知。訊息寄出後連線中斷，因此伺服器可能已接受，也可能未接受。再次寄出前，請檢查寄件備份或收件者：重寄可能導致重複投遞。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="842"/>
+        <location filename="../EMailSendDialog.cpp" line="873"/>
         <source>Yes, accepted by the outgoing mail server</source>
         <translation>是，外寄郵件伺服器已接受。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="856"/>
+        <location filename="../EMailSendDialog.cpp" line="887"/>
         <source>Not saved</source>
         <translation>未儲存</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="861"/>
+        <location filename="../EMailSendDialog.cpp" line="892"/>
         <source>Saving a copy to Sent...</source>
         <translation>正在將副本儲存至寄件備份...</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="880"/>
+        <location filename="../EMailSendDialog.cpp" line="911"/>
         <source>No copy was kept.</source>
         <translation>未保留任何副本。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="881"/>
+        <location filename="../EMailSendDialog.cpp" line="912"/>
         <source>The message was sent, but %1</source>
         <translation>訊息已寄出，但 %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="637"/>
+        <location filename="../EMailSendDialog.cpp" line="992"/>
+        <source>Sent at %1</source>
+        <extracomment>%1 is the time of day it was sent, such as 10:42.</extracomment>
+        <translation>寄送於 %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="994"/>
+        <source>Sent at %1 · copy in %2</source>
+        <extracomment>%1 is the time of day it was sent; %2 is the Sent folder.</extracomment>
+        <translation>寄送於 %1 · 副本於 %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="668"/>
         <source>No password is stored for this account, so its mailbox could not be opened.</source>
         <translation>此帳戶未儲存密碼，因此無法開啟其信箱。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="747"/>
+        <location filename="../EMailSendDialog.cpp" line="778"/>
         <source>The mailbox could not be reached.</source>
         <translation>無法連線到信箱。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="748"/>
+        <location filename="../EMailSendDialog.cpp" line="779"/>
         <source>The mailbox could not be reached: %1</source>
         <translation>無法連線到信箱：%1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="857"/>
+        <location filename="../EMailSendDialog.cpp" line="888"/>
         <source>Waits until the message is sent</source>
         <translation>等待訊息寄出</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="869"/>
+        <location filename="../EMailSendDialog.cpp" line="900"/>
         <source>Yes, your mail server had already filed it in %1</source>
         <translation>是的，您的郵件伺服器已將它歸檔於 %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="871"/>
+        <location filename="../EMailSendDialog.cpp" line="902"/>
         <source>Yes, saved to %1</source>
         <translation>是的，已儲存至 %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="886"/>
+        <location filename="../EMailSendDialog.cpp" line="917"/>
         <source>Stopped: no copy was kept. The message was still sent.</source>
         <translation>已停止：未保留副本。郵件仍已傳送。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="924"/>
+        <location filename="../EMailSendDialog.cpp" line="955"/>
         <source>It is not known whether this was sent.</source>
         <translation>無法確定這封郵件是否已傳送。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="926"/>
+        <location filename="../EMailSendDialog.cpp" line="957"/>
         <source>Handed to the outgoing mail server.</source>
         <translation>已交至外寄郵件伺服器。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="928"/>
+        <location filename="../EMailSendDialog.cpp" line="959"/>
         <source>Not sent.</source>
         <translation>未傳送。</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="949"/>
-        <location filename="../EMailSendDialog.cpp" line="958"/>
         <source>Close (%1)</source>
-        <translation>關閉 (%1)</translation>
+        <translation type="vanished">關閉 (%1)</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="712"/>
+        <location filename="../EMailSendDialog.cpp" line="743"/>
         <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
         <translation>副本已放入 %1，但在能於該處查詢之前伺服器便已失敗。再次歸檔前，請先檢查該資料夾。</translation>
     </message>
@@ -4444,7 +4785,7 @@ This message came from somewhere else, so unless these have been saved already t
 <context>
     <name>EMailTransport</name>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="955"/>
+        <location filename="../EMailImapWorker.cpp" line="1150"/>
         <source>That search text cannot be sent</source>
         <translation>無法傳送該搜尋文字</translation>
     </message>
@@ -4453,23 +4794,23 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">搜尋只能包含一般 ASCII 字元，且不得含有換行。請嘗試搜尋單字中較短的部分。</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="957"/>
+        <location filename="../EMailImapWorker.cpp" line="1152"/>
         <source>A search may not contain line breaks or control characters.</source>
         <translation>搜尋不得包含換行或控制字元。</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="1079"/>
-        <location filename="../EMailImapWorker.cpp" line="1174"/>
+        <location filename="../EMailImapWorker.cpp" line="1283"/>
+        <location filename="../EMailImapWorker.cpp" line="1381"/>
         <source>That message is no longer in this folder</source>
         <translation>該郵件已不在這個資料夾中</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="1081"/>
+        <location filename="../EMailImapWorker.cpp" line="1285"/>
         <source>It was moved or deleted after this list was loaded. Refresh the folder to see what is there now.</source>
         <translation>此郵件已在載入清單後被移動或刪除。請重新整理資料夾以查看目前的內容。</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="1097"/>
+        <location filename="../EMailImapWorker.cpp" line="1301"/>
         <source>That message is too large to open</source>
         <translation>該郵件太大，無法開啟</translation>
     </message>
@@ -4689,6 +5030,26 @@ This message came from somewhere else, so unless these have been saved already t
     </message>
     <message>
         <location filename="../EMailNetError.cpp" line="465"/>
+        <source>This folder changed on the server</source>
+        <translation>此資料夾在伺服器上已變更</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="467"/>
+        <source>It was re-created after its list was read, so this message may now be another one. The list is read again.</source>
+        <translation>它在清單讀取後被重新建立，因此此郵件現在可能是另一封。清單將重新讀取。</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="477"/>
+        <source>The connection to the server was lost</source>
+        <translation>與伺服器的連線已中斷</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="479"/>
+        <source>Try again to connect once more. If it keeps happening, check that this computer is online and the server is running.</source>
+        <translation>請再嘗試連線一次。若持續發生，請檢查此電腦是否已連上網路，以及伺服器是否正在運作。</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="492"/>
         <source>Something went wrong inside this application</source>
         <translation>此應用程式內部發生錯誤。</translation>
     </message>
@@ -4714,38 +5075,38 @@ This message came from somewhere else, so unless these have been saved already t
 <context>
     <name>ModuleEMail</name>
     <message>
-        <location filename="../EMailModule.cpp" line="367"/>
+        <location filename="../EMailModule.cpp" line="368"/>
         <source>E-Mail</source>
         <translation>電子郵件</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="368"/>
+        <location filename="../EMailModule.cpp" line="369"/>
         <source>E-Mail Message (*.eml);;All Files (*)</source>
         <translation>電子郵件訊息 (*.eml);;所有檔案 (*)</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="373"/>
+        <location filename="../EMailModule.cpp" line="374"/>
         <source>Mail Accounts</source>
         <translation>郵件帳戶</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="374"/>
+        <location filename="../EMailModule.cpp" line="375"/>
         <source>mail,email,imap,smtp,account,send</source>
         <translation>mail,email,imap,smtp,account,send,郵件,電子郵件,帳戶,傳送</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="379"/>
-        <location filename="../EMailModule.cpp" line="1626"/>
+        <location filename="../EMailModule.cpp" line="380"/>
+        <location filename="../EMailModule.cpp" line="1634"/>
         <source>Mailbox</source>
         <translation>信箱</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="379"/>
+        <location filename="../EMailModule.cpp" line="380"/>
         <source>mail,email,inbox,imap,read</source>
         <translation>mail,email,inbox,imap,read,郵件,電子郵件,收件匣,讀取</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1627"/>
+        <location filename="../EMailModule.cpp" line="1635"/>
         <source>Read the mail of your accounts in a tab.</source>
         <translation>在分頁中讀取您帳戶的郵件。</translation>
     </message>
@@ -4754,12 +5115,12 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">IMAP 控制器</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1605"/>
+        <location filename="../EMailModule.cpp" line="1613"/>
         <source>Mail Editor</source>
         <translation>電子郵件編輯器</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1606"/>
+        <location filename="../EMailModule.cpp" line="1614"/>
         <source>Open a new text editor for email.</source>
         <translation>開啟新的電子郵件文字編輯器。</translation>
     </message>
@@ -4780,7 +5141,7 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">請先在設定中設定已啟用 IMAP 的郵件帳戶。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2398"/>
+        <location filename="../EMailHelper.cpp" line="2471"/>
         <source>Signed part no longer in canonical form</source>
         <translation>簽署部分已非標準形式</translation>
     </message>
@@ -4789,17 +5150,17 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">簽署部分包含非 CRLF 的行尾，這不是計算簽章所依據的形式。此訊息在簽署後遭到重寫，通常是程式在儲存或複製時變更了行尾，而非攻擊。簽章無法針對這些位元組驗證，匯入寄件者的金鑰也不會改變這一點。檢查時需要原始未修改的訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2420"/>
+        <location filename="../EMailHelper.cpp" line="2493"/>
         <source>Duplicate %1 header</source>
         <translation>重複的 %1 標頭</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2421"/>
+        <location filename="../EMailHelper.cpp" line="2494"/>
         <source>This message carries %1 copies of a header that may appear only once. Different mail programs pick different copies, so what you see here may not be what another reader sees.</source>
         <translation>此訊息包含 %1 份只能出現一次的標頭。不同的郵件程式會選取不同的副本，因此您在這裡看到的可能與其他讀者看到的不同。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2434"/>
+        <location filename="../EMailHelper.cpp" line="2507"/>
         <source>Address may be disguised</source>
         <translation>地址可能經過偽裝</translation>
     </message>
@@ -4808,7 +5169,7 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">「%1」中的網域使用了可被繪製成看似另一個熟悉地址的字元。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2449"/>
+        <location filename="../EMailHelper.cpp" line="2522"/>
         <source>Replies go somewhere else</source>
         <translation>回覆會寄到其他地方</translation>
     </message>
@@ -4817,104 +5178,114 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此訊息來自「%1」，但回覆會寄到「%2」，這是不同的網域。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2305"/>
+        <location filename="../EMailHelper.cpp" line="2343"/>
         <source>On %1, %2 wrote:</source>
         <translation>在 %1，%2 寫道：</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2307"/>
+        <location filename="../EMailHelper.cpp" line="2345"/>
         <source>%1 wrote:</source>
         <translation>%1 寫道：</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2399"/>
+        <location filename="../EMailHelper.cpp" line="2472"/>
         <source>The signed part contains line endings that are not CRLF, which is not the form the signature was computed over. Something rewrote this message after it was signed, usually a program that changed line endings while saving or copying it, not an attack. The signature cannot verify against these bytes, and importing the sender&apos;s key will not change that. Checking it needs the original, unmodified message.</source>
         <translation>簽署的部分包含非 CRLF 的行結尾，這不是簽章計算時所用的形式。此訊息在簽署後被某些程式重寫，通常是程式在儲存或複製時變更了行結尾，並非攻擊。簽章無法針對這些位元組驗證，匯入寄件者的金鑰也不會改變這一點。檢查它需要原始、未修改的訊息。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2435"/>
+        <location filename="../EMailHelper.cpp" line="2508"/>
         <source>The domain in &quot;%1&quot; uses characters that can be made to look like a different, familiar address.</source>
         <translation>「%1」中的網域使用了可被製成看似另一個熟悉地址的字元。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2450"/>
+        <location filename="../EMailHelper.cpp" line="2523"/>
         <source>This message is from &quot;%1&quot;, but replies would be sent to &quot;%2&quot;, which is a different domain.</source>
         <translation>此訊息來自「%1」，但回覆會寄到「%2」，這是不同的網域。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2464"/>
+        <location filename="../EMailHelper.cpp" line="2537"/>
         <source>Malformed signed section</source>
         <translation>格式錯誤的簽署區段</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2465"/>
+        <location filename="../EMailHelper.cpp" line="2538"/>
         <source>A signed section must contain exactly two parts; this one contains %1. It may not verify, and what it covers is ambiguous.</source>
         <translation>簽署區段必須恰好包含兩個部分；此區段包含 %1 個。它可能無法驗證，且其涵蓋的內容不明確。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2473"/>
+        <location filename="../EMailHelper.cpp" line="2546"/>
         <source>Malformed encrypted section</source>
         <translation>格式錯誤的加密區段</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2474"/>
+        <location filename="../EMailHelper.cpp" line="2547"/>
         <source>An encrypted section must contain exactly two parts; this one contains %1.</source>
         <translation>加密區段必須恰好包含兩個部分；此區段包含 %1 個。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2486"/>
+        <location filename="../EMailHelper.cpp" line="2559"/>
         <source>Not everything is signed</source>
         <translation>並非所有內容均已簽署</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2487"/>
+        <location filename="../EMailHelper.cpp" line="2560"/>
         <source>%n part(s) of this message sit outside the signature. They arrived unauthenticated and could have been added or changed by anyone in the path.</source>
         <translation>
             <numerusform>此訊息的 %n 個部分位於簽章之外。它們未經驗證送達，路徑上的任何人都可能新增或變更。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2534"/>
+        <location filename="../EMailHelper.cpp" line="2607"/>
         <source>This message carries %n OpenPGP public key(s). A key arriving in a message proves nothing about who sent it: anyone can attach any key, including one they made for the name on the From line.</source>
         <translation>
             <numerusform>此訊息帶有 %n 個 OpenPGP 公鑰。訊息中附帶的金鑰無法證明寄件者身分：任何人都能附加任何金鑰，包括他們為寄件者欄位上的名稱所製作的金鑰。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2544"/>
+        <location filename="../EMailHelper.cpp" line="2617"/>
         <source>This message carries %n signature file(s) that are not part of its own signed structure. Opening the message does not check them; they sign something else.</source>
         <translation>
             <numerusform>此訊息帶有 %n 個簽章檔，這些檔案不屬於其自身簽章結構的一部分。開啟訊息不會檢查它們；它們簽署的是其他內容。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2556"/>
+        <location filename="../EMailHelper.cpp" line="2629"/>
         <source>This message carries a Bcc header naming %n recipient(s). Anyone who received it can see who was blind-copied.</source>
         <translation>
             <numerusform>此訊息帶有包含 %n 位收件者的 Bcc 標頭。任何收到此訊息的人都能看到誰被列入密件副本。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2590"/>
+        <location filename="../EMailHelper.cpp" line="2664"/>
         <source>%n part(s) of this message would go out without the signature covering them.</source>
         <translation>
             <numerusform>此訊息的 %n 個部分將在簽章未涵蓋的情況下寄出。</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2613"/>
+        <location filename="../EMailHelper.cpp" line="2691"/>
+        <source>Not encrypted</source>
+        <translation>未加密</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="2692"/>
+        <source>The message this answers or forwards was encrypted, but this one is not. Encrypt it first (Operations menu).</source>
+        <translation>此訊息所回覆或轉寄的郵件已加密，但此訊息並未加密。請先將其加密（「操作」功能表）。</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="2701"/>
         <source>Blind recipients may be identifiable</source>
         <translation>密件收件者可能可被辨識</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2614"/>
+        <location filename="../EMailHelper.cpp" line="2702"/>
         <source>This message is encrypted and has %n blind recipient(s). An encrypted message lists the key ID of every key it was encrypted to, and every recipient can read that list. If a blind recipient&apos;s key was used, everyone who receives the message can tell they got it.</source>
         <translation>
             <numerusform>此訊息已加密，且有 %n 位密件收件者。加密訊息會列出其加密所用每個金鑰的金鑰 ID，且每位收件者都能讀取該清單。若使用了密件收件者的金鑰，所有收到此訊息的人都能看出他們收到了此訊息。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2623"/>
+        <location filename="../EMailHelper.cpp" line="2711"/>
         <source>%n blind recipient(s) will receive this message without appearing anywhere in it.</source>
         <translation>
             <numerusform>%n 位密件收件者將收到此訊息，但不會出現在訊息中的任何位置。</numerusform>
@@ -4925,17 +5296,17 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此訊息的 %1 個部分位於簽章之外。它們未經驗證送達，路徑上的任何人都可能新增或變更。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2501"/>
+        <location filename="../EMailHelper.cpp" line="2574"/>
         <source>Signature covers the encrypted data only</source>
         <translation>簽章僅涵蓋加密資料</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2502"/>
+        <location filename="../EMailHelper.cpp" line="2575"/>
         <source>This signature was made over the encrypted block, not over the message inside it. It shows who sent the ciphertext along; it does not say who wrote what you are reading, and anyone could have signed a copy of this same block.</source>
         <translation>此簽章是對加密區塊簽署，而非對其中的訊息簽署。它顯示誰傳送了密文；它並未說明你所閱讀內容的撰寫者是誰，且任何人都可能簽署同一個區塊的副本。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2533"/>
+        <location filename="../EMailHelper.cpp" line="2606"/>
         <source>Public key attached</source>
         <translation>已附加公鑰</translation>
     </message>
@@ -4944,7 +5315,7 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此訊息帶有 %1 個 OpenPGP 公鑰。訊息中附帶的金鑰無法證明寄件者身分：任何人都能附加任何金鑰，包括他們為寄件者欄位上的名稱所製作的金鑰。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2543"/>
+        <location filename="../EMailHelper.cpp" line="2616"/>
         <source>Detached signature attached</source>
         <translation>已附加分離式簽章</translation>
     </message>
@@ -4953,7 +5324,7 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此訊息帶有 %1 個簽章檔，這些檔案不屬於其自身簽章結構的一部分。開啟訊息不會檢查它們；它們簽署的是其他內容。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2555"/>
+        <location filename="../EMailHelper.cpp" line="2628"/>
         <source>Blind recipients are visible</source>
         <translation>密件副本收件者可見</translation>
     </message>
@@ -4962,17 +5333,17 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此訊息帶有包含 %1 位收件者的 Bcc 標頭。任何收到此訊息的人都能看到誰被列入密件副本。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2572"/>
+        <location filename="../EMailHelper.cpp" line="2646"/>
         <source>Nothing is signed</source>
         <translation>未簽署任何內容</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2573"/>
+        <location filename="../EMailHelper.cpp" line="2647"/>
         <source>This message carries no signature, so the recipient cannot tell that it came from you or that it arrived unchanged.</source>
         <translation>此訊息沒有攜帶任何簽章，因此收件者無法確認它是否來自您，也無法確認它送達時是否未經更改。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2589"/>
+        <location filename="../EMailHelper.cpp" line="2663"/>
         <source>Some parts are not signed</source>
         <translation>有些部分未簽署</translation>
     </message>
@@ -4981,7 +5352,7 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">此訊息的 %1 個部分將在簽章未涵蓋的情況下寄出。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2622"/>
+        <location filename="../EMailHelper.cpp" line="2710"/>
         <source>Blind recipients</source>
         <translation>密件收件者</translation>
     </message>
@@ -4990,22 +5361,22 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">加密將包含 %1 位密件收件者，但不會出現在訊息中的任何位置。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2631"/>
+        <location filename="../EMailHelper.cpp" line="2719"/>
         <source>Bcc header present</source>
         <translation>含有 Bcc 標頭</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2632"/>
+        <location filename="../EMailHelper.cpp" line="2720"/>
         <source>This message carries a Bcc header. Sending it would tell every recipient who was blind-copied.</source>
         <translation>此訊息帶有 Bcc 標頭。寄出後會讓所有收件者知道密件副本收件者。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2640"/>
+        <location filename="../EMailHelper.cpp" line="2728"/>
         <source>Recipient may be disguised</source>
         <translation>收件者可能遭到偽裝</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2641"/>
+        <location filename="../EMailHelper.cpp" line="2729"/>
         <source>The domain in &quot;%1&quot; uses characters that can be made to look like a different address. Check it before sending.</source>
         <translation>「%1」中的網域使用了可被製成看似另一個地址的字元。寄出前請檢查。</translation>
     </message>
@@ -5014,12 +5385,12 @@ This message came from somewhere else, so unless these have been saved already t
         <translation type="vanished">「%1」中的網域使用了可被繪製成看似不同地址的字元。寄出前請檢查。</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2648"/>
+        <location filename="../EMailHelper.cpp" line="2736"/>
         <source>No recipients</source>
         <translation>沒有收件者</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2649"/>
+        <location filename="../EMailHelper.cpp" line="2737"/>
         <source>This message is not addressed to anyone.</source>
         <translation>此訊息沒有指定任何收件者。</translation>
     </message>
