@@ -69,7 +69,8 @@ auto PGPInspectBytes(const QByteArray& data) -> PGPInspectDocument;
  * A tab with nothing to show for the selection is hidden, and the tab the
  * reader picked stays picked while they step through packets. The search box
  * filters the tree by everything a packet shows, and marks the matching rows
- * in the tabs.
+ * in the tabs. A field's value is copied from its context menu or with the
+ * copy shortcut.
  *
  * There is nothing to press: the content comes from the tab the user was
  * already looking at. Every rule about what the bytes mean lives in
@@ -103,8 +104,12 @@ class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
   void fit_to_content();
   void show_block(const PGPInspectBlock& block);
   void show_packet(const PGPInspectPacket& packet, const QString& index);
-  void fill_fields(QTreeWidget* tree, const QList<PGPInspectField>& fields);
+  /// Fill @p tree with @p problems, in the warning colour, then @p fields.
+  void fill_fields(QTreeWidget* tree, const QList<PGPInspectField>& fields,
+                   const QList<PGPInspectField>& problems = {});
   void show_tabs(bool subpackets, bool material, bool hex);
+  /// Show @p problems under the summary line, or nothing when there are none.
+  void show_notice(const QStringList& problems);
 
   PGPInspectDocument document_;
   qint64 size_ = 0;
@@ -117,6 +122,8 @@ class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
   /// What the longest packet headline needs.
   int headline_width_ = 0;
   int size_width_ = 0;
+  /// How many rows of the list are marked with a problem.
+  int flagged_rows_ = 0;
   /// Set while the dialog itself switches tabs, so that is not mistaken for
   /// the reader's choice.
   bool switching_tabs_ = false;
@@ -131,6 +138,8 @@ class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
   QLabel* material_summary_{};
   QPlainTextEdit* hex_{};
   QLabel* summary_label_{};
+  QWidget* notice_{};
+  QLabel* notice_text_{};
 };
 
 /// The item role holding the text a structure row is searched by: its own

@@ -33,14 +33,21 @@
 #include <GFSDKPgp.h>
 #include <GFSDKUI.h>
 
+#include <QAction>
+#include <QApplication>
+#include <QClipboard>
 #include <QFontDatabase>
+#include <QHBoxLayout>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QScreen>
 #include <QSplitter>
 #include <QStyle>
+#include <QStyledItemDelegate>
 #include <QTabWidget>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -75,6 +82,81 @@ constexpr int kPacketRole = Qt::UserRole + 2;
 constexpr int kBlockRole = Qt::UserRole + 3;
 /// A packet row's dotted position, e.g. "2.1".
 constexpr int kIndexRole = Qt::UserRole + 4;
+/// A field row's value as the decoder spelled it, which is what is copied.
+constexpr int kRawValueRole = Qt::UserRole + 5;
+
+/// The air a structure row gets, as the Host's key and file lists give
+/// theirs, and the least height it takes.
+constexpr int kStructureRowPadding = 8;
+constexpr int kStructureRowHeight = 26;
+/// The air between field rows, which run to several lines each.
+constexpr int kFieldRowPadding = 6;
+constexpr int kNoticeIconSize = 16;
+
+/**
+ * @brief Pads rows the way the Host's lists are padded.
+ *
+ * Top-aligned cells, the field rows whose name and value run to different
+ * numbers of lines, would sit on the row's upper edge with all the padding
+ * below; their text is moved down by half of it, while the row's background,
+ * selection and focus frame still cover the whole row. Each is drawn once:
+ * a second, translucent selection or hover over the lower part of the row
+ * would show as a darker band.
+ */
+class PaddedRows : public QStyledItemDelegate {
+ public:
+  PaddedRows(int padding, int minimum_height, QObject* parent)
+      : QStyledItemDelegate(parent),
+        padding_(padding),
+        minimum_height_(minimum_height) {}
+
+  [[nodiscard]] auto sizeHint(const QStyleOptionViewItem& option,
+                              const QModelIndex& index) const
+      -> QSize override {
+    auto size = QStyledItemDelegate::sizeHint(option, index);
+    size.setHeight(std::max(size.height() + padding_, minimum_height_));
+    return size;
+  }
+
+  void paint(QPainter* painter, const QStyleOptionViewItem& option,
+             const QModelIndex& index) const override {
+    QStyleOptionViewItem opt(option);
+    initStyleOption(&opt, index);
+    if ((opt.displayAlignment & Qt::AlignTop) == 0) {
+      QStyledItemDelegate::paint(painter, option, index);
+      return;
+    }
+    const auto* style =
+        opt.widget != nullptr ? opt.widget->style() : QApplication::style();
+
+    // The cell without its text, over the whole row.
+    auto frame = opt;
+    frame.text.clear();
+    style->drawControl(QStyle::CE_ItemViewItem, &frame, painter, opt.widget);
+
+    // Then the text alone, lower down, in the colour the selection gives it.
+    auto text = opt;
+    text.rect.adjust(0, padding_ / 2, 0, 0);
+    text.icon = QIcon();
+    text.backgroundBrush = Qt::NoBrush;
+    text.features &= ~QStyleOptionViewItem::Alternate;
+    if ((opt.state & QStyle::State_Selected) != 0) {
+      for (const auto group :
+           {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
+        text.palette.setBrush(
+            group, QPalette::Text,
+            opt.palette.brush(group, QPalette::HighlightedText));
+      }
+    }
+    text.state &= ~(QStyle::State_Selected | QStyle::State_MouseOver |
+                    QStyle::State_HasFocus);
+    style->drawControl(QStyle::CE_ItemViewItem, &text, painter, opt.widget);
+  }
+
+ private:
+  int padding_;
+  int minimum_height_;
+};
 
 auto ThemeBrush(int role) -> QBrush {
   return QBrush(gf::ui::ThemeColor(nullptr, role));
@@ -89,7 +171,36 @@ auto MakeFieldTree(QWidget* parent) -> QTreeWidget* {
   tree->header()->setSectionResizeMode(kValueColumn, QHeaderView::Stretch);
   // Key material comes as lines of hex, so rows take their own height.
   tree->setUniformRowHeights(false);
-  tree->setSelectionMode(QAbstractItemView::NoSelection);
+  tree->setItemDelegate(new PaddedRows(kFieldRowPadding, 0, tree));
+  tree->setSelectionMode(QAbstractItemView::ExtendedSelection);
+
+  // A value is there to be taken: a fingerprint to compare, a salt to look
+  // up. Copied as the decoder spelled it, whatever grouping it is shown in.
+  auto* copy = new QAction(GTrC::tr("Copy Value"), tree);
+  copy->setShortcut(QKeySequence::Copy);
+  copy->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+  copy->setEnabled(false);
+  tree->addAction(copy);
+  tree->setContextMenuPolicy(Qt::ActionsContextMenu);
+  const auto selected_values = [tree]() {
+    QStringList values;
+    for (QTreeWidgetItemIterator it(tree, QTreeWidgetItemIterator::Selected);
+         *it != nullptr; ++it) {
+      const auto value = (*it)->data(kValueColumn, kRawValueRole).toString();
+      if (!value.isEmpty()) values << value;
+    }
+    return values;
+  };
+  QObject::connect(copy, &QAction::triggered, tree, [selected_values]() {
+    const auto values = selected_values();
+    if (!values.isEmpty()) {
+      QApplication::clipboard()->setText(values.join('\n'));
+    }
+  });
+  QObject::connect(tree, &QTreeWidget::itemSelectionChanged, copy,
+                   [copy, selected_values]() {
+                     copy->setEnabled(!selected_values().isEmpty());
+                   });
   return tree;
 }
 
@@ -101,9 +212,10 @@ void FlattenFields(const QList<PGPInspectField>& fields, QStringList& out) {
 }
 
 /// Label / value rows, groups nesting their children. A row that matches
-/// @p needle is set in bold.
+/// @p needle is set in bold. A @p problem row is set in the warning colour,
+/// so what went wrong stands out from what was read.
 void AddFieldRows(QTreeWidgetItem* parent, const QList<PGPInspectField>& fields,
-                  const QString& needle) {
+                  const QString& needle, bool problem = false) {
   for (const auto& field : fields) {
     auto* row = new QTreeWidgetItem(parent);
     // How the value is encoded and how long it is goes under its name, so
@@ -111,22 +223,33 @@ void AddFieldRows(QTreeWidgetItem* parent, const QList<PGPInspectField>& fields,
     row->setText(kLabelColumn, field.detail.isEmpty()
                                    ? field.label
                                    : field.label + '\n' + field.detail);
-    row->setText(kValueColumn, field.value);
-    row->setToolTip(kValueColumn, PGPInspectPlainToolTip(field.value));
-    row->setForeground(kLabelColumn, ThemeBrush(GF_UI_COLOR_MUTED_TEXT));
+    const auto shown = PGPInspectDisplayValue(field.value);
+    row->setText(kValueColumn, shown);
+    row->setData(kValueColumn, kRawValueRole, field.value);
+    row->setToolTip(kValueColumn, PGPInspectPlainToolTip(shown));
+    if (problem) {
+      row->setForeground(kLabelColumn, ThemeBrush(GF_UI_COLOR_WARNING));
+      row->setForeground(kValueColumn, ThemeBrush(GF_UI_COLOR_WARNING));
+    } else {
+      row->setForeground(kLabelColumn, ThemeBrush(GF_UI_COLOR_MUTED_TEXT));
+    }
     // Name and value start on the same line, whichever runs to more lines.
     row->setTextAlignment(kLabelColumn, Qt::AlignLeft | Qt::AlignTop);
     row->setTextAlignment(kValueColumn, Qt::AlignLeft | Qt::AlignTop);
-    if (!needle.isEmpty() &&
-        (field.label.contains(needle, Qt::CaseInsensitive) ||
-         field.value.contains(needle, Qt::CaseInsensitive) ||
-         field.detail.contains(needle, Qt::CaseInsensitive))) {
-      auto font = row->font(kValueColumn);
-      font.setBold(true);
-      row->setFont(kLabelColumn, font);
-      row->setFont(kValueColumn, font);
+    // Hex lines up in columns only in a fixed-width font.
+    auto value_font = PGPInspectIsHexValue(shown)
+                          ? QFontDatabase::systemFont(QFontDatabase::FixedFont)
+                          : row->font(kValueColumn);
+    if (!needle.isEmpty() && (PGPInspectMatches(field.label, needle) ||
+                              PGPInspectMatches(field.value, needle) ||
+                              PGPInspectMatches(field.detail, needle))) {
+      auto label_font = row->font(kLabelColumn);
+      label_font.setBold(true);
+      row->setFont(kLabelColumn, label_font);
+      value_font.setBold(true);
     }
-    AddFieldRows(row, field.children, needle);
+    row->setFont(kValueColumn, value_font);
+    AddFieldRows(row, field.children, needle, problem);
   }
 }
 
@@ -170,7 +293,8 @@ auto BlockFacts(const PGPInspectBlock& block) -> QList<PGPInspectField> {
   QList<PGPInspectField> facts;
   if (block.has_armor) {
     facts.push_back({GTrC::tr("Armor Type"), block.armor.block_type, {}});
-    facts.push_back({GTrC::tr("CRC24"), block.armor.crc24, {}});
+    facts.push_back(
+        {GTrC::tr("CRC24"), PGPInspectChecksumText(block.armor.crc24), {}});
     facts += block.armor.headers;
   }
   if (block.has_cleartext) {
@@ -178,10 +302,22 @@ auto BlockFacts(const PGPInspectBlock& block) -> QList<PGPInspectField> {
         {GTrC::tr("Signed Text"), HumanSize(block.cleartext_text_size), {}});
     facts += block.cleartext_headers;
   }
-  if (!block.error.isEmpty()) {
-    facts.push_back({GTrC::tr("Problem"), block.error, {}});
-  }
   return facts;
+}
+
+/// What is wrong with a block, as rows above its facts.
+auto BlockProblems(const PGPInspectBlock& block) -> QList<PGPInspectField> {
+  QList<PGPInspectField> problems;
+  if (block.has_armor && block.armor.crc24 == "mismatch"_L1) {
+    problems.push_back(
+        {GTrC::tr("Problem"),
+         GTrC::tr("The armor checksum does not match its contents."),
+         {}});
+  }
+  if (!block.error.isEmpty()) {
+    problems.push_back({GTrC::tr("Problem"), block.error, {}});
+  }
+  return problems;
 }
 
 }  // namespace
@@ -239,6 +375,8 @@ void PGPInspectDialog::create_widgets() {
   search_ = new QLineEdit(this);
   search_->setClearButtonEnabled(true);
   search_->setPlaceholderText(GTrC::tr("Search packets, fields and values"));
+  search_->addAction(QIcon(u":/icons/search.png"_s),
+                     QLineEdit::LeadingPosition);
   connect(search_, &QLineEdit::textChanged, this,
           &PGPInspectDialog::slot_filter_changed);
 
@@ -253,6 +391,8 @@ void PGPInspectDialog::create_widgets() {
   // Lets the summary collapse entirely before anything else is cut.
   tree_->header()->setMinimumSectionSize(0);
   tree_->setUniformRowHeights(true);
+  tree_->setItemDelegate(
+      new PaddedRows(kStructureRowPadding, kStructureRowHeight, tree_));
   connect(tree_, &QTreeWidget::currentItemChanged, this,
           &PGPInspectDialog::slot_selection_changed);
   tree_->viewport()->installEventFilter(this);
@@ -274,6 +414,8 @@ void PGPInspectDialog::create_widgets() {
     material_summary_->setPalette(palette);
   }
   auto* material_page = new QWidget(this);
+  // Indented as the rows below it are, clear of the tab's frame.
+  material_summary_->setContentsMargins(6, 4, 6, 4);
   auto* material_layout = new QVBoxLayout(material_page);
   material_layout->setContentsMargins(0, 0, 0, 0);
   material_layout->addWidget(material_summary_);
@@ -304,21 +446,43 @@ void PGPInspectDialog::create_widgets() {
   summary_label_ = new QLabel(this);
   summary_label_->setWordWrap(true);
 
+  // What went wrong reading the input: a small icon and the parser's words,
+  // with no frame, as the key details show their notices.
+  notice_ = new QWidget(this);
+  auto* notice_layout = new QHBoxLayout(notice_);
+  notice_layout->setContentsMargins(0, 0, 0, 0);
+  notice_layout->setSpacing(6);
+  auto* notice_icon = new QLabel(notice_);
+  notice_icon->setFixedSize(kNoticeIconSize, kNoticeIconSize);
+  notice_icon->setPixmap(QIcon(u":/icons/warning.png"_s)
+                             .pixmap(QSize(kNoticeIconSize, kNoticeIconSize)));
+  notice_text_ = new QLabel(notice_);
+  notice_text_->setWordWrap(true);
+  notice_text_->setTextFormat(Qt::PlainText);
+  notice_text_->setTextInteractionFlags(Qt::TextSelectableByMouse |
+                                        Qt::TextSelectableByKeyboard);
+  gf::ui::SetLabelColor(notice_text_, gf::ui::WarningColor(this));
+  notice_layout->addWidget(notice_icon, 0, Qt::AlignTop);
+  notice_layout->addWidget(notice_text_, 1);
+  notice_->hide();
+
   auto* layout = new QVBoxLayout();
   layout->addWidget(search_);
   layout->addWidget(splitter_, 1);
   layout->addWidget(summary_label_);
+  layout->addWidget(notice_);
   setLayout(layout);
 }
 
 void PGPInspectDialog::render_document() {
   tree_->clear();
+  flagged_rows_ = 0;
 
+  summary_label_->setVisible(document_.valid);
   if (!document_.valid) {
-    summary_label_->setText(
-        document_.parse_error.isEmpty()
-            ? GTrC::tr("The current tab holds no OpenPGP data.")
-            : document_.parse_error);
+    show_notice({document_.parse_error.isEmpty()
+                     ? GTrC::tr("The current tab holds no OpenPGP data.")
+                     : document_.parse_error});
     show_tabs(false, false, false);
     return;
   }
@@ -331,15 +495,18 @@ void PGPInspectDialog::render_document() {
                   QVariant::fromValue(reinterpret_cast<quintptr>(&block)));
 
     QStringList search{item->text(kLabelColumn)};
+    FlattenFields(BlockProblems(block), search);
     FlattenFields(BlockFacts(block), search);
     item->setData(kLabelColumn, kPGPInspectSearchRole, search.join('\n'));
 
+    QStringList reasons;
+    for (const auto& problem : BlockProblems(block)) reasons << problem.value;
     if (block.has_armor && block.armor.crc24 == "mismatch"_L1) {
-      FlagRow(item, GF_UI_COLOR_DANGER,
-              {GTrC::tr("The armor checksum does not match its contents."),
-               block.error});
-    } else if (!block.error.isEmpty()) {
-      FlagRow(item, GF_UI_COLOR_WARNING, {block.error});
+      FlagRow(item, GF_UI_COLOR_DANGER, reasons);
+      ++flagged_rows_;
+    } else if (!reasons.isEmpty()) {
+      FlagRow(item, GF_UI_COLOR_WARNING, reasons);
+      ++flagged_rows_;
     } else {
       item->setToolTip(kLabelColumn,
                        PGPInspectPlainToolTip(item->text(kLabelColumn)));
@@ -357,18 +524,36 @@ void PGPInspectDialog::render_document() {
   // The count goes through a local: a function call inside a translate()
   // %n argument makes lupdate silently skip EVERY string in the file.
   const int packet_count = document_.PacketCount();
-  auto summary = GTrC::tr("%1, %2, %n packet(s)", nullptr, packet_count)
-                     .arg(document_.format, HumanSize(size_));
-  if (!document_.errors.isEmpty()) {
-    summary += "  -  "_L1 + document_.errors.join("; "_L1);
-  }
+  const auto summary =
+      GTrC::tr("%1, %2, %n packet(s)", nullptr, packet_count)
+          .arg(PGPInspectFormatText(document_.format), HumanSize(size_));
   summary_label_->setText(summary);
+  // The marks in the list carry the reasons; this line makes sure they are
+  // not missed, and does not rest on colour alone.
+  auto problems = document_.errors;
+  const int flagged = flagged_rows_;
+  if (flagged > 0) {
+    problems << GTrC::tr(
+        "%n row(s) in the list have a problem. Select one to see what is "
+        "wrong.",
+        nullptr, flagged);
+  }
+  show_notice(problems);
 
   // Open on the first packet, so the tabs are never blank.
   auto* first = tree_->topLevelItem(0);
   if (first != nullptr && first->childCount() > 0) first = first->child(0);
   tree_->setCurrentItem(first);
   if (first == nullptr) show_tabs(false, false, false);
+}
+
+void PGPInspectDialog::show_notice(const QStringList& problems) {
+  QStringList lines;
+  for (const auto& problem : problems) {
+    if (!problem.isEmpty()) lines << problem;
+  }
+  notice_text_->setText(lines.join('\n'));
+  notice_->setVisible(!lines.isEmpty());
 }
 
 void PGPInspectDialog::measure_columns() {
@@ -506,6 +691,7 @@ void PGPInspectDialog::add_packets(QTreeWidgetItem* parent,
     // Flagged only for what the walk or the decoder reported.
     if (packet.Malformed()) {
       FlagRow(item, GF_UI_COLOR_WARNING, {packet.error, packet.decoded.error});
+      ++flagged_rows_;
     }
 
     add_packets(item, packet.children, index);
@@ -529,7 +715,7 @@ void PGPInspectDialog::slot_selection_changed(QTreeWidgetItem* current) {
 }
 
 void PGPInspectDialog::show_block(const PGPInspectBlock& block) {
-  fill_fields(overview_, BlockFacts(block));
+  fill_fields(overview_, BlockFacts(block), BlockProblems(block));
   show_tabs(false, false, false);
 }
 
@@ -545,7 +731,6 @@ void PGPInspectDialog::show_packet(const PGPInspectPacket& packet,
   if (!decoded.error.isEmpty()) {
     problems.push_back({GTrC::tr("Problem"), decoded.error, {}});
   }
-  overview = problems + overview;
 
   // Where the packet sits and how it is framed, which every packet has
   // whatever its body says.
@@ -568,7 +753,7 @@ void PGPInspectDialog::show_packet(const PGPInspectPacket& packet,
              .arg(HumanSize(packet.body_length), packet.length_type),
          {}},
         {GTrC::tr("Size"), HumanSize(packet.WireLength()), {}}}});
-  fill_fields(overview_, overview);
+  fill_fields(overview_, overview, problems);
 
   fill_fields(subpackets_, decoded.subpackets);
   fill_fields(material_, decoded.material);
@@ -588,8 +773,10 @@ void PGPInspectDialog::show_packet(const PGPInspectPacket& packet,
 }
 
 void PGPInspectDialog::fill_fields(QTreeWidget* tree,
-                                   const QList<PGPInspectField>& fields) {
+                                   const QList<PGPInspectField>& fields,
+                                   const QList<PGPInspectField>& problems) {
   tree->clear();
+  AddFieldRows(tree->invisibleRootItem(), problems, search_->text(), true);
   AddFieldRows(tree->invisibleRootItem(), fields, search_->text());
   tree->expandAll();
 }
@@ -637,10 +824,9 @@ auto PGPInspectFilterItem(QTreeWidgetItem* item, const QString& needle,
   if (item == nullptr) return false;
 
   const auto searchable = item->data(0, kPGPInspectSearchRole).toString();
-  const auto matched = needle.isEmpty() ||
-                       item->text(0).contains(needle, Qt::CaseInsensitive) ||
-                       item->text(1).contains(needle, Qt::CaseInsensitive) ||
-                       searchable.contains(needle, Qt::CaseInsensitive);
+  const auto matched = PGPInspectMatches(item->text(0), needle) ||
+                       PGPInspectMatches(item->text(1), needle) ||
+                       PGPInspectMatches(searchable, needle);
 
   // A matching packet keeps its whole subtree: the reader searched for the
   // packet, so hiding what nests inside it would answer the wrong question.

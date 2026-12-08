@@ -362,3 +362,63 @@ TEST(PGPInspectModelTest, ATooltipShowsPacketTextAsWritten) {
   EXPECT_TRUE(tip.contains("&lt;img src=x&gt; &amp; &lt;b&gt;bold&lt;/b&gt;"));
   EXPECT_TRUE(PGPInspectPlainToolTip({}).isEmpty());
 }
+
+TEST(PGPInspectModelTest, TheFormatAndChecksumReadAsWords) {
+  EXPECT_EQ(PGPInspectFormatText("armored"), QString("Armored"));
+  EXPECT_EQ(PGPInspectFormatText("binary"), QString("Binary"));
+  EXPECT_EQ(PGPInspectFormatText("cleartext"), QString("Cleartext signed"));
+  // A kind this build does not know is shown as it came, not dropped.
+  EXPECT_EQ(PGPInspectFormatText("future"), QString("future"));
+
+  EXPECT_EQ(PGPInspectChecksumText("ok"), QString("Matches"));
+  EXPECT_EQ(PGPInspectChecksumText("mismatch"), QString("Does not match"));
+  EXPECT_EQ(PGPInspectChecksumText("absent"), QString("None"));
+}
+
+TEST(PGPInspectModelTest, AFingerprintIsShownInGroupsOfFour) {
+  // A v4 fingerprint fits on one line, as the key details show it.
+  EXPECT_EQ(PGPInspectDisplayValue("3BEDAB48EAAAA195006330414DD9733454846D0C"),
+            QString("3BED AB48 EAAA A195 0063 3041 4DD9 7334 5484 6D0C"));
+  // A v6 one takes two lines of eight groups.
+  EXPECT_EQ(PGPInspectDisplayValue("CB186C4F0609A697E4D52DFA6C722B0C1F1E27C1"
+                                   "8A56708F6525EC27BAD9ACC9"),
+            QString("CB18 6C4F 0609 A697 E4D5 2DFA 6C72 2B0C\n"
+                    "1F1E 27C1 8A56 708F 6525 EC27 BAD9 ACC9"));
+}
+
+TEST(PGPInspectModelTest, OnlyLongHexRunsAreRegrouped) {
+  // A key ID is shown whole, as everywhere else.
+  EXPECT_EQ(PGPInspectDisplayValue("4DD9733454846D0C"),
+            QString("4DD9733454846D0C"));
+  // Already grouped material and ordinary text pass through.
+  EXPECT_EQ(PGPInspectDisplayValue("EFDF 5E5F 1958"),
+            QString("EFDF 5E5F 1958"));
+  const QString words("PositiveCertification and a long sentence of words");
+  EXPECT_EQ(PGPInspectDisplayValue(words), words);
+  // An odd number of digits is not octets.
+  const QString odd(33, 'A');
+  EXPECT_EQ(PGPInspectDisplayValue(odd), odd);
+}
+
+TEST(PGPInspectModelTest, HexValuesAreToldFromText) {
+  EXPECT_TRUE(PGPInspectIsHexValue("4DD9733454846D0C"));
+  EXPECT_TRUE(PGPInspectIsHexValue("EFDF 5E5F 1958 1964\n476D 941F"));
+  EXPECT_FALSE(PGPInspectIsHexValue("D128"));  // too short to need columns
+  EXPECT_FALSE(PGPInspectIsHexValue("0x0000"));
+  EXPECT_FALSE(PGPInspectIsHexValue("384 bits"));
+  EXPECT_FALSE(PGPInspectIsHexValue("2026-06-26 13:10:38 UTC"));
+  EXPECT_FALSE(PGPInspectIsHexValue({}));
+}
+
+TEST(PGPInspectModelTest, SearchIgnoresCaseAndGrouping) {
+  const QString bare("3BEDAB48EAAAA195006330414DD9733454846D0C");
+  const auto grouped = PGPInspectDisplayValue(bare);
+  // Either spelling finds the other.
+  EXPECT_TRUE(PGPInspectMatches(bare, "3bed ab48 eaaa"));
+  EXPECT_TRUE(PGPInspectMatches(grouped, "3BEDAB48EAAAA195"));
+  EXPECT_TRUE(PGPInspectMatches("Issuer Fingerprint", "fingerprint"));
+  EXPECT_FALSE(PGPInspectMatches(bare, "FFFF"));
+  // Nothing searched for matches everything; spaces alone match as text.
+  EXPECT_TRUE(PGPInspectMatches("anything", {}));
+  EXPECT_FALSE(PGPInspectMatches("nospace", " "));
+}

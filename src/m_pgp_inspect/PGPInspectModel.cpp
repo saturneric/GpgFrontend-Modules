@@ -33,6 +33,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <algorithm>
 
 #include "GFModuleTr.h"
 #include "PGPPacketNames.h"
@@ -206,6 +207,79 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index)
       nested ? GTrC::tr("%n packet(s) including nested", nullptr, total)
              : GTrC::tr("%n packet(s)", nullptr, total);
   return GTrC::tr("Block %1: %2 (%3)").arg(index).arg(kind, count);
+}
+
+auto PGPInspectFormatText(const QString& kind) -> QString {
+  if (kind == "armored"_L1) return GTrC::tr("Armored");
+  if (kind == "binary"_L1) return GTrC::tr("Binary");
+  if (kind == "cleartext"_L1) return GTrC::tr("Cleartext signed");
+  return kind;
+}
+
+auto PGPInspectChecksumText(const QString& crc24) -> QString {
+  if (crc24 == "ok"_L1) return GTrC::tr("Matches");
+  if (crc24 == "mismatch"_L1) return GTrC::tr("Does not match");
+  if (crc24 == "absent"_L1) return GTrC::tr("None");
+  return crc24;
+}
+
+namespace {
+
+auto IsHexDigit(QChar c) -> bool {
+  return (c >= u'0' && c <= u'9') || (c >= u'A' && c <= u'F') ||
+         (c >= u'a' && c <= u'f');
+}
+
+/// @p text without the spaces and line breaks that only lay it out.
+auto Compact(const QString& text) -> QString {
+  QString out;
+  out.reserve(text.size());
+  for (const auto c : text) {
+    if (!c.isSpace()) out += c;
+  }
+  return out;
+}
+
+}  // namespace
+
+auto PGPInspectDisplayValue(const QString& value) -> QString {
+  constexpr qsizetype kMinDigits = 32;
+  constexpr qsizetype kGroup = 4;
+  constexpr qsizetype kOneLineGroups = 10;
+  constexpr qsizetype kLineGroups = 8;
+  if (value.size() < kMinDigits || value.size() % 2 != 0) return value;
+  if (!std::all_of(value.cbegin(), value.cend(), IsHexDigit)) return value;
+
+  const auto groups = (value.size() + kGroup - 1) / kGroup;
+  QString out;
+  out.reserve(value.size() + groups);
+  for (qsizetype g = 0; g < groups; ++g) {
+    if (g > 0) {
+      out += (groups > kOneLineGroups && g % kLineGroups == 0) ? u'\n' : u' ';
+    }
+    out += value.mid(g * kGroup, kGroup);
+  }
+  return out;
+}
+
+auto PGPInspectIsHexValue(const QString& value) -> bool {
+  constexpr int kMinDigits = 8;
+  int digits = 0;
+  for (const auto c : value) {
+    if (IsHexDigit(c)) {
+      ++digits;
+    } else if (c != u' ' && c != u'\n') {
+      return false;
+    }
+  }
+  return digits >= kMinDigits;
+}
+
+auto PGPInspectMatches(const QString& text, const QString& needle) -> bool {
+  if (needle.isEmpty()) return true;
+  if (text.contains(needle, Qt::CaseInsensitive)) return true;
+  const auto bare = Compact(needle);
+  return !bare.isEmpty() && Compact(text).contains(bare, Qt::CaseInsensitive);
 }
 
 auto PGPInspectPlainToolTip(const QString& text) -> QString {

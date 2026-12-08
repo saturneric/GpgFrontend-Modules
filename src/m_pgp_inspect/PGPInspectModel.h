@@ -162,6 +162,38 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index) -> QString;
  */
 auto PGPInspectHasStructure(const PGPInspectDocument& document) -> bool;
 
+/// What the input as a whole is, for the line under the window:
+/// "Armored", "Binary", "Cleartext signed". An unknown kind is returned as
+/// it came.
+auto PGPInspectFormatText(const QString& kind) -> QString;
+
+/// The armor checksum's state ("ok", "mismatch", "absent") in words.
+auto PGPInspectChecksumText(const QString& crc24) -> QString;
+
+/**
+ * @brief A field value as the tabs show it.
+ *
+ * The decoder spells fingerprints, salts and other digests as one run of hex,
+ * as sq and the RFC do. Shown, a run of 32 digits or more is set in groups of
+ * four, the way GpgFrontend shows a fingerprint: on one line up to ten groups,
+ * else eight groups to a line. Anything else is returned unchanged.
+ */
+auto PGPInspectDisplayValue(const QString& value) -> QString;
+
+/// Whether @p value is hex material (eight digits or more, nothing but hex
+/// digits and the spaces and line breaks that group them), which the tabs
+/// set in a fixed-width font so its columns line up.
+auto PGPInspectIsHexValue(const QString& value) -> bool;
+
+/**
+ * @brief Whether @p text matches what the reader searched for.
+ *
+ * Case-insensitive, and blind to spaces and line breaks as well, so a
+ * fingerprint pasted in one piece finds the grouped one, and a grouped one
+ * finds the bare value the search index holds.
+ */
+auto PGPInspectMatches(const QString& text, const QString& needle) -> bool;
+
 /// @p text as a tooltip that is shown as written: a tooltip that looks like
 /// HTML is rendered as HTML, and packet contents (file names, user IDs,
 /// notations) are the sender's to choose.

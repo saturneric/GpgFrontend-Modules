@@ -94,8 +94,8 @@ auto OnActivate() -> GFResult {
   // it is offered is ui/main.lua's business.
   const bool ok = gf::ui::RegisterNativeWidget<PGPInspectDialog>(
       "inspector",
-      {GTrC::Noop("OpenPGP Structure"), "", "", "", ":/icons/help.png", 1200,
-       660},
+      {GTrC::Noop("OpenPGP Structure"), "", "", "", ":/icons/magnifier.png",
+       1200, 660},
       [](const QCborMap& /*args*/) {
         const auto bytes = PGPInspectCurrentTabBytes();
         // Bounded as the menu entry is: a view opened another way walks no
