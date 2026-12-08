@@ -34,6 +34,8 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <algorithm>
+#include <array>
+#include <initializer_list>
 
 #include "GFModuleTr.h"
 #include "PGPPacketNames.h"
@@ -207,6 +209,70 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index)
       nested ? GTrC::tr("%n packet(s) including nested", nullptr, total)
              : GTrC::tr("%n packet(s)", nullptr, total);
   return GTrC::tr("Block %1: %2 (%3)").arg(index).arg(kind, count);
+}
+
+auto PGPInspectLooksLikeOpenPgp(const QByteArray& head) -> bool {
+  if (head.contains("-----BEGIN PGP ")) return true;
+  if (head.isEmpty()) return false;
+
+  const auto ctb = static_cast<quint8>(head.at(0));
+  if ((ctb & 0x80U) == 0) return false;
+  const bool new_format = (ctb & 0x40U) != 0;
+  const int tag = new_format ? (ctb & 0x3FU) : ((ctb >> 2U) & 0x0FU);
+
+  // Where the body starts. A partial length is only for the data packets.
+  qsizetype header = 0;
+  bool partial = false;
+  if (new_format) {
+    if (head.size() < 2) return false;
+    const auto first = static_cast<quint8>(head.at(1));
+    if (first < 192) {
+      header = 2;
+    } else if (first < 224) {
+      header = 3;
+    } else if (first == 255) {
+      header = 6;
+    } else {
+      header = 2;
+      partial = true;
+    }
+  } else {
+    constexpr std::array<qsizetype, 4> kOldHeader = {2, 3, 5, 1};
+    header = kOldHeader.at(ctb & 0x03U);
+  }
+  const auto data_packet =
+      tag == 8 || tag == 9 || tag == 11 || tag == 18 || tag == 20;
+  if (partial && !data_packet) return false;
+  // Symmetrically encrypted data is ciphertext from its first octet.
+  if (tag == 9) return true;
+  if (head.size() <= header) return false;
+
+  const auto first_octet = static_cast<quint8>(head.at(header));
+  const auto one_of = [first_octet](std::initializer_list<int> allowed) {
+    return std::find(allowed.begin(), allowed.end(), first_octet) !=
+           allowed.end();
+  };
+  switch (tag) {
+    case 1:  // public-key encrypted session key
+    case 4:  // one-pass signature
+      return one_of({3, 6});
+    case 2:  // signature
+    case 5:  // secret key
+    case 6:  // public key
+      return one_of({3, 4, 5, 6});
+    case 3:  // symmetric-key encrypted session key
+      return one_of({4, 5, 6});
+    case 8:  // compressed data: the algorithm
+      return one_of({0, 1, 2, 3});
+    case 11:  // literal data: the format
+      return one_of({'b', 't', 'u', 'l', '1', 'm'});
+    case 18:  // symmetrically encrypted and integrity protected data
+      return one_of({1, 2});
+    case 20:  // OCB encrypted data
+      return one_of({1});
+    default:
+      return false;
+  }
 }
 
 auto PGPInspectFormatText(const QString& kind) -> QString {

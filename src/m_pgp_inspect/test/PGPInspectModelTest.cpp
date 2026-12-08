@@ -29,6 +29,8 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
 
 #include "PGPInspectModel.h"
 
@@ -421,4 +423,42 @@ TEST(PGPInspectModelTest, SearchIgnoresCaseAndGrouping) {
   // Nothing searched for matches everything; spaces alone match as text.
   EXPECT_TRUE(PGPInspectMatches("anything", {}));
   EXPECT_FALSE(PGPInspectMatches("nospace", " "));
+}
+
+TEST(PGPInspectModelTest, EveryVectorFileLooksLikeOpenPgp) {
+  const QDir dir(QStringLiteral(GF_PGP_INSPECT_VECTORS));
+  const auto names = dir.entryList({"*.pgp"}, QDir::Files);
+  ASSERT_FALSE(names.isEmpty());
+  for (const auto& name : names) {
+    QFile file(dir.filePath(name));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << name.toStdString();
+    EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(file.read(kPGPInspectProbeSize)))
+        << name.toStdString();
+  }
+}
+
+TEST(PGPInspectModelTest, ArmorLooksLikeOpenPgpWhereverItStarts) {
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp("-----BEGIN PGP MESSAGE-----\n"));
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(
+      "Hello,\n\n-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n"));
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp("-----BEGIN CERTIFICATE-----\n"));
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp("plain text"));
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp({}));
+}
+
+TEST(PGPInspectModelTest, OtherBinaryFilesDoNotLookLikeOpenPgp) {
+  // Each starts with an octet that frames as a packet header; it is the
+  // version, or the type, that gives it away.
+  const auto png = QByteArray::fromHex("89504e470d0a1a0a0000000d49484452");
+  const auto java_class = QByteArray::fromHex("cafebabe00000041");
+  const auto jpeg = QByteArray::fromHex("ffd8ffe000104a464946");
+  const auto pdf = QByteArray("%PDF-1.7\n");
+  const auto zip = QByteArray::fromHex("504b030414000000");
+  for (const auto& head : {png, java_class, jpeg, pdf, zip}) {
+    EXPECT_FALSE(PGPInspectLooksLikeOpenPgp(head)) << head.toHex().data();
+  }
+  // A header cut short is not enough to say yes.
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp(QByteArray::fromHex("c6")));
+  // A partial length on a key packet is malformed, not a key.
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp(QByteArray::fromHex("c6e004")));
 }

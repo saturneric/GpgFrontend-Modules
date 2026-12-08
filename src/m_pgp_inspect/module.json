@@ -12,7 +12,8 @@
   ],
   "events": [],
   "commands": [
-    "com.bktus.gpgfrontend.module.pgp_inspect.open_inspector"
+    "com.bktus.gpgfrontend.module.pgp_inspect.open_inspector",
+    "com.bktus.gpgfrontend.module.pgp_inspect.inspect_file"
   ],
   "translation_context": "ModulePGPInspect"
 }

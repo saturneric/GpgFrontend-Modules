@@ -14,3 +14,11 @@ ui.mount {
 
 ui.action { id = "menu", anchor = ui.anchor("main.menu.advanced"), command = open }
 ui.action { id = "context", anchor = ui.anchor("editor.context"), command = open }
+
+-- A binary .gpg or .sig opens in no text tab; from the file browser it can
+-- still be inspected. Enabled by the command, from the file's first octets.
+ui.action {
+  id = "file",
+  anchor = ui.anchor("file.context"),
+  command = commands.get("com.bktus.gpgfrontend.module.pgp_inspect.inspect_file"),
+}

@@ -49,6 +49,15 @@ auto PGPInspectCurrentTabBytes() -> QByteArray;
 /// Run the inspector over @p data. Never throws; see PGPInspectDocument::valid.
 auto PGPInspectBytes(const QByteArray& data) -> PGPInspectDocument;
 
+/// What the inspector shows: the document read, from how many bytes, and
+/// where they came from.
+struct PGPInspectInput {
+  PGPInspectDocument document;
+  qint64 size = 0;
+  /// The file's name; empty for the current tab, which needs no naming.
+  QString source;
+};
+
 /**
  * @brief Shows what the OpenPGP data in the current tab is made of.
  *
@@ -73,15 +82,18 @@ auto PGPInspectBytes(const QByteArray& data) -> PGPInspectDocument;
  * copy shortcut.
  *
  * There is nothing to press: the content comes from the tab the user was
- * already looking at. Every rule about what the bytes mean lives in
- * PGPPacketDecoder.h and PGPInspectModel.h.
+ * already looking at, or the file they chose in the file browser, and asking
+ * again while the window is open shows the new input in it. Every rule about
+ * what the bytes mean lives in PGPPacketDecoder.h and PGPInspectModel.h.
  */
 class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
   Q_OBJECT
 
  public:
-  PGPInspectDialog(const PGPInspectDocument& document, qint64 size,
-                   QWidget* parent = nullptr);
+  explicit PGPInspectDialog(PGPInspectInput input, QWidget* parent = nullptr);
+
+  /// Show @p input instead of what is shown now.
+  void SetInput(PGPInspectInput input);
 
  protected:
   auto eventFilter(QObject* watched, QEvent* event) -> bool override;
@@ -113,6 +125,7 @@ class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
 
   PGPInspectDocument document_;
   qint64 size_ = 0;
+  QString source_;
   /// The tab the reader last picked, kept across selections.
   int preferred_tab_ = 0;
   /// What the longest packet label and size need; 0 before rendering.

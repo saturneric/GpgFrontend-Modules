@@ -45,6 +45,7 @@
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QScreen>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -358,17 +359,30 @@ auto PGPInspectBytes(const QByteArray& data) -> PGPInspectDocument {
   return parsed;
 }
 
-PGPInspectDialog::PGPInspectDialog(const PGPInspectDocument& document,
-                                   qint64 size, QWidget* parent)
-    : QDialog(parent), document_(document), size_(size) {
+PGPInspectDialog::PGPInspectDialog(PGPInspectInput input, QWidget* parent)
+    : QDialog(parent) {
   setWindowTitle(GTrC::tr("OpenPGP Structure"));
   setAttribute(Qt::WA_DeleteOnClose);
+  create_widgets();
+  SetInput(std::move(input));
+  fit_to_content();
+}
+
+void PGPInspectDialog::SetInput(PGPInspectInput input) {
+  // The rows point into the document they were built from: gone before it
+  // is replaced. A search for the last input means nothing for this one.
+  tree_->clear();
+  {
+    const QSignalBlocker blocker(search_);
+    search_->clear();
+  }
+  document_ = std::move(input.document);
+  size_ = input.size;
+  source_ = std::move(input.source);
   // The probe that enabled the menu entry only parsed; reading the packets
   // is this window's cost.
   PGPInspectDecode(document_);
-  create_widgets();
   render_document();
-  fit_to_content();
 }
 
 void PGPInspectDialog::create_widgets() {
@@ -527,7 +541,10 @@ void PGPInspectDialog::render_document() {
   const auto summary =
       GTrC::tr("%1, %2, %n packet(s)", nullptr, packet_count)
           .arg(PGPInspectFormatText(document_.format), HumanSize(size_));
-  summary_label_->setText(summary);
+  // A file is named, so it is clear which one this is; the current tab is
+  // the one the reader is looking at.
+  summary_label_->setText(source_.isEmpty() ? summary
+                                            : source_ + u" · "_s + summary);
   // The marks in the list carry the reasons; this line makes sure they are
   // not missed, and does not rest on colour alone.
   auto problems = document_.errors;

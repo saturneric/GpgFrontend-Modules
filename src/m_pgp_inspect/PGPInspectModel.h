@@ -162,6 +162,21 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index) -> QString;
  */
 auto PGPInspectHasStructure(const PGPInspectDocument& document) -> bool;
 
+/// How many leading octets of a file PGPInspectLooksLikeOpenPgp() needs.
+constexpr qsizetype kPGPInspectProbeSize = 64;
+
+/**
+ * @brief Whether a file that starts with @p head looks like OpenPGP data.
+ *
+ * For the file browser's menu, which asks on every right-click, so it reads
+ * no more than kPGPInspectProbeSize octets and parses nothing: an armor
+ * header, or a first packet header whose type can start a message, key or
+ * signature and whose first body octet is a version (or format) that type
+ * has. A PNG, a JPEG or a Java class file starts with an octet that frames
+ * as a packet; the version check is what tells them apart.
+ */
+auto PGPInspectLooksLikeOpenPgp(const QByteArray& head) -> bool;
+
 /// What the input as a whole is, for the line under the window:
 /// "Armored", "Binary", "Cleartext signed". An unknown kind is returned as
 /// it came.
