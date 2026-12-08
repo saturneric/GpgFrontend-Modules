@@ -38,6 +38,7 @@
 #include <thread>
 #include <vector>
 
+#include "EMailAutocrypt.h"
 #include "EMailHelper.h"
 #include "EMailModel.h"
 
@@ -1972,6 +1973,70 @@ TEST(EMailMimeTest, MessageIdListsAreReadInOrderWithoutRepeats) {
 TEST(EMailMimeTest, AnEncryptedTypeWithoutAProtocolIsStillMarked) {
   EXPECT_EQ(ClassifyListedContentType("multipart/encrypted", ""),
             EMailListedProtection::kENCRYPTED);
+}
+
+// --- Autocrypt --------------------------------------------------------------
+
+// The signer's key whenever one is missing; the sender's Autocrypt key only
+// when nothing names a signer and their address has no key here yet.
+TEST(EMailMimeTest, TheCardOffersTheSignersKeyOrElseTheSenders) {
+  using O = EMailKeyOffer;
+  // signer missing, has signers, carries keys, autocrypt, sender has key
+  EXPECT_EQ(ChooseKeyOffer(true, true, true, true, false), O::kSIGNER);
+  EXPECT_EQ(ChooseKeyOffer(true, true, false, false, false), O::kNONE)
+      << "nothing to import";
+  EXPECT_EQ(ChooseKeyOffer(false, true, true, true, false), O::kNONE)
+      << "signed by a key that is here: nothing is missing";
+  EXPECT_EQ(ChooseKeyOffer(false, false, true, true, false), O::kSENDER)
+      << "unsigned, and the sender has no key here";
+  EXPECT_EQ(ChooseKeyOffer(false, false, true, true, true), O::kNONE)
+      << "the sender already has a key here";
+  EXPECT_EQ(ChooseKeyOffer(false, false, true, false, false), O::kNONE)
+      << "only an attachment: someone else's key, perhaps";
+}
+
+TEST(EMailMimeTest, AnAutocryptHeaderNamesItsAddressAndKey) {
+  const auto key = QByteArray("\x99\x01\x0d key bytes", 15);
+  const auto folded = QString::fromLatin1(key.toBase64());
+  const auto header = ParseAutocryptHeader(
+      "addr=Alice@Example.org; prefer-encrypt=mutual; _future=1;\r\n keydata=" +
+      folded.left(6) + "\r\n " + folded.mid(6));
+  ASSERT_TRUE(header.has_value());
+  EXPECT_EQ(header->addr, QString("alice@example.org"));
+  EXPECT_TRUE(header->prefer_mutual);
+  EXPECT_EQ(header->keydata, key);
+}
+
+// The specification: a header with an unknown critical attribute, or without
+// addr or keydata, is ignored whole.
+TEST(EMailMimeTest, AnAutocryptHeaderItCannotFullyReadIsIgnored) {
+  EXPECT_FALSE(ParseAutocryptHeader("addr=a@x.org").has_value());
+  EXPECT_FALSE(ParseAutocryptHeader("keydata=AAAA").has_value());
+  EXPECT_FALSE(ParseAutocryptHeader("addr=a@x.org; keydata=AAAA; critical=1")
+                   .has_value());
+  EXPECT_FALSE(ParseAutocryptHeader("addr=a@x.org; addr=b@x.org; keydata=AAAA")
+                   .has_value());
+  EXPECT_FALSE(ParseAutocryptHeader("addr=a@x.org; keydata=***").has_value());
+  EXPECT_FALSE(ParseAutocryptHeader("").has_value());
+}
+
+// Only the sender's own header counts, and two of them count as none.
+TEST(EMailMimeTest, OnlyTheSendersOneAutocryptKeyIsOffered) {
+  const QList<QPair<QString, QString>> fields = {
+      {"From", "Alice <alice@x.org>"},
+      {"Autocrypt", "addr=mallory@x.org; keydata=AAAA"},
+      {"autocrypt", "addr=alice@x.org; keydata=AQID"},
+  };
+  const auto found = FindAutocryptKey(fields, "Alice@x.org");
+  ASSERT_TRUE(found.has_value());
+  EXPECT_EQ(found->keydata, QByteArray("\x01\x02\x03"));
+  EXPECT_FALSE(FindAutocryptKey(fields, "bob@x.org").has_value());
+  EXPECT_FALSE(FindAutocryptKey(fields, "").has_value());
+
+  auto twice = fields;
+  twice.append(
+      QPair<QString, QString>{"Autocrypt", "addr=alice@x.org; keydata=BAUG"});
+  EXPECT_FALSE(FindAutocryptKey(twice, "alice@x.org").has_value());
 }
 
 // --- a part fetched on its own ----------------------------------------------

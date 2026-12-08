@@ -50,6 +50,8 @@ add_executable(gf_mod_email_test
   EMailPublicCorpusTest.cpp
   EMailTransportTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailHelper.cpp
+  # The Autocrypt header a sender offers its key in.
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailAutocrypt.cpp
   # The transport's decision-making, none of which needs a socket or a widget:
   # account policy, envelope construction, Message-ID, and the error taxonomy.
   # Kept SDK-free for exactly this reason.
