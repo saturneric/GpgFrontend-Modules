@@ -142,22 +142,22 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Tożsamość</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="249"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="254"/>
         <source>Optional</source>
         <translation>Opcjonalne</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="329"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="364"/>
         <source>Display name</source>
         <translation>Nazwa wyświetlana</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="330"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="365"/>
         <source>Email address</source>
         <translation>Adres e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="261"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="266"/>
         <source>Reply-To</source>
         <translation>Odpowiedź do</translation>
     </message>
@@ -170,22 +170,22 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Wysyłanie (SMTP)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="158"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="163"/>
         <source>Use this account to receive</source>
         <translation>Użyj tego konta do odbierania</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="158"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="163"/>
         <source>Use this account to send</source>
         <translation>Użyj tego konta do wysyłania</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="180"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="185"/>
         <source>Server</source>
         <translation>Serwer</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="181"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="186"/>
         <source>Connection</source>
         <translation>Połączenie</translation>
     </message>
@@ -194,22 +194,22 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Nazwa użytkownika</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="215"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="220"/>
         <source>Test Connection</source>
         <translation>Testuj połączenie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="259"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="264"/>
         <source>Discovered automatically</source>
         <translation>Wykrywane automatycznie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="264"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="269"/>
         <source>Sent folder</source>
         <translation>Folder wysłanych</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="216"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="221"/>
         <source>Stop</source>
         <translation>Zatrzymaj</translation>
     </message>
@@ -218,97 +218,97 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Dodaj</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="643"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="679"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="627"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="663"/>
         <source>Set as Default</source>
         <translation>Ustaw jako domyślne</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="629"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="665"/>
         <source>The account offered first when sending, and the one used when nothing else is chosen.</source>
         <translation>Konto oferowane jako pierwsze podczas wysyłania oraz używane, gdy nie wybrano żadnego innego.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="100"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="105"/>
         <source>No mail accounts yet</source>
         <translation>Brak jeszcze kont pocztowych</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="106"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="111"/>
         <source>An account is needed only to fetch and send messages. Everything else in GpgFrontend works without one.</source>
         <translation>Konto jest potrzebne tylko do pobierania i wysyłania wiadomości. Wszystko inne w GpgFrontend działa bez niego.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="111"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="116"/>
         <source>Add an Account</source>
         <translation>Dodaj konto</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="331"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="366"/>
         <source>Password</source>
         <translation>Hasło</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="327"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="332"/>
         <source>Leave blank to keep the stored one</source>
         <translation>Pozostaw puste, aby zachować zapisane</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="139"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="144"/>
         <source>Add Account...</source>
         <translation>Dodaj konto...</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="186"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="191"/>
         <source>Not tested</source>
         <translation>Nieprzetestowano</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="206"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="211"/>
         <source>Servers</source>
         <translation>Serwery</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="253"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="258"/>
         <source>Empty: send without signing in</source>
         <translation>Puste: wyślij bez logowania</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="262"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="267"/>
         <source>Incoming user name</source>
         <translation>Nazwa użytkownika poczty przychodzącej</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="263"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="268"/>
         <source>Outgoing user name</source>
         <translation>Nazwa użytkownika poczty wychodzącej</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="286"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="291"/>
         <source>Advanced</source>
         <translation>Zaawansowane</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="318"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="323"/>
         <source>Account</source>
         <translation>Konto</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="335"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="371"/>
         <source>Signing in through a provider&apos;s own web page (OAuth2) is not supported yet. If your provider requires it, create an app-specific password and use that here.</source>
         <translation>Logowanie przez stronę internetową dostawcy (OAuth2) nie jest jeszcze obsługiwane. Jeśli Twój dostawca tego wymaga, utwórz hasło specyficzne dla aplikacji i użyj go tutaj.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="417"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="453"/>
         <source>Mail Accounts Not Saved</source>
         <translation>Konta pocztowe nie zostały zapisane</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="419"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="455"/>
         <source>These accounts were set up by a newer version of GpgFrontend, so this version did not read them and has not changed them.
 
 Your accounts are still there. Use the newer version to edit them.</source>
@@ -317,7 +317,7 @@ Your accounts are still there. Use the newer version to edit them.</source>
 Twoje konta nadal istnieją. Użyj nowszej wersji, aby je edytować.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="423"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="459"/>
         <source>The stored mail accounts could not be read, so this version has not changed them.
 
 Nothing has been lost. If this keeps happening, the stored list may need to be removed by hand.</source>
@@ -326,28 +326,28 @@ Nothing has been lost. If this keeps happening, the stored list may need to be r
 Nic nie zostało utracone. Jeśli to się powtarza, zapisana lista może wymagać ręcznego usunięcia.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="470"/>
-        <location filename="../EMailAccountSettingsPage.cpp" line="478"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="514"/>
         <source>Untitled account</source>
         <translation>Konto bez nazwy</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="480"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="516"/>
         <source>%1 (default)</source>
         <translation>%1 (domyślne)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="539"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="575"/>
         <source>Disabled: not offered for sending or fetching until it is enabled again.</source>
         <translation>Wyłączone: niedostępne do wysyłania i pobierania, dopóki nie zostanie ponownie włączone.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="581"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="617"/>
         <source>Remove Account</source>
         <translation>Usuń konto</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="582"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="618"/>
         <source>Remove %1?
 
 Its stored password is forgotten as well. This cannot be undone once you press OK in this dialog.</source>
@@ -356,42 +356,42 @@ Its stored password is forgotten as well. This cannot be undone once you press O
 Zapisane hasło również zostanie zapomniane. Tej operacji nie można cofnąć po naciśnięciu OK w tym oknie.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="639"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="675"/>
         <source>Disable</source>
         <translation>Wyłącz</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="639"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="675"/>
         <source>Enable</source>
         <translation>Włącz</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="763"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="799"/>
         <source>This account needs an e-mail address.</source>
         <translation>To konto wymaga adresu e-mail.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="766"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="802"/>
         <source>&quot;%1&quot; does not look like an e-mail address.</source>
         <translation>&quot;%1&quot; nie wygląda na adres e-mail.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="770"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="806"/>
         <source>Receiving is turned on but no server is set.</source>
         <translation>Odbieranie jest włączone, ale nie ustawiono serwera.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="773"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="809"/>
         <source>Sending is turned on but no server is set.</source>
         <translation>Wysyłanie jest włączone, ale nie ustawiono serwera.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="777"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="813"/>
         <source>Turn on receiving, sending, or both. An account that does neither cannot be used.</source>
         <translation>Włącz odbieranie, wysyłanie lub oba. Konto, które nie robi żadnego z nich, nie może być używane.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="782"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="818"/>
         <source>Another account already uses this address. They cannot be told apart wherever accounts are offered.</source>
         <translation>Inne konto już używa tego adresu. Nie można ich rozróżnić, gdziekolwiek oferowane są konta.</translation>
     </message>
@@ -400,22 +400,22 @@ Zapisane hasło również zostanie zapomniane. Tej operacji nie można cofnąć 
         <translation type="vanished">Inne konto już używa tego adresu. Nie można ich rozróżnić, gdy oferowane są konta.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="804"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="840"/>
         <source>Port %1</source>
         <translation>Port %1</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1017"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1056"/>
         <source>Receiving server</source>
         <translation>Serwer odbierający</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1017"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1056"/>
         <source>Sending server</source>
         <translation>Serwer wysyłający</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="1019"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1058"/>
         <source>Trusting one certificate: %1 &amp;nbsp; &lt;a href=&quot;forget&quot;&gt;Stop trusting it&lt;/a&gt;</source>
         <translation>Ufasz jednemu certyfikatowi: %1 &amp;nbsp; &lt;a href=&quot;forget&quot;&gt;Przestań mu ufać&lt;/a&gt;</translation>
     </message>
@@ -486,27 +486,27 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Zaufać temu certyfikatowi?</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="981"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1020"/>
         <source>Certificate trusted for this account. Test again to confirm.</source>
         <translation>Certyfikat jest zaufany dla tego konta. Przetestuj ponownie, aby potwierdzić.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="928"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="967"/>
         <source>Enter a server address first.</source>
         <translation>Najpierw wprowadź adres serwera.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="542"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="578"/>
         <source>Default account</source>
         <translation>Konto domyślne</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="932"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="971"/>
         <source>Enter a password first.</source>
         <translation>Najpierw wprowadź hasło.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountSettingsPage.cpp" line="935"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="974"/>
         <source>Testing...</source>
         <translation>Testowanie...</translation>
     </message>
@@ -581,68 +581,68 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation>Sprawdź</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="141"/>
+        <location filename="../EMailAccountWizard.cpp" line="142"/>
         <source>Add Mail Account</source>
         <translation>Dodaj konto pocztowe</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="186"/>
+        <location filename="../EMailAccountWizard.cpp" line="187"/>
         <source>Your Account</source>
         <translation>Twoje konto</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="195"/>
+        <location filename="../EMailAccountWizard.cpp" line="196"/>
         <source>for example: Alice Liddell</source>
         <translation>na przykład: Alice Liddell</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="199"/>
+        <location filename="../EMailAccountWizard.cpp" line="200"/>
         <source>for example: alice@example.org</source>
         <translation>na przykład: alice@example.org</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="209"/>
+        <location filename="../EMailAccountWizard.cpp" line="210"/>
         <source>Your name</source>
         <translation>Twoje imię i nazwisko</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="210"/>
+        <location filename="../EMailAccountWizard.cpp" line="211"/>
         <source>Email address</source>
         <translation>Adres e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="212"/>
+        <location filename="../EMailAccountWizard.cpp" line="213"/>
         <source>Password</source>
         <translation>Hasło</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="221"/>
+        <location filename="../EMailAccountWizard.cpp" line="222"/>
         <source>Signing in through a provider&apos;s own web page (OAuth2) is not supported yet. If your provider requires it, create an app-specific password and use that here.</source>
         <translation>Logowanie przez stronę internetową dostawcy (OAuth2) nie jest jeszcze obsługiwane. Jeśli Twój dostawca tego wymaga, utwórz hasło specyficzne dla aplikacji i użyj go tutaj.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="272"/>
+        <location filename="../EMailAccountWizard.cpp" line="273"/>
         <source>Looking up the servers for %1...</source>
         <translation>Wyszukiwanie serwerów dla %1...</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="135"/>
-        <location filename="../EMailAccountWizard.cpp" line="327"/>
+        <location filename="../EMailAccountWizard.cpp" line="328"/>
         <source>Servers</source>
         <translation>Serwery</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="342"/>
+        <location filename="../EMailAccountWizard.cpp" line="343"/>
         <source>Send and receive</source>
         <translation>Wysyłanie i odbieranie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="343"/>
+        <location filename="../EMailAccountWizard.cpp" line="344"/>
         <source>Receive only</source>
         <translation>Tylko odbieranie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="344"/>
+        <location filename="../EMailAccountWizard.cpp" line="345"/>
         <source>Send only</source>
         <translation>Tylko wysyłanie</translation>
     </message>
@@ -659,249 +659,254 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Testuj połączenie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="508"/>
+        <location filename="../EMailAccountWizard.cpp" line="509"/>
         <source>Stop</source>
         <translation>Zatrzymaj</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="488"/>
+        <location filename="../EMailAccountWizard.cpp" line="489"/>
         <source>Connection Check</source>
         <translation>Sprawdzenie połączenia</translation>
     </message>
     <message>
         <location filename="../EMailAccountWizard.cpp" line="135"/>
-        <location filename="../EMailAccountWizard.cpp" line="550"/>
+        <location filename="../EMailAccountWizard.cpp" line="551"/>
         <source>Review</source>
         <translation>Podsumowanie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="187"/>
+        <location filename="../EMailAccountWizard.cpp" line="188"/>
         <source>GpgFrontend finds the servers from your address.</source>
         <translation>GpgFrontend znajduje serwery na podstawie Twojego adresu.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="291"/>
-        <location filename="../EMailAccountWizard.cpp" line="461"/>
+        <location filename="../EMailAccountWizard.cpp" line="292"/>
+        <location filename="../EMailAccountWizard.cpp" line="462"/>
         <source>Incoming mail (IMAP)</source>
         <translation>Poczta przychodząca (IMAP)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="291"/>
-        <location filename="../EMailAccountWizard.cpp" line="461"/>
+        <location filename="../EMailAccountWizard.cpp" line="292"/>
+        <location filename="../EMailAccountWizard.cpp" line="462"/>
         <source>Outgoing mail (SMTP)</source>
         <translation>Poczta wychodząca (SMTP)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="310"/>
+        <location filename="../EMailAccountWizard.cpp" line="311"/>
         <source>Server address</source>
         <translation>Adres serwera</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="311"/>
+        <location filename="../EMailAccountWizard.cpp" line="312"/>
         <source>Security</source>
         <translation>Bezpieczeństwo</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="328"/>
+        <location filename="../EMailAccountWizard.cpp" line="329"/>
         <source>Check the servers this account will use.</source>
         <translation>Sprawdź serwery, których będzie używać to konto.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="334"/>
+        <location filename="../EMailAccountWizard.cpp" line="335"/>
         <source>Use this account to</source>
         <translation>Użyj tego konta do</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="356"/>
+        <location filename="../EMailAccountWizard.cpp" line="357"/>
         <source>Edit</source>
         <translation>Edytuj</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="357"/>
+        <location filename="../EMailAccountWizard.cpp" line="358"/>
         <source>Edit servers</source>
         <translation>Edytuj serwery</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="359"/>
-        <location filename="../EMailAccountWizard.cpp" line="371"/>
+        <location filename="../EMailAccountWizard.cpp" line="360"/>
+        <location filename="../EMailAccountWizard.cpp" line="372"/>
         <source>Server settings</source>
         <translation>Ustawienia serwera</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="368"/>
+        <location filename="../EMailAccountWizard.cpp" line="369"/>
         <source>Done</source>
         <translation>Gotowe</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="369"/>
+        <location filename="../EMailAccountWizard.cpp" line="370"/>
         <source>Done editing servers</source>
         <translation>Zakończ edycję serwerów</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="381"/>
+        <location filename="../EMailAccountWizard.cpp" line="382"/>
         <source>Incoming (IMAP)</source>
         <translation>Przychodzące (IMAP)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="382"/>
+        <location filename="../EMailAccountWizard.cpp" line="383"/>
         <source>Outgoing (SMTP)</source>
         <translation>Wychodzące (SMTP)</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="384"/>
+        <location filename="../EMailAccountWizard.cpp" line="385"/>
         <source>Login usernames</source>
         <translation>Nazwy użytkowników do logowania</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="489"/>
+        <location filename="../EMailAccountWizard.cpp" line="490"/>
         <source>GpgFrontend signs in to each server without sending or changing anything.</source>
         <translation>GpgFrontend loguje się do każdego serwera bez wysyłania ani zmieniania czegokolwiek.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="551"/>
+        <location filename="../EMailAccountWizard.cpp" line="553"/>
+        <source>The account is saved when you press Add Account.</source>
+        <translation>Konto zostanie zapisane po naciśnięciu przycisku Dodaj konto.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountWizard.cpp" line="554"/>
         <source>Nothing is saved until you press OK in the Settings window.</source>
         <translation>Nic nie zostanie zapisane, dopóki nie naciśniesz OK w oknie Ustawień.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="558"/>
+        <location filename="../EMailAccountWizard.cpp" line="561"/>
         <source>Use as the default account</source>
         <translation>Używaj jako konta domyślnego</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="560"/>
+        <location filename="../EMailAccountWizard.cpp" line="563"/>
         <source>The account offered first when sending, and the one used when nothing else is chosen.</source>
         <translation>Konto oferowane jako pierwsze podczas wysyłania oraz używane, gdy nie wybrano żadnego innego.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="572"/>
+        <location filename="../EMailAccountWizard.cpp" line="575"/>
         <source>As your only account, this becomes the default one.</source>
         <translation>Jako jedyne konto staje się kontem domyślnym.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="635"/>
+        <location filename="../EMailAccountWizard.cpp" line="638"/>
         <source>This does not look like an email address.</source>
         <translation>To nie wygląda na adres e-mail.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="644"/>
+        <location filename="../EMailAccountWizard.cpp" line="647"/>
         <source>Another account already uses this address.</source>
         <translation>Inne konto już używa tego adresu.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="660"/>
+        <location filename="../EMailAccountWizard.cpp" line="663"/>
         <source>%1 is not in GpgFrontend&apos;s list of providers. To find its mail servers, pressing Continue asks your DNS server about %1.</source>
         <translation>%1 nie znajduje się na liście dostawców GpgFrontend. Aby znaleźć jego serwery poczty, naciśnięcie przycisku Kontynuuj powoduje zapytanie do serwera DNS o %1.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="674"/>
+        <location filename="../EMailAccountWizard.cpp" line="677"/>
         <source>%1 usually refuses your normal password here. Create an app password in your %1 account settings and use that.</source>
         <translation>%1 zwykle odrzuca tutaj Twoje zwykłe hasło. Utwórz hasło aplikacji w ustawieniach konta %1 i użyj go.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="679"/>
+        <location filename="../EMailAccountWizard.cpp" line="682"/>
         <source>%1 asks mail programs to sign in through its own web page, which GpgFrontend cannot do yet. Signing in works only if your account allows an app password.</source>
         <translation>%1 prosi programy pocztowe o zalogowanie się przez własną stronę internetową, czego GpgFrontend jeszcze nie potrafi. Logowanie zadziała tylko wtedy, gdy Twoje konto zezwala na hasło aplikacji.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="764"/>
+        <location filename="../EMailAccountWizard.cpp" line="767"/>
         <source>Found in DNS for %1, pointing to a server in another domain (%2). Continue only if that is your mail provider.</source>
         <translation>Znaleziono w DNS dla %1 — wskazuje na serwer w innej domenie (%2). Kontynuuj tylko, jeśli to Twój dostawca poczty.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="759"/>
+        <location filename="../EMailAccountWizard.cpp" line="776"/>
         <source>Partly found in DNS for %1, partly guessed</source>
         <translation>Częściowo znaleziono w DNS dla %1, częściowo odgadnięto</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="762"/>
+        <location filename="../EMailAccountWizard.cpp" line="779"/>
         <source>Found in DNS for %1</source>
         <translation>Znaleziono w DNS dla %1</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1029"/>
+        <location filename="../EMailAccountWizard.cpp" line="1046"/>
         <source>%1 Added without a working connection.</source>
         <translation>%1 dodano bez działającego połączenia.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1039"/>
+        <location filename="../EMailAccountWizard.cpp" line="1056"/>
         <source>Not checked.</source>
         <translation>Nie sprawdzono.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="872"/>
-        <location filename="../EMailAccountWizard.cpp" line="1015"/>
+        <location filename="../EMailAccountWizard.cpp" line="889"/>
+        <location filename="../EMailAccountWizard.cpp" line="1032"/>
         <source>Connected</source>
         <translation>Połączono</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="773"/>
-        <location filename="../EMailAccountWizard.cpp" line="1057"/>
+        <location filename="../EMailAccountWizard.cpp" line="790"/>
+        <location filename="../EMailAccountWizard.cpp" line="1074"/>
         <source>Incoming</source>
         <translation>Przychodzące</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="778"/>
-        <location filename="../EMailAccountWizard.cpp" line="1064"/>
+        <location filename="../EMailAccountWizard.cpp" line="795"/>
+        <location filename="../EMailAccountWizard.cpp" line="1081"/>
         <source>Outgoing</source>
         <translation>Wychodzące</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="864"/>
+        <location filename="../EMailAccountWizard.cpp" line="881"/>
         <source>Waiting</source>
         <translation>Oczekiwanie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="876"/>
+        <location filename="../EMailAccountWizard.cpp" line="893"/>
         <source>Failed</source>
         <translation>Niepowodzenie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="884"/>
+        <location filename="../EMailAccountWizard.cpp" line="901"/>
         <source>Not verified</source>
         <translation>Niezweryfikowane</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="924"/>
+        <location filename="../EMailAccountWizard.cpp" line="941"/>
         <source>Checking the servers...</source>
         <translation>Sprawdzanie serwerów...</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="926"/>
+        <location filename="../EMailAccountWizard.cpp" line="943"/>
         <source>Everything works. Continue to review the account.</source>
         <translation>Wszystko działa. Kontynuuj przegląd konta.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="930"/>
+        <location filename="../EMailAccountWizard.cpp" line="947"/>
         <source>The account cannot connect yet. Correct the servers and retry, or add it anyway and fix it later in Settings.</source>
         <translation>Konto nie może jeszcze się połączyć. Popraw serwery i spróbuj ponownie albo dodaj je mimo to i napraw później w Ustawieniach.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="934"/>
+        <location filename="../EMailAccountWizard.cpp" line="951"/>
         <source>The check was stopped, so nothing was verified.</source>
         <translation>Sprawdzanie zostało zatrzymane, więc nic nie zweryfikowano.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1027"/>
+        <location filename="../EMailAccountWizard.cpp" line="1044"/>
         <source>Could not connect. Added without a working connection.</source>
         <translation>Nie można było się połączyć. Dodano bez działającego połączenia.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1035"/>
+        <location filename="../EMailAccountWizard.cpp" line="1052"/>
         <source>Not verified: the check was stopped.</source>
         <translation>Niezweryfikowane: sprawdzanie zostało zatrzymane.</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1049"/>
+        <location filename="../EMailAccountWizard.cpp" line="1066"/>
         <source>Name</source>
         <translation>Nazwa</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="1051"/>
+        <location filename="../EMailAccountWizard.cpp" line="1068"/>
         <source>Address</source>
         <translation>Adres</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="322"/>
+        <location filename="../EMailAccountWizard.cpp" line="323"/>
         <source>Empty: send without signing in</source>
         <translation>Puste: wyślij bez logowania</translation>
     </message>
@@ -910,53 +915,80 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <translation type="vanished">Serwer</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="507"/>
+        <location filename="../EMailAccountWizard.cpp" line="508"/>
         <source>Retry</source>
         <translation>Ponów</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="524"/>
+        <location filename="../EMailAccountWizard.cpp" line="525"/>
         <source>Add this account anyway and fix the connection later</source>
         <translation>Dodaj to konto mimo to i napraw połączenie później</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="739"/>
+        <location filename="../EMailAccountWizard.cpp" line="742"/>
         <source>Entered by you</source>
         <translation>Wprowadzone przez Ciebie</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="752"/>
+        <location filename="../EMailAccountWizard.cpp" line="755"/>
         <source>Built-in settings for %1</source>
         <translation>Wbudowane ustawienia dla %1</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="755"/>
+        <location filename="../EMailAccountWizard.cpp" line="772"/>
         <source>Published by %1 in DNS</source>
         <translation>Opublikowane przez %1 w DNS</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="757"/>
+        <location filename="../EMailAccountWizard.cpp" line="774"/>
         <source>Guessed from %1</source>
         <translation>Odgadnięte na podstawie %1</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="781"/>
+        <location filename="../EMailAccountWizard.cpp" line="798"/>
         <source>Source</source>
         <translation>Źródło</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="789"/>
+        <location filename="../EMailAccountWizard.cpp" line="806"/>
         <source>Port %1</source>
         <translation>Port %1</translation>
     </message>
     <message>
-        <location filename="../EMailAccountWizard.cpp" line="868"/>
+        <location filename="../EMailAccountWizard.cpp" line="885"/>
         <source>Connecting...</source>
         <translation>Łączenie...</translation>
     </message>
     <message>
         <source>Connection</source>
         <translation type="vanished">Połączenie</translation>
+    </message>
+</context>
+<context>
+    <name>EMailFolderTree</name>
+    <message>
+        <location filename="../EMailFolderTree.cpp" line="141"/>
+        <source>Inbox</source>
+        <translation>Odebrane</translation>
+    </message>
+    <message>
+        <location filename="../EMailFolderTree.cpp" line="153"/>
+        <source>Saved Searches</source>
+        <translation>Zapisane wyszukiwania</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailFolderTree.cpp" line="193"/>
+        <source>%n unread</source>
+        <translation>
+            <numerusform>%n nieprzeczytana</numerusform>
+            <numerusform>%n nieprzeczytane</numerusform>
+            <numerusform>%n nieprzeczytanych</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailFolderTree.cpp" line="250"/>
+        <source>Remove Saved Search</source>
+        <translation>Usuń zapisane wyszukiwanie</translation>
     </message>
 </context>
 <context>
@@ -1008,304 +1040,949 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
     </message>
 </context>
 <context>
-    <name>EMailImapController</name>
+    <name>EMailImapWorker</name>
     <message>
-        <location filename="../EMailImapController.cpp" line="154"/>
-        <source>IMAP Controller</source>
-        <translation>Kontroler IMAP</translation>
+        <location filename="../EMailImapWorker.cpp" line="1715"/>
+        <source>This account has no Drafts folder.</source>
+        <translation>To konto nie ma folderu Wersje robocze.</translation>
     </message>
+</context>
+<context>
+    <name>EMailMailboxSession</name>
     <message>
-        <location filename="../EMailImapController.cpp" line="205"/>
-        <source>No mail account with IMAP enabled is configured yet.</source>
-        <translation>Nie skonfigurowano jeszcze żadnego konta pocztowego z włączonym IMAP.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="212"/>
-        <source>No configured account can be opened. Check Settings, under Mail Accounts.</source>
-        <translation>Nie można otworzyć żadnego skonfigurowanego konta. Sprawdź ustawienia, w sekcji Konta pocztowe.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="236"/>
-        <source>IMAP is turned off for this account</source>
-        <translation>IMAP jest wyłączony dla tego konta</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="238"/>
-        <source>no server is configured</source>
-        <translation>nie skonfigurowano serwera</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="240"/>
-        <source>no username is configured</source>
-        <translation>nie skonfigurowano nazwy użytkownika</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="245"/>
-        <location filename="../EMailImapController.cpp" line="732"/>
-        <source>no password is stored</source>
-        <translation>nie zapisano hasła</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="277"/>
-        <source>This account could not be opened: %1.
-
-Use Refresh to try again.</source>
-        <translation>Nie można było otworzyć tego konta: %1.
-
-Użyj opcji Odśwież, aby spróbować ponownie.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="280"/>
-        <location filename="../EMailImapController.cpp" line="720"/>
-        <source>This account cannot be opened: %1.</source>
-        <translation>Nie można otworzyć tego konta: %1.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="322"/>
-        <source>Search subject or sender</source>
-        <translation>Szukaj tematu lub nadawcy</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="331"/>
-        <source>Reload this folder from the server</source>
-        <translation>Wczytaj ponownie ten folder z serwera</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="618"/>
-        <source>Folder</source>
-        <translation>Folder</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="427"/>
-        <source>Previous</source>
-        <translation>Poprzedni</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="333"/>
-        <source>&amp;Account</source>
-        <translation>&amp;Konto</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="336"/>
-        <source>F&amp;older</source>
-        <translation>F&amp;older</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="428"/>
-        <source>Next</source>
-        <translation>Następny</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="431"/>
-        <location filename="../EMailImapController.cpp" line="981"/>
-        <source>Open</source>
-        <translation>Otwórz</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="433"/>
-        <location filename="../EMailImapController.cpp" line="1650"/>
-        <source>Close</source>
-        <translation>Zamknij</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="524"/>
-        <source>Select a message to see its details.</source>
-        <translation>Wybierz wiadomość, aby zobaczyć jej szczegóły.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="612"/>
-        <source>Copy the whole Message-ID</source>
-        <translation>Skopiuj cały identyfikator Message-ID</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="615"/>
-        <source>Message-ID</source>
-        <translation>Message-ID</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="712"/>
-        <source>Choose an account to open.</source>
-        <translation>Wybierz konto do otwarcia.</translation>
-    </message>
-    <message>
-        <source>No password is stored for this account. Set one in Settings, under Mail Accounts, then use Try Again.</source>
-        <translation type="vanished">Nie zapisano hasła dla tego konta. Ustaw je w Ustawieniach, w sekcji Konta pocztowe, a następnie użyj opcji Spróbuj ponownie.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="752"/>
+        <location filename="../EMailMailboxSession.cpp" line="115"/>
         <source>Connecting...</source>
         <translation>Łączenie...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="985"/>
-        <source>Copy Subject</source>
-        <translation>Kopiuj temat</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="987"/>
-        <source>Copy Sender</source>
-        <translation>Kopiuj nadawcę</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="989"/>
-        <source>Copy Message-ID</source>
-        <translation>Kopiuj Message-ID</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1072"/>
-        <location filename="../EMailImapController.cpp" line="1566"/>
-        <source>(no subject)</source>
-        <translation>(brak tematu)</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1081"/>
-        <source>Date not stated</source>
-        <translation>Data niepodana</translation>
-    </message>
-    <message>
-        <source>This message is larger than this application will open, so it cannot be imported.</source>
-        <translation type="vanished">Ta wiadomość jest większa, niż może otworzyć ta aplikacja, więc nie można jej zaimportować.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="734"/>
-        <source>No password is stored for this account. Set one in Settings, under Mail Accounts, then use Refresh.</source>
-        <translation>Dla tego konta nie zapisano hasła. Ustaw je w Ustawieniach, w sekcji Konta pocztowe, a następnie użyj Odśwież.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1092"/>
-        <source>This message is too large for this application to open, so it cannot be imported.</source>
-        <translation>Ta wiadomość jest zbyt duża, aby ta aplikacja mogła ją otworzyć, więc nie można jej zaimportować.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1098"/>
-        <source>Shown from the previous visit to this account; refreshing.</source>
-        <translation>Pokazano z poprzedniej wizyty na tym koncie; odświeżanie.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1120"/>
-        <source>None</source>
-        <translation>Brak</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1205"/>
-        <source>Searching...</source>
-        <translation>Wyszukiwanie...</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1253"/>
-        <source>Loading messages...</source>
-        <translation>Wczytywanie wiadomości...</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1265"/>
-        <source>Loading folders...</source>
-        <translation>Wczytywanie folderów...</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1290"/>
-        <source>This account has no folders that can be opened.</source>
-        <translation>To konto nie ma folderów, które można otworzyć.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1338"/>
+        <location filename="../EMailMailboxSession.cpp" line="261"/>
         <source>Checking for new messages...</source>
         <translation>Sprawdzanie nowych wiadomości...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1374"/>
-        <source>Up to date.</source>
-        <translation>Wszystko aktualne.</translation>
+        <location filename="../EMailMailboxSession.cpp" line="320"/>
+        <source>Searching...</source>
+        <translation>Wyszukiwanie...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1419"/>
-        <source>Showing the first %1 matches; narrow the search to see fewer.</source>
-        <translation>Wyświetlanie pierwszych %1 dopasowań; zawęź wyszukiwanie, aby zobaczyć mniej.</translation>
+        <location filename="../EMailMailboxSession.cpp" line="342"/>
+        <source>Searching %1 (%2 of %3)...</source>
+        <translation>Wyszukiwanie %1 (%2 z %3)...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1422"/>
-        <source>%1 matches.</source>
-        <translation>%1 dopasowań.</translation>
+        <location filename="../EMailMailboxSession.cpp" line="446"/>
+        <source>Loading messages...</source>
+        <translation>Wczytywanie wiadomości...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1434"/>
-        <source>Page %1 of %2</source>
-        <translation>Strona %1 z %2</translation>
+        <location filename="../EMailMailboxSession.cpp" line="554"/>
+        <source>Loading folders...</source>
+        <translation>Wczytywanie folderów...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1437"/>
-        <location filename="../EMailImapController.cpp" line="1612"/>
-        <source>This folder is empty.</source>
-        <translation>Ten folder jest pusty.</translation>
+        <location filename="../EMailMailboxSession.cpp" line="922"/>
+        <source>Inbox</source>
+        <translation>Odebrane</translation>
     </message>
+</context>
+<context>
+    <name>EMailMailboxTask</name>
     <message>
-        <location filename="../EMailImapController.cpp" line="1438"/>
-        <source>%1-%2 of %3</source>
-        <translation>%1-%2 z %3</translation>
+        <location filename="../EMailMailboxTask.cpp" line="90"/>
+        <source>The account&apos;s mailbox cannot be opened.</source>
+        <translation>Nie można otworzyć skrzynki pocztowej tego konta.</translation>
     </message>
+</context>
+<context>
+    <name>EMailMailboxView</name>
     <message>
-        <location filename="../EMailImapController.cpp" line="1450"/>
-        <source>That message came back empty.</source>
-        <translation>Ta wiadomość wróciła pusta.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1462"/>
-        <source>Opened in a new tab.</source>
-        <translation>Otwarto w nowej karcie.</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1471"/>
-        <source>Downloading message, %1 of %2...</source>
-        <translation>Pobieranie wiadomości, %1 z %2...</translation>
-    </message>
-    <message>
-        <location filename="../EMailImapController.cpp" line="1486"/>
+        <location filename="../EMailMailboxView.cpp" line="282"/>
+        <location filename="../EMailMailboxView.cpp" line="1726"/>
         <source>Stopped.</source>
         <translation>Zatrzymano.</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1497"/>
-        <source>the password was refused</source>
-        <translation>hasło zostało odrzucone</translation>
+        <location filename="../EMailMailboxView.cpp" line="290"/>
+        <source>The server did not take the change: %1</source>
+        <translation>Serwer nie przyjął zmiany: %1</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1500"/>
-        <source>the server was not found</source>
-        <translation>nie znaleziono serwera</translation>
+        <location filename="../EMailMailboxView.cpp" line="359"/>
+        <source>Drag one message at a time.</source>
+        <translation>Przeciągaj jedną wiadomość naraz.</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1514"/>
-        <source>the secure connection was refused</source>
-        <translation>odrzucono bezpieczne połączenie</translation>
+        <location filename="../EMailMailboxView.cpp" line="360"/>
+        <source>Wait until the message has been downloaded, then drag it.</source>
+        <translation>Poczekaj, aż wiadomość zostanie pobrana, a następnie ją przeciągnij.</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1530"/>
-        <source>Downloading message...</source>
-        <translation>Pobieranie wiadomości...</translation>
+        <location filename="../EMailMailboxView.cpp" line="467"/>
+        <source>Messages listed, and how many of them are selected or verified; the unread count is the folder&apos;s. Messages hidden by the filter are not counted.</source>
+        <translation>Wyświetlone wiadomości oraz to, ile z nich jest zaznaczonych lub zweryfikowanych; liczba nieprzeczytanych dotyczy folderu. Wiadomości ukryte przez filtr nie są liczone.</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1560"/>
+        <location filename="../EMailMailboxView.cpp" line="486"/>
+        <source>Newer messages</source>
+        <translation>Nowsze wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="491"/>
+        <source>Older messages</source>
+        <translation>Starsze wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="545"/>
+        <source>Try Again</source>
+        <translation>Spróbuj ponownie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="573"/>
+        <source>Show the Folder List</source>
+        <translation>Pokaż listę folderów</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="577"/>
+        <source>The Mailbox is too narrow for it.</source>
+        <translation>Skrzynka jest na to zbyt wąska.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="596"/>
+        <source>The account whose mail is shown</source>
+        <translation>Konto, którego poczta jest wyświetlana</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="603"/>
+        <source>Words match the subject or the sender. Narrow it down with from:, to:, subject:, body:, before: and after: (YYYY-MM-DD), is:unread, is:flagged, is:signed, is:encrypted, has:attachment and larger: (such as 2M). Typing filters the messages already listed; Enter asks the server, which also searches body:.</source>
+        <translation>Słowa są dopasowywane do tematu lub nadawcy. Zawęź wyniki za pomocą from:, to:, subject:, body:, before: i after: (YYYY-MM-DD), is:unread, is:flagged, is:signed, is:encrypted, has:attachment oraz larger: (np. 2M). Wpisywanie filtruje już wyświetlone wiadomości; Enter pyta serwer, który przeszukuje także body:.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="619"/>
+        <source>This Folder</source>
+        <translation>Ten folder</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="620"/>
+        <location filename="../EMailMailboxView.cpp" line="942"/>
+        <source>All Folders</source>
+        <translation>Wszystkie foldery</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="622"/>
+        <source>Where Enter searches: the folder shown, or every folder of the account</source>
+        <translation>Gdzie szuka Enter: w wyświetlanym folderze czy we wszystkich folderach konta</translation>
+    </message>
+    <message>
+        <source>Search subject or sender</source>
+        <translation type="vanished">Szukaj tematu lub nadawcy</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="645"/>
+        <source>Write</source>
+        <translation>Napisz</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="646"/>
+        <source>Write a new message in a tab of its own</source>
+        <translation>Napisz nową wiadomość w osobnej karcie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="663"/>
+        <source>View</source>
+        <translation>Widok</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="664"/>
+        <source>Save This Search...</source>
+        <translation>Zapisz to wyszukiwanie...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="665"/>
+        <source>Keep the search typed above among the folders.</source>
+        <translation>Zachowaj wpisane powyżej wyszukiwanie wśród folderów.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="675"/>
+        <source>More</source>
+        <translation>Więcej</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1062"/>
+        <source>Check for new messages</source>
+        <translation>Sprawdź nowe wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="698"/>
+        <source>Add a mail account to read your mail here.</source>
+        <translation>Dodaj konto pocztowe, aby czytać tutaj swoją pocztę.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="710"/>
+        <source>Add Account...</source>
+        <translation>Dodaj konto...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="744"/>
+        <location filename="../EMailMailboxView.cpp" line="1877"/>
+        <source>Select a message to see what it is.</source>
+        <translation>Wybierz wiadomość, aby zobaczyć, co to jest.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="932"/>
+        <source>Hide the folder list</source>
+        <translation>Ukryj listę folderów</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="948"/>
+        <source>Choose a folder</source>
+        <translation>Wybierz folder</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="966"/>
+        <source>Messages</source>
+        <translation>Wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="967"/>
+        <location filename="../EMailMailboxView.cpp" line="974"/>
+        <source>Fit the Width</source>
+        <translation>Dopasuj do szerokości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="967"/>
+        <source>Two Lines Each</source>
+        <translation>Po dwie linie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="967"/>
+        <source>Table</source>
+        <translation>Tabela</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="973"/>
+        <source>Message Card</source>
+        <translation>Karta wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="974"/>
+        <source>Beside the List</source>
+        <translation>Obok listy</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="974"/>
+        <source>Below the List</source>
+        <translation>Pod listą</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="982"/>
+        <source>Folder List</source>
+        <translation>Lista folderów</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="987"/>
+        <source>Group Replies into Threads</source>
+        <translation>Grupuj odpowiedzi w wątki</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="993"/>
+        <source>Columns</source>
+        <translation>Kolumny</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="995"/>
+        <source>Sort By</source>
+        <translation>Sortuj według</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1016"/>
+        <location filename="../EMailMailboxView.cpp" line="1548"/>
+        <source>Date</source>
+        <translation>Data</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1018"/>
+        <location filename="../EMailMailboxView.cpp" line="1547"/>
+        <source>Recipients</source>
+        <translation>Odbiorcy</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1018"/>
+        <location filename="../EMailMailboxView.cpp" line="1547"/>
+        <source>Sender</source>
+        <translation>Nadawca</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1019"/>
+        <source>Subject</source>
+        <translation>Temat</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1020"/>
+        <location filename="../EMailMailboxView.cpp" line="1549"/>
+        <source>Size</source>
+        <translation>Rozmiar</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1021"/>
+        <location filename="../EMailMailboxView.cpp" line="1550"/>
+        <source>OpenPGP</source>
+        <translation>OpenPGP</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1023"/>
+        <source>Reverse Order</source>
+        <translation>Odwróć kolejność</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1058"/>
+        <source>Stop</source>
+        <translation>Zatrzymaj</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1108"/>
+        <source>no server is configured</source>
+        <translation>nie skonfigurowano serwera</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1110"/>
+        <source>no username is configured</source>
+        <translation>nie skonfigurowano nazwy użytkownika</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1112"/>
+        <location filename="../EMailMailboxView.cpp" line="1156"/>
+        <source>no password is stored</source>
+        <translation>nie zapisano hasła</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1141"/>
+        <source>No account can be opened. Check Settings, under Mail Accounts.</source>
+        <translation>Nie można otworzyć żadnego konta. Sprawdź Ustawienia w sekcji Konta pocztowe.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1148"/>
+        <source>This account cannot be opened: %1.</source>
+        <translation>Nie można otworzyć tego konta: %1.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1160"/>
+        <source>No password is stored for this account. Set one in Settings, under Mail Accounts, then use Refresh.</source>
+        <translation>Dla tego konta nie zapisano hasła. Ustaw je w Ustawieniach, w sekcji Konta pocztowe, a następnie użyj Odśwież.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1175"/>
+        <source>Mail Accounts</source>
+        <translation>Konta pocztowe</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1176"/>
+        <source>The stored mail accounts could not be read by this version, so it will not change them. Use Settings, under Mail Accounts.</source>
+        <translation>Ta wersja nie mogła odczytać zapisanych kont pocztowych, więc ich nie zmieni. Skorzystaj z Ustawień w sekcji Konta pocztowe.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1214"/>
+        <source>%1, in all folders</source>
+        <translation>%1, we wszystkich folderach</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1215"/>
+        <source>%1, in %2</source>
+        <translation>%1, w %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1252"/>
+        <source>Save Search</source>
+        <translation>Zapisz wyszukiwanie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1254"/>
+        <source>Name it. It is kept for this account, and searches all of its folders.</source>
+        <translation>Nadaj nazwę. Wyszukiwanie jest zachowywane dla tego konta i przeszukuje wszystkie jego foldery.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1256"/>
+        <source>Name it. It is kept for this account, and runs in the folder it was saved in.</source>
+        <translation>Nadaj nazwę. Wyszukiwanie jest zachowywane dla tego konta i działa w folderze, w którym zostało zapisane.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1376"/>
+        <source>Showing the newest %1 matches in all folders.</source>
+        <translation>Wyświetlanie %1 najnowszych wyników we wszystkich folderach.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="1377"/>
+        <source>%n match(es) in all folders.</source>
+        <translation>
+            <numerusform>%n wynik we wszystkich folderach.</numerusform>
+            <numerusform>%n wyniki we wszystkich folderach.</numerusform>
+            <numerusform>%n wyników we wszystkich folderach.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="1381"/>
+        <source>%n match(es) on the server.</source>
+        <translation>
+            <numerusform>%n wynik na serwerze.</numerusform>
+            <numerusform>%n wyniki na serwerze.</numerusform>
+            <numerusform>%n wyników na serwerze.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1380"/>
+        <source>Showing the first %1 matches.</source>
+        <translation>Wyświetlanie pierwszych %1 wyników.</translation>
+    </message>
+    <message>
         <source>Unknown sender</source>
-        <translation>Nieznany nadawca</translation>
+        <translation type="vanished">Nieznany nadawca</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1593"/>
+        <source>(no subject)</source>
+        <translation type="vanished">(brak tematu)</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1407"/>
+        <source>%1-%2 of %3</source>
+        <translation>%1-%2 z %3</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1422"/>
+        <source>No message listed matches. Press Enter to ask the server.</source>
+        <translation>Żadna z wymienionych wiadomości nie pasuje. Naciśnij Enter, aby zapytać serwer.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1428"/>
         <source>Loading...</source>
         <translation>Wczytywanie...</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1609"/>
+        <location filename="../EMailMailboxView.cpp" line="1432"/>
+        <source>No message in any folder matches that search.</source>
+        <translation>Żadna wiadomość w żadnym folderze nie pasuje do wyszukiwania.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1434"/>
         <source>No message in this folder matches that search.</source>
         <translation>Żadna wiadomość w tym folderze nie pasuje do wyszukiwania.</translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1611"/>
-        <source>Choose a folder to see the messages in it.</source>
-        <translation>Wybierz folder, aby zobaczyć znajdujące się w nim wiadomości.</translation>
+        <location filename="../EMailMailboxView.cpp" line="1436"/>
+        <source>This folder is empty.</source>
+        <translation>Ten folder jest pusty.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="1450"/>
+        <source>%n message(s)</source>
+        <translation>
+            <numerusform>%n wiadomość</numerusform>
+            <numerusform>%n wiadomości</numerusform>
+            <numerusform>%n wiadomości</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="1451"/>
+        <source>%1 of %n message(s)</source>
+        <translation>
+            <numerusform>%1 z %n wiadomości</numerusform>
+            <numerusform>%1 z %n wiadomości</numerusform>
+            <numerusform>%1 z %n wiadomości</numerusform>
+        </translation>
     </message>
     <message>
-        <location filename="../EMailImapController.cpp" line="1642"/>
-        <source>Stop</source>
-        <translation>Zatrzymaj</translation>
+        <location filename="../EMailMailboxView.cpp" line="1454"/>
+        <source>%1 selected</source>
+        <translation>Zaznaczono: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1456"/>
+        <source>%1 unread</source>
+        <translation>Nieprzeczytane: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1459"/>
+        <source>%1 verified</source>
+        <translation>Zweryfikowane: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1545"/>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1551"/>
+        <source>Attachments</source>
+        <translation>Załączniki</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1607"/>
+        <source>The account this message is in is no longer set up.</source>
+        <translation>Konto, do którego należy ta wiadomość, nie jest już skonfigurowane.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1643"/>
+        <source>The folder this message was in is no longer there.</source>
+        <translation>Folder, w którym znajdowała się ta wiadomość, już nie istnieje.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1654"/>
+        <source>The folder was re-created on the server, so this message cannot be found by its place.</source>
+        <translation>Folder został ponownie utworzony na serwerze, więc nie można znaleźć tej wiadomości po jej położeniu.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1656"/>
+        <source>The message is not on this page of the folder.</source>
+        <translation>Ta wiadomość nie znajduje się na tej stronie folderu.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1690"/>
+        <source>Filter what is listed, or press Enter to search all folders</source>
+        <translation>Filtruj wyświetlaną listę lub naciśnij Enter, aby przeszukać wszystkie foldery</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1691"/>
+        <source>Filter this page, or press Enter to search the folder</source>
+        <translation>Filtruj tę stronę lub naciśnij Enter, aby przeszukać folder</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1705"/>
+        <source>the password was refused</source>
+        <translation>hasło zostało odrzucone</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1708"/>
+        <source>the server was not found</source>
+        <translation>nie znaleziono serwera</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1714"/>
+        <source>the secure connection was refused</source>
+        <translation>odrzucono bezpieczne połączenie</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="1787"/>
+        <source>%n message(s) selected.</source>
+        <translation>
+            <numerusform>%n wiadomość zaznaczona.</numerusform>
+            <numerusform>%n wiadomości zaznaczone.</numerusform>
+            <numerusform>%n wiadomości zaznaczonych.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1817"/>
+        <location filename="../EMailMailboxView.cpp" line="2137"/>
+        <source>This message is too large for this application to open.</source>
+        <translation>Ta wiadomość jest zbyt duża, aby można ją było otworzyć w tej aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1830"/>
+        <source>That message came back empty.</source>
+        <translation>Ta wiadomość wróciła pusta.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2008"/>
+        <source>None of the selected messages is signed.</source>
+        <translation>Żadna z zaznaczonych wiadomości nie jest podpisana.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="2023"/>
+        <source>Verifying %n message(s)...</source>
+        <translation>
+            <numerusform>Weryfikowanie %n wiadomości...</numerusform>
+            <numerusform>Weryfikowanie %n wiadomości...</numerusform>
+            <numerusform>Weryfikowanie %n wiadomości...</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="2051"/>
+        <source>%n with a good signature</source>
+        <translation>
+            <numerusform>%n z prawidłowym podpisem</numerusform>
+            <numerusform>%n z prawidłowymi podpisami</numerusform>
+            <numerusform>%n z prawidłowymi podpisami</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="2052"/>
+        <source>%n with a bad signature</source>
+        <translation>
+            <numerusform>%n z nieprawidłowym podpisem</numerusform>
+            <numerusform>%n z nieprawidłowymi podpisami</numerusform>
+            <numerusform>%n z nieprawidłowymi podpisami</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="2054"/>
+        <source>%n whose signer&apos;s key is missing</source>
+        <translation>
+            <numerusform>%n, dla którego brakuje klucza podpisującego</numerusform>
+            <numerusform>%n, dla których brakuje klucza podpisującego</numerusform>
+            <numerusform>%n, dla których brakuje klucza podpisującego</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="2056"/>
+        <source>%n with a caveat or not checked</source>
+        <translation>
+            <numerusform>%n z zastrzeżeniem lub niesprawdzony</numerusform>
+            <numerusform>%n z zastrzeżeniem lub niesprawdzone</numerusform>
+            <numerusform>%n z zastrzeżeniem lub niesprawdzonych</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMailboxView.cpp" line="2058"/>
+        <source>Verified %n signed message(s): %1.</source>
+        <translation>
+            <numerusform>Zweryfikowano %n podpisaną wiadomość: %1.</numerusform>
+            <numerusform>Zweryfikowano %n podpisane wiadomości: %1.</numerusform>
+            <numerusform>Zweryfikowano %n podpisanych wiadomości: %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2079"/>
+        <source>Mark as Read</source>
+        <translation>Oznacz jako przeczytane</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2080"/>
+        <source>Mark as Unread</source>
+        <translation>Oznacz jako nieprzeczytane</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2086"/>
+        <source>Remove Flag</source>
+        <translation>Usuń flagę</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2086"/>
+        <source>Flag</source>
+        <translation>Oznacz flagą</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2091"/>
+        <source>Open</source>
+        <translation>Otwórz</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2097"/>
+        <source>Copy Subject</source>
+        <translation>Kopiuj temat</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2099"/>
+        <source>Copy Sender</source>
+        <translation>Kopiuj nadawcę</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2101"/>
+        <source>Copy Message-ID</source>
+        <translation>Kopiuj Message-ID</translation>
+    </message>
+</context>
+<context>
+    <name>EMailMessageCard</name>
+    <message numerus="yes">
+        <location filename="../EMailMessageCard.cpp" line="171"/>
+        <source>%1 and %n more</source>
+        <translation>
+            <numerusform>%1 i %n więcej</numerusform>
+            <numerusform>%1 i %n więcej</numerusform>
+            <numerusform>%1 i %n więcej</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="219"/>
+        <source>From</source>
+        <translation>Od</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="220"/>
+        <source>To</source>
+        <translation>Do</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="221"/>
+        <source>Cc</source>
+        <translation>DW</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="222"/>
+        <source>Date</source>
+        <translation>Data</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="223"/>
+        <source>In</source>
+        <translation>W</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="247"/>
+        <source>Import the Signer&apos;s Key</source>
+        <translation>Importuj klucz podpisującego</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="250"/>
+        <source>Imports the key that signed this message from the copy the message carries. Only that key is imported, and nothing is looked up online.</source>
+        <translation>Importuje klucz, którym podpisano tę wiadomość, z kopii dołączonej do wiadomości. Importowany jest tylko ten klucz; nic nie jest wyszukiwane w internecie.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="289"/>
+        <source>Verify and Decrypt are in the Operations menu.</source>
+        <translation>Weryfikacja i odszyfrowanie znajdują się w menu Operacje.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="343"/>
+        <source>(no subject)</source>
+        <translation>(brak tematu)</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="344"/>
+        <source>Unknown sender</source>
+        <translation>Nieznany nadawca</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="353"/>
+        <source>No date</source>
+        <translation>Brak daty</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailMessageCard.cpp" line="363"/>
+        <source>%n attachment(s)</source>
+        <translation>
+            <numerusform>%n załącznik</numerusform>
+            <numerusform>%n załączniki</numerusform>
+            <numerusform>%n załączników</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="543"/>
+        <source>%1, checking...</source>
+        <translation>%1, sprawdzanie...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="590"/>
+        <source>Key Details</source>
+        <translation>Szczegóły klucza</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="608"/>
+        <location filename="../EMailMessageCard.cpp" line="631"/>
+        <source>Unknown key</source>
+        <translation>Nieznany klucz</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="613"/>
+        <location filename="../EMailMessageCard.cpp" line="635"/>
+        <source>your key</source>
+        <translation>Twój klucz</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="616"/>
+        <source>not in your keyring, and not in the message</source>
+        <translation>nie ma go w bazie kluczy ani w wiadomości</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="617"/>
+        <location filename="../EMailMessageCard.cpp" line="637"/>
+        <source>not in your keyring</source>
+        <translation>brak w bazie kluczy</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="619"/>
+        <source>Signed by %1</source>
+        <translation>Podpisano przez %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="629"/>
+        <source>A hidden recipient</source>
+        <translation>Ukryty odbiorca</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="639"/>
+        <source>Encrypted to %1</source>
+        <translation>Zaszyfrowano do %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="648"/>
+        <source>You can decrypt it here.</source>
+        <translation>Można je tutaj odszyfrować.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="651"/>
+        <source>None of these keys is yours, so it cannot be decrypted here.</source>
+        <translation>Żaden z tych kluczy nie należy do Ciebie, więc nie można go tutaj odszyfrować.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="665"/>
+        <source>It is open in a tab. &lt;a href=&quot;open&quot;&gt;Show it&lt;/a&gt;</source>
+        <translation>Jest otwarta w karcie. &lt;a href=&quot;open&quot;&gt;Pokaż ją&lt;/a&gt;</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="668"/>
+        <source>Open in a tab</source>
+        <translation>Otwórz w karcie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="683"/>
+        <source>Downloading the message...</source>
+        <translation>Pobieranie wiadomości...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="685"/>
+        <source>Reading the message...</source>
+        <translation>Odczytywanie wiadomości...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="710"/>
+        <source>Importing the key. The signature is checked again once it is in your keyring.</source>
+        <translation>Importowanie klucza. Podpis zostanie sprawdzony ponownie, gdy klucz znajdzie się w bazie kluczy.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="717"/>
+        <source>The key could not be imported.</source>
+        <translation>Nie można zaimportować klucza.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageCard.cpp" line="723"/>
+        <source>The key this message carries is not the one that signed it, so nothing was imported.</source>
+        <translation>Klucz dołączony do tej wiadomości nie jest tym, który ją podpisał, więc nic nie zaimportowano.</translation>
+    </message>
+</context>
+<context>
+    <name>EMailMessageModel</name>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="365"/>
+        <source>To</source>
+        <translation>Do</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="365"/>
+        <source>From</source>
+        <translation>Od</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="367"/>
+        <source>Subject</source>
+        <translation>Temat</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="369"/>
+        <source>Date</source>
+        <translation>Data</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="371"/>
+        <source>Size</source>
+        <translation>Rozmiar</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="373"/>
+        <source>OpenPGP</source>
+        <translation>OpenPGP</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="375"/>
+        <source>Folder</source>
+        <translation>Folder</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="383"/>
+        <source>Unread, flagged, answered or open in a tab</source>
+        <translation>Nieprzeczytane, oznaczone, z odpowiedzią lub otwarte na karcie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="385"/>
+        <source>Attachments</source>
+        <translation>Załączniki</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="387"/>
+        <source>Whether the message is signed or encrypted, and what checking it found</source>
+        <translation>Określa, czy wiadomość jest podpisana lub zaszyfrowana oraz co wykazało sprawdzenie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="446"/>
+        <source>(no recipient)</source>
+        <translation>(brak odbiorcy)</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="448"/>
+        <source>Unknown sender</source>
+        <translation>Nieznany nadawca</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="452"/>
+        <source>(no subject)</source>
+        <translation>(brak tematu)</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="485"/>
+        <source>Encrypted to you</source>
+        <translation>Zaszyfrowano do Ciebie</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="487"/>
+        <source>Encrypted, no key</source>
+        <translation>Zaszyfrowane, brak klucza</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="489"/>
+        <source>Encrypted</source>
+        <translation>Zaszyfrowane</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="496"/>
+        <source>Checking...</source>
+        <translation>Sprawdzanie...</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="498"/>
+        <source>Signer key missing</source>
+        <translation>Brak klucza podpisującego</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="500"/>
+        <source>Verified</source>
+        <translation>Zweryfikowano</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="502"/>
+        <source>Bad signature</source>
+        <translation>Nieprawidłowy podpis</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="505"/>
+        <source>Signed, with a caveat</source>
+        <translation>Podpisano, z zastrzeżeniem</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="508"/>
+        <source>Not checked</source>
+        <translation>Nie sprawdzono</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="510"/>
+        <source>Signed</source>
+        <translation>Podpisano</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="548"/>
+        <source>Unread</source>
+        <translation>Nieprzeczytana</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="549"/>
+        <source>Flagged</source>
+        <translation>Oznaczona</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="550"/>
+        <source>Answered</source>
+        <translation>Odpowiedziano</translation>
+    </message>
+    <message>
+        <location filename="../EMailMessageModel.cpp" line="551"/>
+        <source>Open in a tab</source>
+        <translation>Otwórz w karcie</translation>
     </message>
 </context>
 <context>
@@ -1378,48 +2055,48 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
 <context>
     <name>EMailModule</name>
     <message>
-        <location filename="../EMailModule.cpp" line="106"/>
+        <location filename="../EMailModule.cpp" line="103"/>
         <source>E-Mail</source>
         <translation>E-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="107"/>
-        <location filename="../EMailModule.cpp" line="314"/>
+        <location filename="../EMailModule.cpp" line="104"/>
+        <location filename="../EMailModule.cpp" line="220"/>
         <source>From</source>
         <translation>Od</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="108"/>
-        <location filename="../EMailModule.cpp" line="317"/>
+        <location filename="../EMailModule.cpp" line="105"/>
+        <location filename="../EMailModule.cpp" line="223"/>
         <source>To</source>
         <translation>Do</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="109"/>
-        <location filename="../EMailModule.cpp" line="320"/>
+        <location filename="../EMailModule.cpp" line="106"/>
+        <location filename="../EMailModule.cpp" line="226"/>
         <source>Subject</source>
         <translation>Temat</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="110"/>
-        <location filename="../EMailModule.cpp" line="323"/>
+        <location filename="../EMailModule.cpp" line="107"/>
+        <location filename="../EMailModule.cpp" line="229"/>
         <source>CC</source>
         <translation>DW</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="111"/>
-        <location filename="../EMailModule.cpp" line="326"/>
+        <location filename="../EMailModule.cpp" line="108"/>
+        <location filename="../EMailModule.cpp" line="232"/>
         <source>BCC</source>
         <translation>UDW</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="112"/>
-        <location filename="../EMailModule.cpp" line="329"/>
+        <location filename="../EMailModule.cpp" line="109"/>
+        <location filename="../EMailModule.cpp" line="235"/>
         <source>Date</source>
         <translation>Data</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="119"/>
+        <location filename="../EMailModule.cpp" line="116"/>
         <source>OpenPGP</source>
         <translation>OpenPGP</translation>
     </message>
@@ -1432,50 +2109,49 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
         <translation type="vanished">Algorytm kontroli integralności wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="123"/>
-        <location filename="../EMailModule.cpp" line="870"/>
-        <location filename="../EMailModule.cpp" line="1566"/>
+        <location filename="../EMailModule.cpp" line="120"/>
+        <location filename="../EMailModule.cpp" line="835"/>
+        <location filename="../EMailModule.cpp" line="1536"/>
         <source>Digest of Signed MIME Entity (SHA-256)</source>
         <translation>Skrót podpisanej jednostki MIME (SHA-256)</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="126"/>
-        <location filename="../EMailModule.cpp" line="874"/>
-        <location filename="../EMailModule.cpp" line="1571"/>
+        <location filename="../EMailModule.cpp" line="123"/>
+        <location filename="../EMailModule.cpp" line="839"/>
+        <location filename="../EMailModule.cpp" line="1541"/>
         <source>Declared Signature Hash (micalg)</source>
         <translation>Zadeklarowany skrót podpisu (micalg)</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="162"/>
+        <location filename="../EMailHelper.cpp" line="1742"/>
         <source>Attachments</source>
         <translation>Załączniki</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="216"/>
+        <location filename="../EMailModule.cpp" line="178"/>
         <source>Encryption Recipient</source>
         <translation>Adresat szyfrowania</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="217"/>
+        <location filename="../EMailModule.cpp" line="179"/>
         <source>Recipient</source>
         <translation>Adresat</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="218"/>
+        <location filename="../EMailModule.cpp" line="180"/>
         <source>Key ID</source>
         <translation>Identyfikator klucza</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="272"/>
         <source>encrypted to</source>
-        <translation>zaszyfrowano do</translation>
+        <translation type="vanished">zaszyfrowano do</translation>
     </message>
     <message>
         <source>encrypted to, not in the headers</source>
         <translation type="vanished">zaszyfrowano do, nie w nagłówkach</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="292"/>
+        <location filename="../EMailHelper.cpp" line="1787"/>
         <source>Hidden recipient</source>
         <translation>Ukryty adresat</translation>
     </message>
@@ -1484,12 +2160,12 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
         <translation type="vanished">nadawca nie ujawnił tego identyfikatora klucza</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="301"/>
+        <location filename="../EMailHelper.cpp" line="1797"/>
         <source>Recipient Check</source>
         <translation>Sprawdzanie adresata</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="377"/>
+        <location filename="../EMailModule.cpp" line="288"/>
         <source>DETAILS</source>
         <translation>SZCZEGÓŁY</translation>
     </message>
@@ -1498,7 +2174,7 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
         <translation type="vanished">Odszyfruj</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="380"/>
+        <location filename="../EMailModule.cpp" line="290"/>
         <source>RECIPIENT</source>
         <translation>ADRESAT</translation>
     </message>
@@ -1511,37 +2187,37 @@ Użyj opcji Odśwież, aby spróbować ponownie.</translation>
         <translation type="vanished">Zweryfikuj</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="387"/>
+        <location filename="../EMailModule.cpp" line="292"/>
         <source>SIGNER</source>
         <translation>Podpisujący</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="526"/>
+        <location filename="../EMailModule.cpp" line="433"/>
         <source>Check before sending</source>
         <translation>Sprawdź przed wysłaniem</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="524"/>
+        <location filename="../EMailModule.cpp" line="434"/>
         <source>Check before exporting</source>
         <translation>Sprawdź przed eksportem</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="530"/>
+        <location filename="../EMailModule.cpp" line="437"/>
         <source>Something about this message is worth checking before you send it.</source>
         <translation>Coś w tej wiadomości warto sprawdzić przed jej wysłaniem.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="525"/>
+        <location filename="../EMailModule.cpp" line="440"/>
         <source>Something about this message is worth checking before you save it.</source>
         <translation>Coś w tej wiadomości warto sprawdzić przed jej zapisaniem.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="543"/>
+        <location filename="../EMailModule.cpp" line="450"/>
         <source>Continue to Send</source>
         <translation>Kontynuuj wysyłanie</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="552"/>
+        <location filename="../EMailModule.cpp" line="478"/>
         <source># EML Data Error
 
 The provided EML data does not conform to RFC 3156 standards and cannot be processed.
@@ -1572,7 +2248,7 @@ EML to format pliku służący do zapisywania wiadomości e-mail, zwykle zawiera
 Po poprawieniu danych EML spróbuj ponownie wykonać operację.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="577"/>
+        <location filename="../EMailModule.cpp" line="503"/>
         <source># Email Operation Error
 
 An error occurred during the email operation. The process could not be completed.
@@ -1615,88 +2291,88 @@ Podczas operacji e-mail wystąpił błąd. Proces nie mógł zostać ukończony.
 Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy technicznej lub z dokumentacji.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="734"/>
+        <location filename="../EMailModule.cpp" line="699"/>
         <source> The bytes the signature covers were rewritten after it was made: their line endings are no longer CRLF. This is usually caused by a program that changed them while saving or copying the message. Checking the signature requires the original bytes.</source>
         <translation> Bajty objęte podpisem zostały zmienione po jego utworzeniu: ich zakończenia linii nie są już CRLF. Zwykle jest to spowodowane przez program, który zmienił je podczas zapisywania lub kopiowania wiadomości. Sprawdzenie podpisu wymaga oryginalnych bajtów.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="745"/>
+        <location filename="../EMailModule.cpp" line="710"/>
         <source>The signature is valid, and the key that made it speaks for the address this message says it is from.</source>
         <translation>Podpis jest prawidłowy, a klucz, który go utworzył, potwierdza adres, z którego według tej wiadomości pochodzi.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="751"/>
+        <location filename="../EMailModule.cpp" line="716"/>
         <source>The signatures that were checked are valid, but this message also carries parts no signature covers. Those parts could have been added or changed by anyone in the path, and the text shown may be one of them. See the Security tab for which parts are signed.</source>
         <translation>Sprawdzone podpisy są prawidłowe, ale ta wiadomość zawiera także części nieobjęte żadnym podpisem. Takie części mogły zostać dodane lub zmienione przez kogokolwiek po drodze, a wyświetlany tekst może być jedną z nich. W zakładce Zabezpieczenia można sprawdzić, które części są podpisane.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="759"/>
+        <location filename="../EMailModule.cpp" line="724"/>
         <source>The signature itself is valid, but the key that made it does not speak for the address this message says it is from. That is what a signature moved from another message looks like, so it is worth checking who the signer is before trusting the contents.</source>
         <translation>Sam podpis jest prawidłowy, ale klucz, który go złożył, nie potwierdza adresu, z którego według tej wiadomości pochodzi. Tak wygląda podpis przeniesiony z innej wiadomości, więc warto sprawdzić, kto jest podpisującym, zanim zaufasz treści.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="767"/>
+        <location filename="../EMailModule.cpp" line="732"/>
         <source>The key that made this signature is not in your keyring, so nothing here can say whether the signature is genuine. Import the sender&apos;s key and verify again.</source>
         <translation>Klucz, który złożył ten podpis, nie znajduje się w Twojej bazie kluczy, więc nic tutaj nie może stwierdzić, czy podpis jest autentyczny. Zaimportuj klucz nadawcy i zweryfikuj ponownie.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="774"/>
+        <location filename="../EMailModule.cpp" line="739"/>
         <source>The signature was made with a key that has expired, or the signature itself has. It may still be genuine; what cannot be confirmed is that the key was valid at the time it was used.</source>
         <translation>Podpis został złożony kluczem, który wygasł, lub sam podpis wygasł. Może być nadal autentyczny; nie można jednak potwierdzić, że klucz był ważny w momencie jego użycia.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="781"/>
+        <location filename="../EMailModule.cpp" line="746"/>
         <source>The signature does not match the bytes it covers. Either the message was changed after it was signed, or the signature was not made for this message.</source>
         <translation>Podpis nie odpowiada bajtom, które obejmuje. Albo wiadomość została zmieniona po jej podpisaniu, albo podpis nie został utworzony dla tej wiadomości.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="789"/>
+        <location filename="../EMailModule.cpp" line="754"/>
         <source>The signature matches the bytes it covers, but it was made with a key the sender&apos;s certificate does not authorize to sign. It cannot be relied on as the sender&apos;s signature.</source>
         <translation>Podpis zgadza się z bajtami, które obejmuje, ale złożono go kluczem, którego certyfikat nadawcy nie upoważnia do podpisywania. Nie można go uznać za podpis nadawcy.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="797"/>
+        <location filename="../EMailModule.cpp" line="762"/>
         <source>The check could not be completed, so nothing is known about this signature either way. This is not a statement that the signature is bad.</source>
         <translation>Nie można było ukończyć sprawdzania, więc nic nie wiadomo o tym podpisie. Nie jest to stwierdzenie, że podpis jest zły.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="805"/>
+        <location filename="../EMailModule.cpp" line="770"/>
         <source>This message claims to carry an OpenPGP signature, but its structure does not hold up well enough to check one.</source>
         <translation>Ta wiadomość twierdzi, że zawiera podpis OpenPGP, ale jej struktura nie jest wystarczająco spójna, aby go sprawdzić.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="811"/>
+        <location filename="../EMailModule.cpp" line="776"/>
         <source>The signatures in this message cover the encrypted data rather than the content you read. They confirm who encrypted the message, but say nothing about who wrote what is inside it.</source>
         <translation>Podpisy w tej wiadomości obejmują zaszyfrowane dane, a nie treść, którą czytasz. Potwierdzają, kto zaszyfrował wiadomość, ale nie mówią nic o tym, kto napisał to, co jest w środku.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="819"/>
+        <location filename="../EMailModule.cpp" line="784"/>
         <source>Not every signed part of this message was checked, so it cannot be called verified. A message with this many signatures is unusual.</source>
         <translation>Nie każda podpisana część tej wiadomości została sprawdzona, więc nie można uznać jej za zweryfikowaną. Wiadomość z tak dużą liczbą podpisów jest nietypowa.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="830"/>
+        <location filename="../EMailModule.cpp" line="795"/>
         <source>There was no signature in this message to check.</source>
         <translation>W tej wiadomości nie było podpisu do sprawdzenia.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="882"/>
-        <location filename="../EMailModule.cpp" line="1580"/>
+        <location filename="../EMailModule.cpp" line="847"/>
+        <location filename="../EMailModule.cpp" line="1550"/>
         <source>**Note**: the signed part is not in canonical form, because its line endings are not CRLF. Something rewrote this message after it was signed, which is usually a program that changed line endings while saving or copying it. A signature cannot verify against these bytes, and importing the sender&apos;s key will not change that.</source>
         <translation>**Uwaga**: podpisana część nie jest w formie kanonicznej, ponieważ jej zakończenia linii nie są CRLF. Coś przepisało tę wiadomość po jej podpisaniu – zwykle program, który zmienił zakończenia linii podczas zapisu lub kopiowania. Podpis nie może zostać zweryfikowany względem tych bajtów, a zaimportowanie klucza nadawcy tego nie zmieni.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="898"/>
+        <location filename="../EMailModule.cpp" line="863"/>
         <source>Verify E-Mail</source>
         <translation>Zweryfikuj e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="152"/>
+        <location filename="../EMailHelper.cpp" line="1729"/>
         <source>, an OpenPGP key</source>
         <translation>, klucz OpenPGP</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="155"/>
+        <location filename="../EMailHelper.cpp" line="1732"/>
         <source>, not covered by the signature</source>
         <translation>, nieobjęty podpisem</translation>
     </message>
@@ -1705,50 +2381,50 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">w %1, ale niezaszyfrowany do niego: nie można odczytać</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="939"/>
-        <location filename="../EMailModule.cpp" line="985"/>
+        <location filename="../EMailModule.cpp" line="905"/>
+        <location filename="../EMailModule.cpp" line="952"/>
         <source>Decrypt E-Mail</source>
         <translation>Odszyfruj e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1033"/>
-        <location filename="../EMailModule.cpp" line="1074"/>
-        <location filename="../EMailModule.cpp" line="1121"/>
-        <location filename="../EMailModule.cpp" line="1146"/>
+        <location filename="../EMailModule.cpp" line="1000"/>
+        <location filename="../EMailModule.cpp" line="1041"/>
+        <location filename="../EMailModule.cpp" line="1088"/>
+        <location filename="../EMailModule.cpp" line="1113"/>
         <source>Sign E-Mail</source>
         <translation>Podpisz e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1183"/>
-        <location filename="../EMailModule.cpp" line="1231"/>
-        <location filename="../EMailModule.cpp" line="1274"/>
-        <location filename="../EMailModule.cpp" line="1299"/>
+        <location filename="../EMailModule.cpp" line="1150"/>
+        <location filename="../EMailModule.cpp" line="1198"/>
+        <location filename="../EMailModule.cpp" line="1241"/>
+        <location filename="../EMailModule.cpp" line="1266"/>
         <source>Encrypt E-Mail</source>
         <translation>Zaszyfruj e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1424"/>
-        <location filename="../EMailModule.cpp" line="1453"/>
+        <location filename="../EMailModule.cpp" line="1391"/>
+        <location filename="../EMailModule.cpp" line="1420"/>
         <source>Encrypt and Sign E-Mail</source>
         <translation>Zaszyfruj i podpisz e-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1490"/>
+        <location filename="../EMailModule.cpp" line="1457"/>
         <source>This message is not signed, so there is no signature to check. It was decrypted successfully.</source>
         <translation>Ta wiadomość nie jest podpisana, więc nie ma podpisu do sprawdzenia. Została pomyślnie odszyfrowana.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1494"/>
+        <location filename="../EMailModule.cpp" line="1461"/>
         <source>The decrypted content is not a MIME message, so there is no signature to check. It was decrypted successfully.</source>
         <translation>Odszyfrowana zawartość nie jest wiadomością MIME, więc nie ma podpisu do sprawdzenia. Została pomyślnie odszyfrowana.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1559"/>
+        <location filename="../EMailModule.cpp" line="1529"/>
         <source>This message was decrypted. It carries no signature, so nothing here says who sent it.</source>
         <translation>Ta wiadomość została odszyfrowana. Nie zawiera podpisu, więc nic tutaj nie mówi, kto ją wysłał.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1604"/>
+        <location filename="../EMailModule.cpp" line="1574"/>
         <source>Decrypt and Verify E-Mail</source>
         <translation>Odszyfruj i zweryfikuj e-mail</translation>
     </message>
@@ -1765,17 +2441,15 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Ostrzeżenie</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="278"/>
         <source>in %1, but not encrypted to it: they cannot read this message</source>
-        <translation>w %1, ale nie zaszyfrowano do niego: nie mogą przeczytać tej wiadomości</translation>
+        <translation type="vanished">w %1, ale nie zaszyfrowano do niego: nie mogą przeczytać tej wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="286"/>
         <source>encrypted to, but not listed in the headers</source>
-        <translation>zaszyfrowano do, ale nie wymieniono w nagłówkach</translation>
+        <translation type="vanished">zaszyfrowano do, ale nie wymieniono w nagłówkach</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="293"/>
+        <location filename="../EMailHelper.cpp" line="1788"/>
         <source>the sender withheld this key ID</source>
         <translation>nadawca ukrył ten identyfikator klucza</translation>
     </message>
@@ -1810,27 +2484,27 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
 %2.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1733"/>
+        <location filename="../EMailHelper.cpp" line="1736"/>
         <source>File</source>
         <translation>Plik</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1752"/>
+        <location filename="../EMailHelper.cpp" line="1755"/>
         <source>Encrypted to</source>
         <translation>Zaszyfrowano do</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1765"/>
+        <location filename="../EMailHelper.cpp" line="1768"/>
         <source>Not encrypted to</source>
         <translation>Nie zaszyfrowano do</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1767"/>
+        <location filename="../EMailHelper.cpp" line="1770"/>
         <source>in %1: they cannot read this message</source>
         <translation>w %1: nie mogą odczytać tej wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="1776"/>
+        <location filename="../EMailHelper.cpp" line="1779"/>
         <source>not listed in the headers</source>
         <translation>nie wymieniono w nagłówkach</translation>
     </message>
@@ -1842,78 +2516,88 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">oddziel kilka adresów średnikiem &quot;;&quot;</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="598"/>
+        <location filename="../EMailPageView.cpp" line="621"/>
         <source>From:</source>
         <translation>Od:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="611"/>
+        <location filename="../EMailPageView.cpp" line="634"/>
         <source>Cc/Bcc</source>
         <translation>DW/UDW</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="620"/>
+        <location filename="../EMailPageView.cpp" line="655"/>
         <source>To:</source>
         <translation>Do:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="621"/>
+        <location filename="../EMailPageView.cpp" line="656"/>
         <source>Cc:</source>
         <translation>DW:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="622"/>
+        <location filename="../EMailPageView.cpp" line="657"/>
         <source>Bcc:</source>
         <translation>UDW:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="633"/>
+        <location filename="../EMailPageView.cpp" line="668"/>
         <source>Subject:</source>
         <translation>Temat:</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="709"/>
+        <location filename="../EMailPageView.cpp" line="744"/>
         <source>Send...</source>
         <translation>Wyślij...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="710"/>
+        <location filename="../EMailPageView.cpp" line="745"/>
         <source>Send this message through a configured mail account.</source>
         <translation>Wyślij tę wiadomość przez skonfigurowane konto pocztowe.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="846"/>
-        <location filename="../EMailPageView.cpp" line="1311"/>
+        <location filename="../EMailPageView.cpp" line="770"/>
+        <source>Save Draft to Mailbox</source>
+        <translation>Zapisz wersję roboczą w skrzynce</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="771"/>
+        <source>Keep the message as it is now in the Drafts folder of a mail account, in place of the copy saved there before. The server stores what the message holds: encrypt it first to keep it unreadable there.</source>
+        <translation>Zachowaj wiadomość w obecnej postaci w folderze Wersje robocze konta pocztowego, zastępując zapisaną tam wcześniej kopię. Serwer przechowuje to, co zawiera wiadomość: zaszyfruj ją najpierw, aby pozostała tam nieczytelna.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="891"/>
+        <location filename="../EMailPageView.cpp" line="1356"/>
         <source>Write your message here.</source>
         <translation>Wpisz tutaj swoją wiadomość.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="717"/>
+        <location filename="../EMailPageView.cpp" line="752"/>
         <source>Add one or more files to this message. Files can also be dropped onto the message.</source>
         <translation>Dodaj jeden lub więcej plików do tej wiadomości. Pliki można również przeciągnąć i upuścić na wiadomość.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="983"/>
+        <location filename="../EMailPageView.cpp" line="1028"/>
         <source>Take the selected attachments out of this message.</source>
         <translation>Usuń zaznaczone załączniki z tej wiadomości.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="969"/>
+        <location filename="../EMailPageView.cpp" line="1014"/>
         <source>Write the selected attachments to a folder.</source>
         <translation>Zapisz wybrane załączniki do folderu.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="973"/>
+        <location filename="../EMailPageView.cpp" line="1018"/>
         <source>Write every attachment to a folder.</source>
         <translation>Zapisz wszystkie załączniki do folderu.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1216"/>
+        <location filename="../EMailPageView.cpp" line="1261"/>
         <source>This message is encrypted. Decrypt it before editing it.</source>
         <translation>Ta wiadomość jest zaszyfrowana. Odszyfruj ją przed edycją.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1220"/>
+        <location filename="../EMailPageView.cpp" line="1265"/>
         <source>This message is encrypted and signed. Decrypt it, then remove the signature, before editing it.</source>
         <translation>Ta wiadomość jest zaszyfrowana i podpisana. Odszyfruj ją, a następnie usuń podpis przed edycją.</translation>
     </message>
@@ -1922,13 +2606,13 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Surowe źródło</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="573"/>
+        <location filename="../EMailPageView.cpp" line="594"/>
         <source>Separate several addresses with &quot;;&quot;</source>
         <translation>Oddziel kilka adresów średnikiem &quot;;&quot;</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="765"/>
-        <location filename="../EMailPageView.cpp" line="928"/>
+        <location filename="../EMailPageView.cpp" line="809"/>
+        <location filename="../EMailPageView.cpp" line="973"/>
         <source>Attachments</source>
         <translation>Załączniki</translation>
     </message>
@@ -1941,7 +2625,7 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Zabezpieczona wiadomość</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3601"/>
+        <location filename="../EMailPageView.cpp" line="4028"/>
         <source>These bytes are covered by a signature, or are ciphertext. Remove the signature, or decrypt the message, before editing its source.</source>
         <translation>Te bajty są objęte podpisem lub są szyfrogramem. Usuń podpis lub odszyfruj wiadomość przed edycją jej źródła.</translation>
     </message>
@@ -1958,7 +2642,7 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Edytujesz surowe źródło wiadomości. To, co tu wpisujesz, jest dokumentem.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3598"/>
+        <location filename="../EMailPageView.cpp" line="4025"/>
         <source>This message is locked for inspection. Its source cannot be edited.</source>
         <translation>Ta wiadomość jest zablokowana do podglądu. Nie można edytować jej źródła.</translation>
     </message>
@@ -1967,105 +2651,105 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Tylko do odczytu. Odblokuj, aby bezpośrednio edytować źródło wiadomości.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1684"/>
+        <location filename="../EMailPageView.cpp" line="1759"/>
         <source>untitled.eml</source>
         <translation>bez nazwy.eml</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1716"/>
-        <location filename="../EMailPageView.cpp" line="1765"/>
+        <location filename="../EMailPageView.cpp" line="1804"/>
+        <location filename="../EMailPageView.cpp" line="1853"/>
         <source>This message is encrypted</source>
         <translation>Ta wiadomość jest zaszyfrowana</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1744"/>
-        <location filename="../EMailPageView.cpp" line="2518"/>
-        <location filename="../EMailPageView.cpp" line="2529"/>
+        <location filename="../EMailPageView.cpp" line="1832"/>
+        <location filename="../EMailPageView.cpp" line="2719"/>
+        <location filename="../EMailPageView.cpp" line="2730"/>
         <source>Decrypt</source>
         <translation>Odszyfruj</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1764"/>
+        <location filename="../EMailPageView.cpp" line="1852"/>
         <source>This message is encrypted and signed</source>
         <translation>Ta wiadomość jest zaszyfrowana i podpisana</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1788"/>
+        <location filename="../EMailPageView.cpp" line="1876"/>
         <source>The recipients are not named in the headers.</source>
         <translation>Odbiorcy nie są wymienieni w nagłówkach.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1789"/>
+        <location filename="../EMailPageView.cpp" line="1877"/>
         <source>Addressed to %1</source>
         <translation>Adresowana do %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1856"/>
+        <location filename="../EMailPageView.cpp" line="1944"/>
         <source>You hold the private key for %1, so this message can be opened here.</source>
         <translation>Masz klucz prywatny do %1, więc tę wiadomość można otworzyć tutaj.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1859"/>
+        <location filename="../EMailPageView.cpp" line="1947"/>
         <source>You hold private keys for %1, so this message can be opened here.</source>
         <translation>Masz klucze prywatne do %1, więc tę wiadomość można otworzyć tutaj.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1868"/>
+        <location filename="../EMailPageView.cpp" line="1956"/>
         <source>This message is encrypted to keys you do not hold the private half of, so it cannot be opened on this computer.</source>
         <translation>Ta wiadomość jest zaszyfrowana do kluczy, których części prywatnej nie posiadasz, więc nie można jej otworzyć na tym komputerze.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1876"/>
+        <location filename="../EMailPageView.cpp" line="1964"/>
         <source>Some recipients of this message were deliberately not named, so there is no way to tell whether you can open it until you try.</source>
         <translation>Niektórzy odbiorcy tej wiadomości celowo nie zostali wymienieni, więc nie sposób stwierdzić, czy możesz ją otworzyć, dopóki nie spróbujesz.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1879"/>
+        <location filename="../EMailPageView.cpp" line="1967"/>
         <source>The recipients of this message cannot be read, so there is no way to tell whether you can open it until you try.</source>
         <translation>Odbiorców tej wiadomości nie można odczytać, więc nie sposób stwierdzić, czy możesz ją otworzyć, dopóki nie spróbujesz.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1917"/>
+        <location filename="../EMailPageView.cpp" line="2005"/>
         <source>The recipients are not named, so there is no way to tell whether you can open this until you try.</source>
         <translation>Odbiorcy nie są wymienieni, więc nie sposób stwierdzić, czy możesz otworzyć tę wiadomość, dopóki nie spróbujesz.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1951"/>
+        <location filename="../EMailPageView.cpp" line="2039"/>
         <source>attach a public key</source>
         <translation>dołącz klucz publiczny</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1972"/>
+        <location filename="../EMailPageView.cpp" line="2060"/>
         <source>add text to this message</source>
         <translation>dodaj tekst do tej wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1989"/>
+        <location filename="../EMailPageView.cpp" line="2077"/>
         <source>Message Locked</source>
         <translation>Wiadomość zablokowana</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1990"/>
+        <location filename="../EMailPageView.cpp" line="2078"/>
         <source>This message is open for inspection only, so it is not possible to %1.</source>
         <translation>Ta wiadomość jest otwarta tylko do podglądu, więc nie można %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1999"/>
+        <location filename="../EMailPageView.cpp" line="2087"/>
         <source>Message Is Encrypted</source>
         <translation>Wiadomość jest zaszyfrowana</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2000"/>
+        <location filename="../EMailPageView.cpp" line="2088"/>
         <source>Decrypt this message before trying to %1.</source>
         <translation>Odszyfruj tę wiadomość, zanim spróbujesz %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2008"/>
+        <location filename="../EMailPageView.cpp" line="2096"/>
         <source>Message Is Signed</source>
         <translation>Wiadomość jest podpisana</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailPageView.cpp" line="3560"/>
+        <location filename="../EMailPageView.cpp" line="3766"/>
         <source>Saved %n file(s).</source>
         <translation>
             <numerusform>Zapisano %n plik.</numerusform>
@@ -2074,12 +2758,76 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         </translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3611"/>
+        <location filename="../EMailPageView.cpp" line="3811"/>
+        <source>In %1</source>
+        <translation>W %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3813"/>
+        <location filename="../EMailPageView.cpp" line="3825"/>
+        <source>Draft saved in %1 at %2</source>
+        <translation>Zapisano wersję roboczą w %1 o %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3817"/>
+        <source>Draft in %1</source>
+        <translation>Wersja robocza w %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3819"/>
+        <source>Show in Mailbox</source>
+        <translation>Pokaż w skrzynce</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3821"/>
+        <source>Reply to a message in %1</source>
+        <translation>Odpowiedz na wiadomość w %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3822"/>
+        <source>Show the Original</source>
+        <translation>Pokaż oryginał</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3831"/>
+        <source>%1 · %2</source>
+        <comment>where the draft is, then what became of the earlier copy</comment>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3890"/>
+        <location filename="../EMailPageView.cpp" line="3899"/>
+        <location filename="../EMailPageView.cpp" line="3920"/>
+        <source>Draft Not Saved</source>
+        <translation>Nie zapisano wersji roboczej</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3891"/>
+        <source>No password is stored for %1. Set one in Settings, under Mail Accounts.</source>
+        <translation>Nie zapisano hasła dla %1. Ustaw je w Ustawieniach, w sekcji Konta pocztowe.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3900"/>
+        <source>The message could not be assembled.</source>
+        <translation>Nie można było złożyć wiadomości.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3940"/>
+        <source>the earlier copy is marked deleted</source>
+        <translation>wcześniejsza kopia jest oznaczona jako usunięta</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="3942"/>
+        <source>the earlier copy was kept</source>
+        <translation>wcześniejsza kopia została zachowana</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4000"/>
         <source>Cannot Save</source>
         <translation>Nie można zapisać</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3612"/>
+        <location filename="../EMailPageView.cpp" line="4001"/>
         <source>This message could not be assembled from what is in the window, most often because an attachment could not be encoded. Saving now would write an older version of it, so nothing was saved. Your changes are still here.</source>
         <translation>Nie udało się złożyć tej wiadomości z tego, co jest w oknie — najczęściej dlatego, że nie można było zakodować załącznika. Zapisanie teraz zapisałoby jej starszą wersję, więc nic nie zapisano. Wprowadzone zmiany nadal są zachowane.</translation>
     </message>
@@ -2092,120 +2840,120 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <translation type="vanished">Tej wiadomości nie można edytować: jest podpisana lub zaszyfrowana, więc jest już chroniona przed zmianą.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2245"/>
+        <location filename="../EMailPageView.cpp" line="2446"/>
         <source>No mail account is set up yet. Add one in Settings, under Mail Accounts, and this message can be sent.</source>
         <translation>Nie skonfigurowano jeszcze żadnego konta pocztowego. Dodaj je w Ustawieniach, w obszarze Konta pocztowe, a ta wiadomość będzie mogła zostać wysłana.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2248"/>
+        <location filename="../EMailPageView.cpp" line="2449"/>
         <source>Fill in who this message is from.</source>
         <translation>Uzupełnij, od kogo pochodzi ta wiadomość.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2250"/>
+        <location filename="../EMailPageView.cpp" line="2451"/>
         <source>The From address does not look like an e-mail address.</source>
         <translation>Adres nadawcy nie wygląda na adres e-mail.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2252"/>
+        <location filename="../EMailPageView.cpp" line="2453"/>
         <source>Add at least one recipient.</source>
         <translation>Dodaj co najmniej jednego odbiorcę.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2254"/>
+        <location filename="../EMailPageView.cpp" line="2455"/>
         <source>Give this message a subject.</source>
         <translation>Nadaj tej wiadomości temat.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2263"/>
+        <location filename="../EMailPageView.cpp" line="2464"/>
         <source>This does not look like an e-mail address: %1</source>
         <translation>To nie wygląda na adres e-mail: %1</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="122"/>
+        <location filename="../EMailViewLayout.cpp" line="123"/>
         <source>Encrypted</source>
         <translation>Zaszyfrowane</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="160"/>
+        <location filename="../EMailViewLayout.cpp" line="161"/>
         <source>Signing key not authorized</source>
         <translation>Klucz podpisujący bez uprawnień</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="167"/>
+        <location filename="../EMailViewLayout.cpp" line="168"/>
         <source>Signature could not be checked</source>
         <translation>Nie można było sprawdzić podpisu</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="171"/>
+        <location filename="../EMailViewLayout.cpp" line="172"/>
         <source>Malformed OpenPGP structure</source>
         <translation>Nieprawidłowa struktura OpenPGP</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="181"/>
+        <location filename="../EMailViewLayout.cpp" line="182"/>
         <source>Not signed or encrypted</source>
         <translation>Nie podpisano ani nie zaszyfrowano</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2483"/>
+        <location filename="../EMailPageView.cpp" line="2684"/>
         <source>This message is locked for inspection.</source>
         <translation>Ta wiadomość jest zablokowana do wglądu.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2498"/>
+        <location filename="../EMailPageView.cpp" line="2699"/>
         <source>Sign...</source>
         <translation>Podpisz...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2499"/>
+        <location filename="../EMailPageView.cpp" line="2700"/>
         <source>Encrypt...</source>
         <translation>Szyfruj...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2500"/>
+        <location filename="../EMailPageView.cpp" line="2701"/>
         <source>Encrypt and Sign...</source>
         <translation>Szyfruj i podpisz...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2504"/>
+        <location filename="../EMailPageView.cpp" line="2705"/>
         <source>Verify Signature</source>
         <translation>Weryfikuj podpis</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2505"/>
+        <location filename="../EMailPageView.cpp" line="2706"/>
         <source>Signature Details...</source>
         <translation>Szczegóły podpisu...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2509"/>
+        <location filename="../EMailPageView.cpp" line="2710"/>
         <source>Sign Again With Another Key...</source>
         <translation>Podpisz ponownie innym kluczem...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2510"/>
-        <location filename="../EMailPageView.cpp" line="2535"/>
+        <location filename="../EMailPageView.cpp" line="2711"/>
+        <location filename="../EMailPageView.cpp" line="2736"/>
         <source>Remove Signature...</source>
         <translation>Usuń podpis...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2519"/>
-        <location filename="../EMailPageView.cpp" line="2528"/>
+        <location filename="../EMailPageView.cpp" line="2720"/>
+        <location filename="../EMailPageView.cpp" line="2729"/>
         <source>Decrypt and Verify</source>
         <translation>Odszyfruj i zweryfikuj</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2521"/>
+        <location filename="../EMailPageView.cpp" line="2722"/>
         <source>Encryption Details...</source>
         <translation>Szczegóły szyfrowania...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="724"/>
-        <location filename="../EMailPageView.cpp" line="2531"/>
+        <location filename="../EMailPageView.cpp" line="759"/>
+        <location filename="../EMailPageView.cpp" line="2732"/>
         <source>Details...</source>
         <translation>Szczegóły...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="579"/>
+        <location filename="../EMailPageView.cpp" line="600"/>
         <source>%1.
 
 Blind recipients are never written into the message: a Bcc header would tell every recipient who was blind-copied. They are not saved with the file, and they do not choose encryption keys.
@@ -2218,77 +2966,77 @@ Odbiorcy kopii ukrytej nigdy nie są wpisywani do wiadomości: nagłówek Bcc uj
 Zaszyfrowana wiadomość zawiera identyfikator klucza każdego klucza, którym ją zaszyfrowano, w miejscu czytelnym dla każdego odbiorcy. Szyfrowanie kluczem odbiorcy kopii ukrytej ujawnia więc, że wiadomość do niego dotarła.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2149"/>
+        <location filename="../EMailPageView.cpp" line="2237"/>
         <source>Restart to Show Preview</source>
         <translation>Uruchom ponownie, aby pokazać podgląd</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2151"/>
+        <location filename="../EMailPageView.cpp" line="2239"/>
         <source>The message preview was just installed. Restart GpgFrontend to use it.</source>
         <translation>Podgląd wiadomości został właśnie zainstalowany. Uruchom ponownie GpgFrontend, aby go użyć.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2156"/>
+        <location filename="../EMailPageView.cpp" line="2244"/>
         <source>Show Preview</source>
         <translation>Pokaż podgląd</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2545"/>
+        <location filename="../EMailPageView.cpp" line="2746"/>
         <source>Decrypt this message first.</source>
         <translation>Najpierw odszyfruj tę wiadomość.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2554"/>
+        <location filename="../EMailPageView.cpp" line="2755"/>
         <source>What Is Wrong With This Message?</source>
         <translation>Co jest nie tak z tą wiadomością?</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2558"/>
+        <location filename="../EMailPageView.cpp" line="2759"/>
         <source>Try to Verify Anyway</source>
         <translation>Spróbuj mimo wszystko zweryfikować</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2559"/>
+        <location filename="../EMailPageView.cpp" line="2760"/>
         <source>Try to Decrypt Anyway</source>
         <translation>Spróbuj mimo wszystko odszyfrować</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2574"/>
+        <location filename="../EMailPageView.cpp" line="2775"/>
         <source>Signature Not Reachable</source>
         <translation>Podpis nieosiągalny</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2575"/>
+        <location filename="../EMailPageView.cpp" line="2776"/>
         <source>The signature is inside the encrypted part of this message. Decrypt it first.</source>
         <translation>Podpis znajduje się w zaszyfrowanej części tej wiadomości. Najpierw ją odszyfruj.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2579"/>
+        <location filename="../EMailPageView.cpp" line="2780"/>
         <source>Nothing to Remove</source>
         <translation>Nie ma czego usunąć</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2580"/>
+        <location filename="../EMailPageView.cpp" line="2781"/>
         <source>This message carries no signature.</source>
         <translation>Ta wiadomość nie zawiera podpisu.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2584"/>
+        <location filename="../EMailPageView.cpp" line="2785"/>
         <source>Cannot Remove the Signature</source>
         <translation>Nie można usunąć podpisu</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2585"/>
+        <location filename="../EMailPageView.cpp" line="2786"/>
         <source>This message does not follow RFC 3156 closely enough to take its signature off safely. Edit the raw source instead.</source>
         <translation>Ta wiadomość nie jest wystarczająco zgodna z RFC 3156, aby bezpiecznie usunąć z niej podpis. Zamiast tego edytuj surowy tekst źródłowy.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2593"/>
+        <location filename="../EMailPageView.cpp" line="2794"/>
         <source>Remove Signature</source>
         <translation>Usuń podpis</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2594"/>
+        <location filename="../EMailPageView.cpp" line="2795"/>
         <source>Remove the signature from this message?
 
 The signature is discarded and the message becomes an ordinary, unsigned one. The message itself is kept exactly as it is. This cannot be undone.</source>
@@ -2297,12 +3045,12 @@ The signature is discarded and the message becomes an ordinary, unsigned one. Th
 Podpis zostanie odrzucony, a wiadomość stanie się zwykłą, niepodpisaną. Sama wiadomość pozostanie dokładnie taka, jak jest. Tej operacji nie można cofnąć.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2714"/>
+        <location filename="../EMailPageView.cpp" line="2915"/>
         <source>signed</source>
         <translation>podpisana</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2740"/>
+        <location filename="../EMailPageView.cpp" line="2941"/>
         <source>unsigned</source>
         <translation>niepodpisana</translation>
     </message>
@@ -2311,12 +3059,12 @@ Podpis zostanie odrzucony, a wiadomość stanie się zwykłą, niepodpisaną. Sa
         <translation type="vanished">Nie można wysłać</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2976"/>
+        <location filename="../EMailPageView.cpp" line="3186"/>
         <source>This message needs a sender and at least one recipient before it can be sent.</source>
         <translation>Ta wiadomość wymaga nadawcy i co najmniej jednego odbiorcy, zanim będzie można ją wysłać.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="949"/>
+        <location filename="../EMailPageView.cpp" line="994"/>
         <source>Type</source>
         <translation>Typ</translation>
     </message>
@@ -2325,22 +3073,22 @@ Podpis zostanie odrzucony, a wiadomość stanie się zwykłą, niepodpisaną. Sa
         <translation type="vanished">Wiadomość</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="444"/>
+        <location filename="../EMailPageView.cpp" line="465"/>
         <source>Structure</source>
         <translation>Struktura</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="443"/>
+        <location filename="../EMailPageView.cpp" line="464"/>
         <source>Security</source>
         <translation>Bezpieczeństwo</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="424"/>
+        <location filename="../EMailPageView.cpp" line="445"/>
         <source>Message Details</source>
         <translation>Szczegóły wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="445"/>
+        <location filename="../EMailPageView.cpp" line="466"/>
         <source>Headers</source>
         <translation>Nagłówki</translation>
     </message>
@@ -2353,12 +3101,12 @@ Blind recipients are never written into the message: a Bcc header would tell eve
 Odbiorcy ukryci nigdy nie są zapisywani w wiadomości: nagłówek Bcc ujawniłby każdemu odbiorcy, kto otrzymał kopię ukrytą. Są oni używani do wyboru odbiorców szyfrowania i nie są zapisywani razem z plikiem.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="616"/>
+        <location filename="../EMailPageView.cpp" line="639"/>
         <source>Show carbon copy and blind carbon copy (%1)</source>
         <translation>Pokaż DW i UDW (%1)</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="679"/>
+        <location filename="../EMailPageView.cpp" line="714"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
@@ -2371,100 +3119,100 @@ Odbiorcy ukryci nigdy nie są zapisywani w wiadomości: nagłówek Bcc ujawniłb
         <translation type="vanished">Pokaż surowy dokument</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="697"/>
+        <location filename="../EMailPageView.cpp" line="732"/>
         <source>Reply</source>
         <translation>Odpowiedz</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="697"/>
+        <location filename="../EMailPageView.cpp" line="732"/>
         <source>Write a reply to the sender.</source>
         <translation>Napisz odpowiedź do nadawcy.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="700"/>
+        <location filename="../EMailPageView.cpp" line="735"/>
         <source>Reply All</source>
         <translation>Odpowiedz wszystkim</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="701"/>
+        <location filename="../EMailPageView.cpp" line="736"/>
         <source>Write a reply to the sender and everyone else who was addressed. Blind recipients are not included.</source>
         <translation>Napisz odpowiedź do nadawcy i wszystkich pozostałych adresatów. Odbiorcy ukryci nie są uwzględniani.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="705"/>
+        <location filename="../EMailPageView.cpp" line="740"/>
         <source>Forward</source>
         <translation>Przekaż</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="706"/>
+        <location filename="../EMailPageView.cpp" line="741"/>
         <source>Pass this message on, with its attachments.</source>
         <translation>Przekaż tę wiadomość wraz z załącznikami.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="729"/>
-        <location filename="../EMailPageView.cpp" line="799"/>
+        <location filename="../EMailPageView.cpp" line="764"/>
+        <location filename="../EMailPageView.cpp" line="844"/>
         <source>Read-only</source>
         <translation>Tylko do odczytu</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="730"/>
+        <location filename="../EMailPageView.cpp" line="765"/>
         <source>Lock this message so it cannot be edited or rewritten. Reply and Forward still work and produce new messages.</source>
         <translation>Zablokuj tę wiadomość, aby nie można było jej edytować ani modyfikować. Odpowiedź i przekazanie nadal działają i tworzą nowe wiadomości.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="725"/>
+        <location filename="../EMailPageView.cpp" line="760"/>
         <source>Show what is known about this message: its signatures, its structure and its headers.</source>
         <translation>Pokaż, co wiadomo o tej wiadomości: jej podpisy, strukturę i nagłówki.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="949"/>
+        <location filename="../EMailPageView.cpp" line="994"/>
         <source>Size</source>
         <translation>Rozmiar</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="949"/>
+        <location filename="../EMailPageView.cpp" line="994"/>
         <source>Signed</source>
         <translation>Podpisano</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="949"/>
+        <location filename="../EMailPageView.cpp" line="994"/>
         <source>Name</source>
         <translation>Nazwa</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="716"/>
+        <location filename="../EMailPageView.cpp" line="751"/>
         <source>Attach File...</source>
         <translation>Załącz plik...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="981"/>
-        <location filename="../EMailPageView.cpp" line="3251"/>
+        <location filename="../EMailPageView.cpp" line="1026"/>
+        <location filename="../EMailPageView.cpp" line="3486"/>
         <source>Remove</source>
         <translation>Usuń</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="967"/>
-        <location filename="../EMailPageView.cpp" line="3238"/>
+        <location filename="../EMailPageView.cpp" line="1012"/>
+        <location filename="../EMailPageView.cpp" line="3473"/>
         <source>Save...</source>
         <translation>Zapisz...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="972"/>
+        <location filename="../EMailPageView.cpp" line="1017"/>
         <source>Save All...</source>
         <translation>Zapisz wszystko...</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1207"/>
+        <location filename="../EMailPageView.cpp" line="1252"/>
         <source>This message is open for inspection only. It cannot be edited or rewritten; Reply and Forward still work, and produce new messages.</source>
         <translation>Ta wiadomość jest otwarta wyłącznie do podglądu. Nie można jej edytować ani przepisać; Odpowiedz i Przekaż nadal działają i tworzą nowe wiadomości.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1227"/>
+        <location filename="../EMailPageView.cpp" line="1272"/>
         <source>This message is signed. Remove the signature before editing it. An edit under a signature reads as a forgery.</source>
         <translation>Ta wiadomość jest podpisana. Usuń podpis przed jej edycją. Edycja pod podpisem jest odczytywana jako fałszerstwo.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1250"/>
+        <location filename="../EMailPageView.cpp" line="1295"/>
         <source>This message was written in HTML. It is shown as its source rather than rendered: nothing here loads images or follows links.</source>
         <translation>Ta wiadomość została napisana w HTML. Jest pokazywana jako źródło, a nie renderowana: nic tutaj nie ładuje obrazów ani nie otwiera linków.</translation>
     </message>
@@ -2473,27 +3221,27 @@ Odbiorcy ukryci nigdy nie są zapisywani w wiadomości: nagłówek Bcc ujawniłb
         <translation type="vanished">Tylko do odczytu. Te bajty są chronione. Usuń podpis lub odszyfruj wiadomość, aby je edytować.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1544"/>
+        <location filename="../EMailPageView.cpp" line="1613"/>
         <source>This message could not be assembled for inspection, so there is nothing to show here. The message itself is unchanged.</source>
         <translation>Nie można było przygotować tej wiadomości do podglądu, więc nie ma tu nic do pokazania. Sama wiadomość pozostaje niezmieniona.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1637"/>
+        <location filename="../EMailPageView.cpp" line="1706"/>
         <source>Cannot Reply</source>
         <translation>Nie można odpowiedzieć</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1639"/>
+        <location filename="../EMailPageView.cpp" line="1708"/>
         <source>Cannot Reply to All</source>
         <translation>Nie można odpowiedzieć wszystkim</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1643"/>
+        <location filename="../EMailPageView.cpp" line="1712"/>
         <source>Cannot Forward</source>
         <translation>Nie można przekazać</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1649"/>
+        <location filename="../EMailPageView.cpp" line="1718"/>
         <source>
 
 This message itself has not been changed.</source>
@@ -2506,12 +3254,12 @@ Sama wiadomość nie została zmieniona.</translation>
         <translation type="vanished">Nie można otworzyć nowej wiadomości z tego miejsca, ponieważ ten widok nie znajduje się w oknie z kartami.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1672"/>
+        <location filename="../EMailPageView.cpp" line="1747"/>
         <source>The new message could not be assembled. This usually means a part of the original could not be re-encoded, most often an attachment.</source>
         <translation>Nowa wiadomość nie mogła zostać złożona. Zwykle oznacza to, że część oryginalnej wiadomości nie mogła zostać ponownie zakodowana, najczęściej załącznik.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1699"/>
+        <location filename="../EMailPageView.cpp" line="1787"/>
         <source>A tab for the new message could not be opened.</source>
         <translation>Nie można było otworzyć karty dla nowej wiadomości.</translation>
     </message>
@@ -2524,22 +3272,22 @@ Sama wiadomość nie została zmieniona.</translation>
         <translation type="vanished">Odbiorcy nie są wymienieni, więc nie można stwierdzić, czy możesz to otworzyć, dopóki nie spróbujesz.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1934"/>
+        <location filename="../EMailPageView.cpp" line="2022"/>
         <source>You do not hold a private key for any of these addresses. Unless the message was also encrypted to a key that is not named here, it cannot be opened on this computer.</source>
         <translation>Nie posiadasz klucza prywatnego dla żadnego z tych adresów. Jeśli wiadomość nie została również zaszyfrowana do klucza, który nie jest tutaj wymieniony, nie można jej otworzyć na tym komputerze.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1943"/>
+        <location filename="../EMailPageView.cpp" line="2031"/>
         <source>You hold the private key for %1.</source>
         <translation>Posiadasz klucz prywatny dla %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1944"/>
+        <location filename="../EMailPageView.cpp" line="2032"/>
         <source>You hold private keys for %1.</source>
         <translation>Posiadasz klucze prywatne dla %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2009"/>
+        <location filename="../EMailPageView.cpp" line="2097"/>
         <source>This message is signed, so it cannot be changed: an edit under a signature reads as a forgery.
 
 Remove the signature and make it an ordinary message?</source>
@@ -2548,67 +3296,67 @@ Remove the signature and make it an ordinary message?</source>
 Usunąć podpis i uczynić z niej zwykłą wiadomość?</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="129"/>
+        <location filename="../EMailViewLayout.cpp" line="130"/>
         <source>Encrypted, signature not checked</source>
         <translation>Zaszyfrowano, podpis nie sprawdzony</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="131"/>
+        <location filename="../EMailViewLayout.cpp" line="132"/>
         <source>Signature not checked</source>
         <translation>Podpis niezweryfikowany</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="135"/>
+        <location filename="../EMailViewLayout.cpp" line="136"/>
         <source>Encrypted, signature verified</source>
         <translation>Zaszyfrowano, podpis zweryfikowano</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="137"/>
+        <location filename="../EMailViewLayout.cpp" line="138"/>
         <source>Signature verified</source>
         <translation>Podpis zweryfikowano</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="142"/>
+        <location filename="../EMailViewLayout.cpp" line="143"/>
         <source>Only partly signed</source>
         <translation>Tylko częściowo podpisana</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="145"/>
+        <location filename="../EMailViewLayout.cpp" line="146"/>
         <source>Signed by a different address</source>
         <translation>Podpisano innym adresem</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="149"/>
+        <location filename="../EMailViewLayout.cpp" line="150"/>
         <source>Signature or key expired</source>
         <translation>Podpis lub klucz wygasł</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="153"/>
+        <location filename="../EMailViewLayout.cpp" line="154"/>
         <source>Signed by an unknown key</source>
         <translation>Podpisano nieznanym kluczem</translation>
     </message>
     <message>
-        <location filename="../EMailViewLayout.cpp" line="157"/>
+        <location filename="../EMailViewLayout.cpp" line="158"/>
         <source>Bad signature</source>
         <translation>Nieprawidłowy podpis</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2717"/>
+        <location filename="../EMailPageView.cpp" line="2918"/>
         <source>signed, not checked</source>
         <translation>podpisany, niezweryfikowany</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2722"/>
+        <location filename="../EMailPageView.cpp" line="2923"/>
         <source>signed, could not be checked</source>
         <translation>podpisana, nie można było sprawdzić</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2728"/>
+        <location filename="../EMailPageView.cpp" line="2929"/>
         <source>signature not good</source>
         <translation>podpis nieprawidłowy</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2756"/>
+        <location filename="../EMailPageView.cpp" line="2957"/>
         <source>Some parts are outside the signed section of this message. They are not covered by the signature and could have been added by anyone.</source>
         <translation>Niektóre części znajdują się poza podpisaną sekcją tej wiadomości. Nie są objęte podpisem i mogły zostać dodane przez kogokolwiek.</translation>
     </message>
@@ -2625,38 +3373,38 @@ Usunąć podpis i uczynić z niej zwykłą wiadomość?</translation>
         <translation type="vanished">Wiadomość e-mail (*.eml);;Wszystkie pliki (*)</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2975"/>
+        <location filename="../EMailPageView.cpp" line="3185"/>
         <source>Cannot Send</source>
         <translation>Nie można wysłać</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3101"/>
-        <location filename="../EMailPageView.cpp" line="3168"/>
+        <location filename="../EMailPageView.cpp" line="3336"/>
+        <location filename="../EMailPageView.cpp" line="3403"/>
         <source>Attach Files</source>
         <translation>Załącz pliki</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3131"/>
+        <location filename="../EMailPageView.cpp" line="3366"/>
         <source>%1 is a folder</source>
         <translation>%1 to folder</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3132"/>
+        <location filename="../EMailPageView.cpp" line="3367"/>
         <source>%1 is not an ordinary file</source>
         <translation>%1 nie jest zwykłym plikiem</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3137"/>
+        <location filename="../EMailPageView.cpp" line="3372"/>
         <source>%1 is too large (%2); the most that can be attached is %3</source>
         <translation>%1 jest za duży (%2); maksymalny rozmiar załącznika to %3</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3143"/>
+        <location filename="../EMailPageView.cpp" line="3378"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3170"/>
+        <location filename="../EMailPageView.cpp" line="3405"/>
         <source>Nothing was attached:
 
 %1</source>
@@ -2665,7 +3413,7 @@ Usunąć podpis i uczynić z niej zwykłą wiadomość?</translation>
 %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3171"/>
+        <location filename="../EMailPageView.cpp" line="3406"/>
         <source>These were not attached:
 
 %1</source>
@@ -2674,33 +3422,33 @@ Usunąć podpis i uczynić z niej zwykłą wiadomość?</translation>
 %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="964"/>
-        <location filename="../EMailPageView.cpp" line="3237"/>
+        <location filename="../EMailPageView.cpp" line="1009"/>
+        <location filename="../EMailPageView.cpp" line="3472"/>
         <source>Open</source>
         <translation>Otwórz</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="766"/>
+        <location filename="../EMailPageView.cpp" line="810"/>
         <source>Open, save and manage attachments</source>
         <translation>Otwieraj, zapisuj i zarządzaj załącznikami</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="785"/>
+        <location filename="../EMailPageView.cpp" line="830"/>
         <source>More</source>
         <translation>Więcej</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="786"/>
+        <location filename="../EMailPageView.cpp" line="831"/>
         <source>More actions for this message</source>
         <translation>Więcej działań dla tej wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="801"/>
+        <location filename="../EMailPageView.cpp" line="846"/>
         <source>This message is open for inspection only. Turn it off in More.</source>
         <translation>Ta wiadomość jest otwarta tylko do wglądu. Wyłącz to w menu Więcej.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="1245"/>
+        <location filename="../EMailPageView.cpp" line="1290"/>
         <source>This message was written in HTML and is shown formatted. Nothing is loaded from the internet: pictures from the web stay blank, and links ask before they open.</source>
         <translation>Ta wiadomość została napisana w HTML i jest wyświetlana w wersji sformatowanej. Nic nie jest ładowane z internetu: obrazy z sieci pozostają puste, a linki pytają przed otwarciem.</translation>
     </message>
@@ -2713,7 +3461,7 @@ Usunąć podpis i uczynić z niej zwykłą wiadomość?</translation>
         <translation type="vanished">Widok sformatowany został właśnie zainstalowany. Uruchom ponownie GpgFrontend, aby z niego korzystać.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2155"/>
+        <location filename="../EMailPageView.cpp" line="2243"/>
         <source>Show Source</source>
         <translation>Pokaż źródło</translation>
     </message>
@@ -2722,55 +3470,55 @@ Usunąć podpis i uczynić z niej zwykłą wiadomość?</translation>
         <translation type="vanished">Pokaż sformatowaną</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2800"/>
+        <location filename="../EMailPageView.cpp" line="3001"/>
         <source>%1 · %2 · %3</source>
         <translation>%1 · %2 · %3</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2806"/>
+        <location filename="../EMailPageView.cpp" line="3007"/>
         <source>%1 files · %2</source>
         <translation>Pliki: %1 · %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2850"/>
+        <location filename="../EMailPageView.cpp" line="3051"/>
         <source>Collapse</source>
         <translation>Zwiń</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2850"/>
+        <location filename="../EMailPageView.cpp" line="3051"/>
         <source>Expand</source>
         <translation>Rozwiń</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2851"/>
+        <location filename="../EMailPageView.cpp" line="3052"/>
         <source>Show only the summary</source>
         <translation>Pokaż tylko podsumowanie</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2852"/>
+        <location filename="../EMailPageView.cpp" line="3053"/>
         <source>Show every attachment</source>
         <translation>Pokaż wszystkie załączniki</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3246"/>
+        <location filename="../EMailPageView.cpp" line="3481"/>
         <source>Import Key</source>
         <translation>Importuj klucz</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3250"/>
+        <location filename="../EMailPageView.cpp" line="3485"/>
         <source>Copy Name</source>
         <translation>Kopiuj nazwę</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3323"/>
-        <location filename="../EMailPageView.cpp" line="3338"/>
-        <location filename="../EMailPageView.cpp" line="3353"/>
-        <location filename="../EMailPageView.cpp" line="3361"/>
+        <location filename="../EMailPageView.cpp" line="3558"/>
+        <location filename="../EMailPageView.cpp" line="3573"/>
+        <location filename="../EMailPageView.cpp" line="3588"/>
+        <location filename="../EMailPageView.cpp" line="3596"/>
         <source>Open Attachment</source>
         <translation>Otwórz załącznik</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3324"/>
+        <location filename="../EMailPageView.cpp" line="3559"/>
         <source>%1 is not a kind of file this program will open for you, because opening it would mean running it or handing it to something that might.
 
 Save it instead, and open it yourself if you are sure of where it came from.</source>
@@ -2779,27 +3527,27 @@ Save it instead, and open it yourself if you are sure of where it came from.</so
 Zapisz go zamiast tego i otwórz sam, jeśli masz pewność, skąd pochodzi.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3339"/>
+        <location filename="../EMailPageView.cpp" line="3574"/>
         <source>A temporary folder to open %1 from could not be created.</source>
         <translation>Nie można było utworzyć folderu tymczasowego do otwarcia %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3354"/>
+        <location filename="../EMailPageView.cpp" line="3589"/>
         <source>%1 could not be written out to be opened.</source>
         <translation>Nie można było zapisać %1, aby go otworzyć.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3362"/>
+        <location filename="../EMailPageView.cpp" line="3597"/>
         <source>Nothing on this system is registered to open %1.</source>
         <translation>Nic w tym systemie nie jest zarejestrowane do otwierania %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3392"/>
+        <location filename="../EMailPageView.cpp" line="3627"/>
         <source>Remove Attachment</source>
         <translation>Usuń załącznik</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3393"/>
+        <location filename="../EMailPageView.cpp" line="3628"/>
         <source>Take out of this message:
 
 %1
@@ -2812,12 +3560,12 @@ This message came from somewhere else, so unless these have been saved already t
 Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapisane, to jest to jedyna ich kopia. Usunięcie ich nie może być cofnięte.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3518"/>
+        <location filename="../EMailPageView.cpp" line="3753"/>
         <source>%1 -&gt; %2</source>
         <translation>%1 -&gt; %2</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3524"/>
+        <location filename="../EMailPageView.cpp" line="3759"/>
         <source>Saved. Some names were already taken in that folder, so these were written under a different name:
 
 %1</source>
@@ -2834,36 +3582,36 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Zapisano %1 plików.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3472"/>
-        <location filename="../EMailPageView.cpp" line="3481"/>
+        <location filename="../EMailPageView.cpp" line="3707"/>
+        <location filename="../EMailPageView.cpp" line="3716"/>
         <source>Save Attachment</source>
         <translation>Zapisz załącznik</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3482"/>
+        <location filename="../EMailPageView.cpp" line="3717"/>
         <source>Cannot write %1.</source>
         <translation>Nie można zapisać %1.</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3488"/>
-        <location filename="../EMailPageView.cpp" line="3505"/>
-        <location filename="../EMailPageView.cpp" line="3523"/>
+        <location filename="../EMailPageView.cpp" line="3723"/>
+        <location filename="../EMailPageView.cpp" line="3740"/>
+        <location filename="../EMailPageView.cpp" line="3758"/>
         <source>Save Attachments</source>
         <translation>Zapisz załączniki</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="3506"/>
+        <location filename="../EMailPageView.cpp" line="3741"/>
         <source>Could not write: %1</source>
         <translation>Nie można zapisać: %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2329"/>
+        <location filename="../EMailPageView.cpp" line="2384"/>
         <source>The Key ToolBox shows another key database. Switch back to it and try again.</source>
         <translation>Przybornik kluczy pokazuje inną bazę kluczy. Wróć do niej i spróbuj ponownie.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailPageView.cpp" line="2336"/>
-        <location filename="../EMailPageView.cpp" line="2342"/>
+        <location filename="../EMailPageView.cpp" line="2391"/>
+        <location filename="../EMailPageView.cpp" line="2397"/>
         <source>%n key(s) selected.</source>
         <translation>
             <numerusform>Wybrano %n klucz.</numerusform>
@@ -2872,19 +3620,19 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="2337"/>
+        <location filename="../EMailPageView.cpp" line="2392"/>
         <source>No usable key was found for: %1</source>
         <translation>Nie znaleziono użytecznego klucza dla: %1</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="627"/>
-        <location filename="../EMailPageView.cpp" line="2328"/>
-        <location filename="../EMailPageView.cpp" line="2335"/>
+        <location filename="../EMailPageView.cpp" line="646"/>
+        <location filename="../EMailPageView.cpp" line="2383"/>
+        <location filename="../EMailPageView.cpp" line="2390"/>
         <source>Select Keys</source>
         <translation>Wybierz klucze</translation>
     </message>
     <message>
-        <location filename="../EMailPageView.cpp" line="630"/>
+        <location filename="../EMailPageView.cpp" line="649"/>
         <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
         <translation>Zaznacza klucze nadawcy i odbiorców (Od, Do i DW) w Przyborniku kluczy, gotowe do szyfrowania.</translation>
     </message>
@@ -3289,47 +4037,47 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
 <context>
     <name>EMailSendDialog</name>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="83"/>
+        <location filename="../EMailSendDialog.cpp" line="85"/>
         <source>Send message</source>
         <translation>Wyślij wiadomość</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="136"/>
+        <location filename="../EMailSendDialog.cpp" line="146"/>
         <source>(no subject)</source>
         <translation>(brak tematu)</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="141"/>
+        <location filename="../EMailSendDialog.cpp" line="151"/>
         <source>Ready to send. Nothing has left this computer yet.</source>
         <translation>Gotowe do wysłania. Nic nie opuściło jeszcze tego komputera.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="160"/>
+        <location filename="../EMailSendDialog.cpp" line="170"/>
         <source>Message</source>
         <translation>Wiadomość</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="174"/>
+        <location filename="../EMailSendDialog.cpp" line="184"/>
         <source>From</source>
         <translation>Od</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="180"/>
+        <location filename="../EMailSendDialog.cpp" line="190"/>
         <source>To</source>
         <translation>Do</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="181"/>
+        <location filename="../EMailSendDialog.cpp" line="191"/>
         <source>No visible recipients</source>
         <translation>Brak widocznych odbiorców</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="187"/>
+        <location filename="../EMailSendDialog.cpp" line="197"/>
         <source>Blind copies</source>
         <translation>Ukryte kopie</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailSendDialog.cpp" line="193"/>
+        <location filename="../EMailSendDialog.cpp" line="203"/>
         <source>%1, %n attachment(s)</source>
         <translation>
             <numerusform>%1, %n załącznik</numerusform>
@@ -3338,93 +4086,93 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="195"/>
+        <location filename="../EMailSendDialog.cpp" line="205"/>
         <source>Contains</source>
         <translation>Zawiera</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="207"/>
+        <location filename="../EMailSendDialog.cpp" line="209"/>
         <source>Protection</source>
         <translation>Ochrona</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="209"/>
+        <location filename="../EMailSendDialog.cpp" line="211"/>
         <source>Encrypted</source>
         <translation>Zaszyfrowane</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="211"/>
+        <location filename="../EMailSendDialog.cpp" line="213"/>
         <source>Signed, not encrypted</source>
         <translation>Podpisano, nie zaszyfrowano</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="213"/>
+        <location filename="../EMailSendDialog.cpp" line="215"/>
         <source>Not encrypted or signed</source>
         <translation>Nie zaszyfrowano ani nie podpisano</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="218"/>
+        <location filename="../EMailSendDialog.cpp" line="240"/>
         <source>Send using</source>
         <translation>Wyślij przez</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="250"/>
+        <location filename="../EMailSendDialog.cpp" line="272"/>
         <source>Result</source>
         <translation>Wynik</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="282"/>
+        <location filename="../EMailSendDialog.cpp" line="304"/>
         <source>Submission</source>
         <translation>Wysyłka</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="293"/>
+        <location filename="../EMailSendDialog.cpp" line="315"/>
         <source>Copy in Sent</source>
         <translation>Kopia w wysłanych</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="490"/>
+        <location filename="../EMailSendDialog.cpp" line="492"/>
         <source>No password is stored for this account, so nothing can be sent through it. Set the password in Settings, under Mail Accounts.</source>
         <translation>Nie zapisano hasła dla tego konta, więc nie można przez nie nic wysłać. Ustaw hasło w Ustawieniach, w sekcji Konta pocztowe.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="480"/>
+        <location filename="../EMailSendDialog.cpp" line="502"/>
         <source>%1 port %2 · %3</source>
         <translation>%1 port %2 · %3</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="286"/>
-        <location filename="../EMailSendDialog.cpp" line="295"/>
+        <location filename="../EMailSendDialog.cpp" line="308"/>
+        <location filename="../EMailSendDialog.cpp" line="317"/>
         <source>Stop</source>
         <translation>Zatrzymaj</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="308"/>
+        <location filename="../EMailSendDialog.cpp" line="330"/>
         <source>Details</source>
         <translation>Szczegóły</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="317"/>
+        <location filename="../EMailSendDialog.cpp" line="339"/>
         <source>Copy details</source>
         <translation>Kopiuj szczegóły</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="365"/>
+        <location filename="../EMailSendDialog.cpp" line="387"/>
         <source>These addresses are given to the outgoing server only. They do not appear in the message, so no other recipient can see them.</source>
         <translation>Te adresy są przekazywane tylko serwerowi wychodzącemu. Nie pojawiają się w wiadomości, więc żaden inny odbiorca nie może ich zobaczyć.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="401"/>
+        <location filename="../EMailSendDialog.cpp" line="423"/>
         <source>Send</source>
         <translation>Wyślij</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="403"/>
+        <location filename="../EMailSendDialog.cpp" line="425"/>
         <source>Cancel</source>
         <translation>Anuluj</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="452"/>
+        <location filename="../EMailSendDialog.cpp" line="474"/>
         <source>No outgoing account is configured.</source>
         <translation>Nie skonfigurowano konta poczty wychodzącej.</translation>
     </message>
@@ -3433,169 +4181,169 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Nie zapisano hasła dla tego konta, więc nie można przez nie nic wysłać. Ustaw hasło w Ustawieniach, w sekcji Konta pocztowe, i włącz opcję zapamiętywania go.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="504"/>
-        <location filename="../EMailSendDialog.cpp" line="886"/>
+        <location filename="../EMailSendDialog.cpp" line="526"/>
+        <location filename="../EMailSendDialog.cpp" line="972"/>
         <source>Close</source>
         <translation>Zamknij</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="505"/>
+        <location filename="../EMailSendDialog.cpp" line="527"/>
         <source>Sending. This window will say what happened.</source>
         <translation>Wysyłanie. To okno pokaże, co się stało.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="559"/>
+        <location filename="../EMailSendDialog.cpp" line="628"/>
         <source>This account is set up for sending only, so there is no mailbox to keep a copy in.</source>
         <translation>To konto jest skonfigurowane tylko do wysyłania, więc nie ma skrzynki, w której można przechowywać kopię.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="635"/>
+        <location filename="../EMailSendDialog.cpp" line="705"/>
         <source>a copy was put in %1, but it cannot be looked up afterwards: this message carries no Message-ID. A message sent exactly as it arrived is never given one, because adding it would change bytes a signature may cover.</source>
         <translation>kopia została umieszczona w %1, ale nie można jej później odszukać: ta wiadomość nie zawiera identyfikatora Message-ID. Wiadomość wysłana dokładnie tak, jak przyszła, nigdy go nie otrzymuje, ponieważ jego dodanie zmieniłoby bajty, które mogą być objęte podpisem.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="644"/>
+        <location filename="../EMailSendDialog.cpp" line="720"/>
         <source>no Sent folder could be identified for this account.</source>
         <translation>Nie można było zidentyfikować folderu Wysłane dla tego konta.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="650"/>
+        <location filename="../EMailSendDialog.cpp" line="726"/>
         <source>the copy could not be written to the mailbox.</source>
         <translation>nie można było zapisać kopii do skrzynki pocztowej.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="651"/>
+        <location filename="../EMailSendDialog.cpp" line="727"/>
         <source>the copy could not be written to the mailbox: %1</source>
         <translation>nie można było zapisać kopii do skrzynki pocztowej: %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="684"/>
+        <location filename="../EMailSendDialog.cpp" line="760"/>
         <source>Stopping...</source>
         <translation>Zatrzymywanie...</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="698"/>
+        <location filename="../EMailSendDialog.cpp" line="771"/>
         <source>Still sending</source>
         <translation>Nadal wysyłanie</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="699"/>
+        <location filename="../EMailSendDialog.cpp" line="772"/>
         <source>This message is still being sent.</source>
         <translation>Ta wiadomość jest nadal wysyłana.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="701"/>
+        <location filename="../EMailSendDialog.cpp" line="774"/>
         <source>The server may already have accepted it. If you close this window now, you will not find out whether it was delivered, and sending it again could deliver it twice.</source>
         <translation>Serwer mógł już ją przyjąć. Jeśli teraz zamkniesz to okno, nie dowiesz się, czy została dostarczona, a ponowne wysłanie może spowodować jej podwójne dostarczenie.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="704"/>
+        <location filename="../EMailSendDialog.cpp" line="777"/>
         <source>Keep Waiting</source>
         <translation>Czekaj dalej</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="705"/>
+        <location filename="../EMailSendDialog.cpp" line="778"/>
         <source>Close Anyway</source>
         <translation>Zamknij mimo to</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="743"/>
+        <location filename="../EMailSendDialog.cpp" line="829"/>
         <source>Not sent yet</source>
         <translation>Jeszcze nie wysłano</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="746"/>
+        <location filename="../EMailSendDialog.cpp" line="832"/>
         <source>Sending...</source>
         <translation>Wysyłanie...</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="750"/>
+        <location filename="../EMailSendDialog.cpp" line="836"/>
         <source>Unknown. The connection was lost after the message had been sent, so the server may or may not have accepted it. Check the Sent folder or the recipient before sending again: resending may deliver it twice.</source>
         <translation>Nieznane. Połączenie zostało utracone po wysłaniu wiadomości, więc serwer mógł ją przyjąć lub nie. Sprawdź folder Wysłane lub odbiorcę przed ponownym wysłaniem: ponowne wysłanie może dostarczyć wiadomość dwukrotnie.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="756"/>
+        <location filename="../EMailSendDialog.cpp" line="842"/>
         <source>Yes, accepted by the outgoing mail server</source>
         <translation>Tak, zaakceptowana przez serwer poczty wychodzącej</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="770"/>
+        <location filename="../EMailSendDialog.cpp" line="856"/>
         <source>Not saved</source>
         <translation>Nie zapisano</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="775"/>
+        <location filename="../EMailSendDialog.cpp" line="861"/>
         <source>Saving a copy to Sent...</source>
         <translation>Zapisywanie kopii w folderze Wysłane...</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="794"/>
+        <location filename="../EMailSendDialog.cpp" line="880"/>
         <source>No copy was kept.</source>
         <translation>Nie zachowano kopii.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="795"/>
+        <location filename="../EMailSendDialog.cpp" line="881"/>
         <source>The message was sent, but %1</source>
         <translation>Wiadomość została wysłana, ale %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="568"/>
+        <location filename="../EMailSendDialog.cpp" line="637"/>
         <source>No password is stored for this account, so its mailbox could not be opened.</source>
         <translation>Dla tego konta nie zapisano hasła, więc nie można było otworzyć jego skrzynki pocztowej.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="671"/>
+        <location filename="../EMailSendDialog.cpp" line="747"/>
         <source>The mailbox could not be reached.</source>
         <translation>Nie można było uzyskać dostępu do skrzynki pocztowej.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="672"/>
+        <location filename="../EMailSendDialog.cpp" line="748"/>
         <source>The mailbox could not be reached: %1</source>
         <translation>Nie można było uzyskać dostępu do skrzynki pocztowej: %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="771"/>
+        <location filename="../EMailSendDialog.cpp" line="857"/>
         <source>Waits until the message is sent</source>
         <translation>Czeka, aż wiadomość zostanie wysłana</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="783"/>
+        <location filename="../EMailSendDialog.cpp" line="869"/>
         <source>Yes, your mail server had already filed it in %1</source>
         <translation>Tak, Twój serwer pocztowy już zapisał ją w %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="785"/>
+        <location filename="../EMailSendDialog.cpp" line="871"/>
         <source>Yes, saved to %1</source>
         <translation>Tak, zapisano w %1</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="800"/>
+        <location filename="../EMailSendDialog.cpp" line="886"/>
         <source>Stopped: no copy was kept. The message was still sent.</source>
         <translation>Zatrzymano: nie zachowano kopii. Wiadomość mimo to została wysłana.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="838"/>
+        <location filename="../EMailSendDialog.cpp" line="924"/>
         <source>It is not known whether this was sent.</source>
         <translation>Nie wiadomo, czy wiadomość została wysłana.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="840"/>
+        <location filename="../EMailSendDialog.cpp" line="926"/>
         <source>Handed to the outgoing mail server.</source>
         <translation>Przekazano serwerowi poczty wychodzącej.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="842"/>
+        <location filename="../EMailSendDialog.cpp" line="928"/>
         <source>Not sent.</source>
         <translation>Nie wysłano.</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="863"/>
-        <location filename="../EMailSendDialog.cpp" line="872"/>
+        <location filename="../EMailSendDialog.cpp" line="949"/>
+        <location filename="../EMailSendDialog.cpp" line="958"/>
         <source>Close (%1)</source>
         <translation>Zamknij (%1)</translation>
     </message>
     <message>
-        <location filename="../EMailSendDialog.cpp" line="663"/>
+        <location filename="../EMailSendDialog.cpp" line="712"/>
         <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
         <translation>kopia została umieszczona w %1, ale serwer zawiódł, zanim można było ją tam odszukać. Sprawdź folder przed ponownym zapisaniem wiadomości.</translation>
     </message>
@@ -3689,42 +4437,42 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation>Gdzie podpis znajduje się w wiadomości, a nie czy jest prawidłowy. Pokazuje to zakładka Zabezpieczenia.</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="307"/>
+        <location filename="../EMailStructureView.cpp" line="313"/>
         <source>not covered</source>
         <translation>nieobjęte</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="314"/>
+        <location filename="../EMailStructureView.cpp" line="320"/>
         <source>OpenPGP control part</source>
         <translation>Część kontrolna OpenPGP</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="317"/>
+        <location filename="../EMailStructureView.cpp" line="323"/>
         <source>An OpenPGP key, which can be imported.</source>
         <translation>Klucz OpenPGP, który można zaimportować.</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="321"/>
+        <location filename="../EMailStructureView.cpp" line="327"/>
         <source>Content-ID: %1</source>
         <translation>Content-ID: %1</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="342"/>
+        <location filename="../EMailStructureView.cpp" line="348"/>
         <source>This message has no parts to show.</source>
         <translation>Ta wiadomość nie ma części do wyświetlenia.</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="346"/>
+        <location filename="../EMailStructureView.cpp" line="352"/>
         <source>This message carries no signed section.</source>
         <translation>Ta wiadomość nie zawiera podpisanej sekcji.</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="354"/>
+        <location filename="../EMailStructureView.cpp" line="360"/>
         <source>Signature %1 covers %2 (declared %3)</source>
         <translation>Podpis %1 obejmuje %2 (zadeklarowano %3)</translation>
     </message>
     <message>
-        <location filename="../EMailStructureView.cpp" line="358"/>
+        <location filename="../EMailStructureView.cpp" line="364"/>
         <source>no algorithm</source>
         <translation>brak algorytmu</translation>
     </message>
@@ -3732,236 +4480,251 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
 <context>
     <name>EMailTransport</name>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="705"/>
+        <location filename="../EMailImapWorker.cpp" line="955"/>
         <source>That search text cannot be sent</source>
         <translation>Nie można wysłać tego tekstu wyszukiwania.</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="707"/>
         <source>A search may only contain ordinary ASCII characters, with no line breaks. Try searching for a shorter part of the word.</source>
-        <translation>Wyszukiwanie może zawierać tylko zwykłe znaki ASCII, bez znaków nowej linii. Spróbuj wyszukać krótszą część słowa.</translation>
+        <translation type="vanished">Wyszukiwanie może zawierać tylko zwykłe znaki ASCII, bez znaków nowej linii. Spróbuj wyszukać krótszą część słowa.</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="819"/>
+        <location filename="../EMailImapWorker.cpp" line="957"/>
+        <source>A search may not contain line breaks or control characters.</source>
+        <translation>Wyszukiwanie nie może zawierać znaków nowej linii ani znaków sterujących.</translation>
+    </message>
+    <message>
+        <location filename="../EMailImapWorker.cpp" line="1079"/>
+        <location filename="../EMailImapWorker.cpp" line="1174"/>
         <source>That message is no longer in this folder</source>
         <translation>Ta wiadomość nie znajduje się już w tym folderze.</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="821"/>
+        <location filename="../EMailImapWorker.cpp" line="1081"/>
         <source>It was moved or deleted after this list was loaded. Refresh the folder to see what is there now.</source>
         <translation>Została przeniesiona lub usunięta po załadowaniu tej listy. Odśwież folder, aby zobaczyć, co się w nim teraz znajduje.</translation>
     </message>
     <message>
-        <location filename="../EMailImapWorker.cpp" line="837"/>
+        <location filename="../EMailImapWorker.cpp" line="1097"/>
         <source>That message is too large to open</source>
         <translation>Ta wiadomość jest zbyt duża, aby ją otworzyć.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="87"/>
+        <location filename="../EMailNetError.cpp" line="89"/>
         <source>The server&apos;s certificate is for a different host</source>
         <translation>Certyfikat serwera dotyczy innego hosta.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="89"/>
+        <location filename="../EMailNetError.cpp" line="91"/>
         <source>The certificate the server presented does not name the host you configured. This is what an interception looks like, so the connection was refused. Check the host name for a typo.</source>
         <translation>Certyfikat przedstawiony przez serwer nie zawiera nazwy hosta, który skonfigurowano. Tak wygląda przechwycenie, dlatego połączenie zostało odrzucone. Sprawdź, czy w nazwie hosta nie ma literówki.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="100"/>
+        <location filename="../EMailNetError.cpp" line="102"/>
         <source>The server&apos;s certificate is not currently valid</source>
         <translation>Certyfikat serwera nie jest obecnie ważny.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="102"/>
+        <location filename="../EMailNetError.cpp" line="104"/>
         <source>The certificate has expired or is not valid yet. If your computer&apos;s clock is wrong, fix that first; otherwise the server&apos;s certificate needs renewing. This cannot be bypassed by trusting the certificate.</source>
         <translation>Certyfikat wygasł lub nie jest jeszcze ważny. Jeśli zegar komputera jest ustawiony nieprawidłowo, najpierw go popraw; w przeciwnym razie certyfikat serwera wymaga odnowienia. Nie można tego ominąć, ufając certyfikatowi.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="114"/>
+        <location filename="../EMailNetError.cpp" line="116"/>
         <source>The server&apos;s certificate is not trusted</source>
         <translation>Certyfikat serwera nie jest zaufany.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="116"/>
+        <location filename="../EMailNetError.cpp" line="118"/>
         <source>The certificate was not issued by an authority your system trusts. That is expected for a self-hosted server with its own certificate. You can examine it and choose to trust this exact certificate for this account.</source>
         <translation>Certyfikat nie został wydany przez urząd, któremu ufa Twój system. Jest to oczekiwane w przypadku serwera hostowanego samodzielnie z własnym certyfikatem. Możesz go obejrzeć i zdecydować się zaufać dokładnie temu certyfikatowi dla tego konta.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="127"/>
+        <location filename="../EMailNetError.cpp" line="129"/>
         <source>The server&apos;s certificate could not be read</source>
         <translation>Nie udało się odczytać certyfikatu serwera.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="129"/>
+        <location filename="../EMailNetError.cpp" line="131"/>
         <source>The certificate is of a type this application cannot verify, so the connection was refused.</source>
         <translation>Certyfikat jest typu, którego ta aplikacja nie może zweryfikować, dlatego połączenie zostało odrzucone.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="138"/>
+        <location filename="../EMailNetError.cpp" line="143"/>
+        <source>The server&apos;s certificate has been distrusted</source>
+        <translation>Certyfikat serwera został pozbawiony zaufania</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="145"/>
+        <source>Your system reports that this certificate was revoked or that it must not be trusted, so the connection was refused. This cannot be bypassed by trusting the certificate. Contact the mail provider.</source>
+        <translation>System zgłasza, że ten certyfikat został unieważniony lub że nie można mu ufać, dlatego połączenie zostało odrzucone. Nie można tego ominąć, ufając certyfikatowi. Należy skontaktować się z dostawcą poczty.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="155"/>
         <source>The server&apos;s certificate was rejected</source>
         <translation>Certyfikat serwera został odrzucony.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="140"/>
+        <location filename="../EMailNetError.cpp" line="157"/>
         <source>The certificate could not be verified, so the connection was refused.</source>
         <translation>Nie można było zweryfikować certyfikatu, dlatego połączenie zostało odrzucone.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="168"/>
+        <location filename="../EMailNetError.cpp" line="185"/>
         <source>The server rejected the sender address</source>
         <translation>Serwer odrzucił adres nadawcy.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="170"/>
+        <location filename="../EMailNetError.cpp" line="187"/>
         <source>The outgoing server would not accept mail from this address. It usually means the address does not match the account you signed in with.</source>
         <translation>Serwer poczty wychodzącej nie przyjął wiadomości z tego adresu. Zwykle oznacza to, że adres nie pasuje do konta, na które się zalogowano.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="183"/>
+        <location filename="../EMailNetError.cpp" line="200"/>
         <source>The server rejected a recipient</source>
         <translation>Serwer odrzucił odbiorcę</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="185"/>
+        <location filename="../EMailNetError.cpp" line="202"/>
         <source>The server rejected the recipient %1</source>
         <translation>Serwer odrzucił odbiorcę %1</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="191"/>
+        <location filename="../EMailNetError.cpp" line="208"/>
         <source>The message was not sent to anyone. The server refused this recipient, and sending stops at the first refusal. Correct or remove the address and send again.</source>
         <translation>Wiadomość nie została wysłana do nikogo. Serwer odrzucił tego odbiorcę, a wysyłanie zatrzymuje się przy pierwszej odmowie. Popraw lub usuń adres i wyślij ponownie.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="201"/>
+        <location filename="../EMailNetError.cpp" line="218"/>
         <source>The server rejected the message</source>
         <translation>Serwer odrzucił wiadomość</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="203"/>
+        <location filename="../EMailNetError.cpp" line="220"/>
         <source>The outgoing server accepted the sender and recipients but refused the message itself. Its reply is shown below and usually explains why, often because of a size limit or a content policy.</source>
         <translation>Serwer wychodzący zaakceptował nadawcę i odbiorców, ale odrzucił samą wiadomość. Jego odpowiedź jest pokazana poniżej i zwykle wyjaśnia dlaczego, często z powodu limitu rozmiaru lub polityki treści.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="213"/>
+        <location filename="../EMailNetError.cpp" line="230"/>
         <source>The server refused to start an encrypted connection</source>
         <translation>Serwer odmówił rozpoczęcia szyfrowanego połączenia</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="216"/>
+        <location filename="../EMailNetError.cpp" line="233"/>
         <source>The connection was closed rather than continued unencrypted. Check whether this server expects a different security setting or port.</source>
         <translation>Połączenie zostało zamknięte zamiast kontynuować bez szyfrowania. Sprawdź, czy ten serwer oczekuje innych ustawień zabezpieczeń lub portu.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="226"/>
-        <location filename="../EMailNetError.cpp" line="319"/>
+        <location filename="../EMailNetError.cpp" line="243"/>
+        <location filename="../EMailNetError.cpp" line="336"/>
         <source>Sign-in was refused</source>
         <translation>Odmowa logowania</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="227"/>
+        <location filename="../EMailNetError.cpp" line="244"/>
         <source>The server did not accept the username and password.</source>
         <translation>Serwer nie zaakceptował nazwy użytkownika i hasła.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="235"/>
-        <location filename="../EMailNetError.cpp" line="345"/>
+        <location filename="../EMailNetError.cpp" line="252"/>
+        <location filename="../EMailNetError.cpp" line="362"/>
         <source>The folder could not be opened</source>
         <translation>Nie można było otworzyć folderu</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="242"/>
+        <location filename="../EMailNetError.cpp" line="259"/>
         <source>The search could not be completed</source>
         <translation>Nie można było ukończyć wyszukiwania</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="249"/>
-        <location filename="../EMailNetError.cpp" line="354"/>
+        <location filename="../EMailNetError.cpp" line="266"/>
+        <location filename="../EMailNetError.cpp" line="371"/>
         <source>The message could not be retrieved</source>
         <translation>Nie można było pobrać wiadomości</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="255"/>
+        <location filename="../EMailNetError.cpp" line="272"/>
         <source>The server rejected a command</source>
         <translation>Serwer odrzucił polecenie.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="277"/>
+        <location filename="../EMailNetError.cpp" line="294"/>
         <source>The outcome is unknown</source>
         <translation>Wynik jest nieznany.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="288"/>
-        <location filename="../EMailNetError.cpp" line="441"/>
+        <location filename="../EMailNetError.cpp" line="305"/>
+        <location filename="../EMailNetError.cpp" line="458"/>
         <source>Stopped</source>
         <translation>Zatrzymano.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="303"/>
+        <location filename="../EMailNetError.cpp" line="320"/>
         <source>The server stopped responding</source>
         <translation>Serwer przestał odpowiadać.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="320"/>
+        <location filename="../EMailNetError.cpp" line="337"/>
         <source>The server did not accept the username and password. If this account belongs to a provider that requires signing in through its own web page, an ordinary password will not work and you will need an app-specific password instead.</source>
         <translation>Serwer nie zaakceptował nazwy użytkownika i hasła. Jeśli to konto należy do dostawcy, który wymaga logowania przez własną stronę internetową, zwykłe hasło nie zadziała i zamiast niego potrzebne będzie hasło dedykowane dla aplikacji.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="336"/>
+        <location filename="../EMailNetError.cpp" line="353"/>
         <source>The message is too large for this server</source>
         <translation>Ta wiadomość jest zbyt duża dla tego serwera.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="363"/>
+        <location filename="../EMailNetError.cpp" line="380"/>
         <source>The server sent an unexpected response</source>
         <translation>Serwer wysłał nieoczekiwaną odpowiedź.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="377"/>
+        <location filename="../EMailNetError.cpp" line="394"/>
         <source>The server could not be found</source>
         <translation>Nie udało się znaleźć serwera.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="379"/>
+        <location filename="../EMailNetError.cpp" line="396"/>
         <source>The host name did not resolve. Check it for a typo and check that this computer is online.</source>
         <translation>Nie udało się rozwiązać nazwy hosta. Sprawdź, czy nie ma w niej literówki, i sprawdź, czy ten komputer jest online.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="387"/>
+        <location filename="../EMailNetError.cpp" line="404"/>
         <source>The server could not be reached</source>
         <translation>Nie udało się połączyć z serwerem.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="389"/>
+        <location filename="../EMailNetError.cpp" line="406"/>
         <source>The host resolved but refused or ignored the connection. Check the port and security settings, and whether a firewall is in the way.</source>
         <translation>Nazwa hosta została rozwiązana, ale serwer odrzucił lub zignorował połączenie. Sprawdź port i ustawienia zabezpieczeń oraz czy nie przeszkadza zapora sieciowa.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="399"/>
+        <location filename="../EMailNetError.cpp" line="416"/>
         <source>The encrypted connection could not be established</source>
         <translation>Nie udało się nawiązać szyfrowanego połączenia.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="401"/>
+        <location filename="../EMailNetError.cpp" line="418"/>
         <source>The server and this application could not agree on how to secure the connection. A server that only offers outdated encryption will fail here, which is deliberate.</source>
         <translation>Serwer i ta aplikacja nie mogły uzgodnić sposobu zabezpieczenia połączenia. Serwer oferujący tylko przestarzałe szyfrowanie nie przejdzie tutaj, co jest zamierzone.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="419"/>
+        <location filename="../EMailNetError.cpp" line="436"/>
         <source>The operation failed</source>
         <translation>Zachowanie nie powiodło się.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="427"/>
+        <location filename="../EMailNetError.cpp" line="444"/>
         <source>%1 would not start an encrypted connection</source>
         <translation>%1 nie rozpoczęło szyfrowanego połączenia.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="430"/>
+        <location filename="../EMailNetError.cpp" line="447"/>
         <source>The connection was closed rather than continued unencrypted, so your password was never sent. Check whether this server expects a different security setting or a different port.</source>
         <translation>Połączenie zostało zamknięte zamiast kontynuować bez szyfrowania, więc Twoje hasło nigdy nie zostało wysłane. Sprawdź, czy ten serwer oczekuje innych ustawień zabezpieczeń lub innego portu.</translation>
     </message>
     <message>
-        <location filename="../EMailNetError.cpp" line="448"/>
+        <location filename="../EMailNetError.cpp" line="465"/>
         <source>Something went wrong inside this application</source>
         <translation>Coś poszło nie tak wewnątrz tej aplikacji.</translation>
     </message>
@@ -3987,62 +4750,73 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
 <context>
     <name>ModuleEMail</name>
     <message>
-        <location filename="../EMailModule.cpp" line="454"/>
+        <location filename="../EMailModule.cpp" line="367"/>
         <source>E-Mail</source>
         <translation>E-mail</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="455"/>
+        <location filename="../EMailModule.cpp" line="368"/>
         <source>E-Mail Message (*.eml);;All Files (*)</source>
         <translation>Wiadomość e-mail (*.eml);;Wszystkie pliki (*)</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="460"/>
+        <location filename="../EMailModule.cpp" line="373"/>
         <source>Mail Accounts</source>
         <translation>Konta pocztowe</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="461"/>
+        <location filename="../EMailModule.cpp" line="374"/>
         <source>mail,email,imap,smtp,account,send</source>
         <translation>mail,email,imap,smtp,account,send,poczta,konto,wyślij</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="464"/>
-        <source>IMAP Controller</source>
-        <translation>Kontroler IMAP</translation>
+        <location filename="../EMailModule.cpp" line="379"/>
+        <location filename="../EMailModule.cpp" line="1626"/>
+        <source>Mailbox</source>
+        <translation>Skrzynka pocztowa</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1626"/>
+        <location filename="../EMailModule.cpp" line="379"/>
+        <source>mail,email,inbox,imap,read</source>
+        <translation>mail,email,inbox,imap,read,poczta,skrzynka,odczyt</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1627"/>
+        <source>Read the mail of your accounts in a tab.</source>
+        <translation>Odczyt poczty z kont w karcie.</translation>
+    </message>
+    <message>
+        <source>IMAP Controller</source>
+        <translation type="vanished">Kontroler IMAP</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1605"/>
         <source>Mail Editor</source>
         <translation>Edytor poczty</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1627"/>
+        <location filename="../EMailModule.cpp" line="1606"/>
         <source>Open a new text editor for email.</source>
         <translation>Otwórz nowy edytor tekstu do wiadomości e-mail.</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1646"/>
         <source>Open IMAP Controller</source>
-        <translation>Otwórz kontroler IMAP</translation>
+        <translation type="vanished">Otwórz kontroler IMAP</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1647"/>
         <source>Open IMAP Controller Dialog</source>
-        <translation>Otwórz okno dialogowe kontrolera IMAP</translation>
+        <translation type="vanished">Otwórz okno dialogowe kontrolera IMAP</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1663"/>
         <source>No mail account</source>
-        <translation>Brak konta pocztowego</translation>
+        <translation type="vanished">Brak konta pocztowego</translation>
     </message>
     <message>
-        <location filename="../EMailModule.cpp" line="1664"/>
         <source>Configure a mail account with IMAP enabled in Settings first.</source>
-        <translation>Najpierw skonfiguruj konto pocztowe z włączonym IMAP w Ustawieniach.</translation>
+        <translation type="vanished">Najpierw skonfiguruj konto pocztowe z włączonym IMAP w Ustawieniach.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2116"/>
+        <location filename="../EMailHelper.cpp" line="2398"/>
         <source>Signed part no longer in canonical form</source>
         <translation>Podpisana część nie jest już w formie kanonicznej</translation>
     </message>
@@ -4051,17 +4825,17 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Podpisana część zawiera zakończenia linii inne niż CRLF, co nie jest formą, dla której obliczany jest podpis. Coś przepisało tę wiadomość po jej podpisaniu, zwykle program, który zmienił zakończenia linii podczas zapisywania lub kopiowania, a nie atak. Podpis nie może zostać zweryfikowany względem tych bajtów, a zaimportowanie klucza nadawcy tego nie zmieni. Do sprawdzenia potrzebna jest oryginalna, niezmodyfikowana wiadomość.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2138"/>
+        <location filename="../EMailHelper.cpp" line="2420"/>
         <source>Duplicate %1 header</source>
         <translation>Zduplikowany nagłówek %1</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2139"/>
+        <location filename="../EMailHelper.cpp" line="2421"/>
         <source>This message carries %1 copies of a header that may appear only once. Different mail programs pick different copies, so what you see here may not be what another reader sees.</source>
         <translation>Ta wiadomość zawiera %1 kopii nagłówka, który może wystąpić tylko raz. Różne programy pocztowe wybierają różne kopie, więc to, co widzisz tutaj, może nie być tym, co widzi inny czytelnik.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2152"/>
+        <location filename="../EMailHelper.cpp" line="2434"/>
         <source>Address may be disguised</source>
         <translation>Adres może być zafałszowany</translation>
     </message>
@@ -4070,7 +4844,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Domena w &quot;%1&quot; używa znaków, które mogą wyglądać jak inny, znajomy adres.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2167"/>
+        <location filename="../EMailHelper.cpp" line="2449"/>
         <source>Replies go somewhere else</source>
         <translation>Odpowiedzi trafiają gdzie indziej</translation>
     </message>
@@ -4079,57 +4853,57 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Ta wiadomość jest od &quot;%1&quot;, ale odpowiedzi byłyby wysyłane do &quot;%2&quot;, czyli innej domeny.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2023"/>
+        <location filename="../EMailHelper.cpp" line="2305"/>
         <source>On %1, %2 wrote:</source>
         <translation>Dnia %1, %2 napisał(a):</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2025"/>
+        <location filename="../EMailHelper.cpp" line="2307"/>
         <source>%1 wrote:</source>
         <translation>%1 napisał(a):</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2117"/>
+        <location filename="../EMailHelper.cpp" line="2399"/>
         <source>The signed part contains line endings that are not CRLF, which is not the form the signature was computed over. Something rewrote this message after it was signed, usually a program that changed line endings while saving or copying it, not an attack. The signature cannot verify against these bytes, and importing the sender&apos;s key will not change that. Checking it needs the original, unmodified message.</source>
         <translation>Podpisana część zawiera zakończenia linii inne niż CRLF, czyli nie w takiej formie, dla której obliczono podpis. Coś przepisało tę wiadomość po jej podpisaniu, zwykle program, który zmienił zakończenia linii podczas zapisywania lub kopiowania, a nie atak. Podpis nie może zostać zweryfikowany względem tych bajtów, a zaimportowanie klucza nadawcy tego nie zmieni. Do sprawdzenia potrzebna jest oryginalna, niezmodyfikowana wiadomość.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2153"/>
+        <location filename="../EMailHelper.cpp" line="2435"/>
         <source>The domain in &quot;%1&quot; uses characters that can be made to look like a different, familiar address.</source>
         <translation>Domena w &quot;%1&quot; używa znaków, które mogą wyglądać jak inny, znajomy adres.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2168"/>
+        <location filename="../EMailHelper.cpp" line="2450"/>
         <source>This message is from &quot;%1&quot;, but replies would be sent to &quot;%2&quot;, which is a different domain.</source>
         <translation>Ta wiadomość jest od &quot;%1&quot;, ale odpowiedzi byłyby wysyłane do &quot;%2&quot;, czyli innej domeny.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2182"/>
+        <location filename="../EMailHelper.cpp" line="2464"/>
         <source>Malformed signed section</source>
         <translation>Nieprawidłowa sekcja podpisana</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2183"/>
+        <location filename="../EMailHelper.cpp" line="2465"/>
         <source>A signed section must contain exactly two parts; this one contains %1. It may not verify, and what it covers is ambiguous.</source>
         <translation>Podpisana sekcja musi zawierać dokładnie dwie części; ta zawiera %1. Może nie zostać zweryfikowana, a to, co obejmuje, jest niejednoznaczne.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2191"/>
+        <location filename="../EMailHelper.cpp" line="2473"/>
         <source>Malformed encrypted section</source>
         <translation>Nieprawidłowa sekcja zaszyfrowana</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2192"/>
+        <location filename="../EMailHelper.cpp" line="2474"/>
         <source>An encrypted section must contain exactly two parts; this one contains %1.</source>
         <translation>Zaszyfrowana sekcja musi zawierać dokładnie dwie części; ta zawiera %1.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2204"/>
+        <location filename="../EMailHelper.cpp" line="2486"/>
         <source>Not everything is signed</source>
         <translation>Nie wszystko jest podpisane</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2262"/>
+        <location filename="../EMailHelper.cpp" line="2487"/>
         <source>%n part(s) of this message sit outside the signature. They arrived unauthenticated and could have been added or changed by anyone in the path.</source>
         <translation>
             <numerusform>%n część tej wiadomości znajduje się poza podpisem. Dotarła ona bez uwierzytelnienia i mogła zostać dodana lub zmieniona przez każdego po drodze.</numerusform>
@@ -4138,7 +4912,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2309"/>
+        <location filename="../EMailHelper.cpp" line="2534"/>
         <source>This message carries %n OpenPGP public key(s). A key arriving in a message proves nothing about who sent it: anyone can attach any key, including one they made for the name on the From line.</source>
         <translation>
             <numerusform>Ta wiadomość zawiera %n klucz publiczny OpenPGP. Klucz dołączony do wiadomości nie dowodzi niczego o jej nadawcy: każdy może dołączyć dowolny klucz, nawet taki, który utworzył dla nazwiska z pola Od.</numerusform>
@@ -4147,7 +4921,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2319"/>
+        <location filename="../EMailHelper.cpp" line="2544"/>
         <source>This message carries %n signature file(s) that are not part of its own signed structure. Opening the message does not check them; they sign something else.</source>
         <translation>
             <numerusform>Ta wiadomość zawiera %n plik z podpisem, który nie jest częścią jej własnej podpisanej struktury. Otwarcie wiadomości nie sprawdza go; podpisuje on coś innego.</numerusform>
@@ -4156,7 +4930,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2331"/>
+        <location filename="../EMailHelper.cpp" line="2556"/>
         <source>This message carries a Bcc header naming %n recipient(s). Anyone who received it can see who was blind-copied.</source>
         <translation>
             <numerusform>Ta wiadomość zawiera nagłówek Bcc wskazujący %n odbiorcę. Każdy, kto ją otrzymał, może zobaczyć, kto został umieszczony w ukrytej kopii.</numerusform>
@@ -4165,7 +4939,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2365"/>
+        <location filename="../EMailHelper.cpp" line="2590"/>
         <source>%n part(s) of this message would go out without the signature covering them.</source>
         <translation>
             <numerusform>%n część tej wiadomości zostałaby wysłana bez objęcia jej podpisem.</numerusform>
@@ -4174,12 +4948,12 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2388"/>
+        <location filename="../EMailHelper.cpp" line="2613"/>
         <source>Blind recipients may be identifiable</source>
         <translation>Ukryci odbiorcy mogą zostać zidentyfikowani</translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2389"/>
+        <location filename="../EMailHelper.cpp" line="2614"/>
         <source>This message is encrypted and has %n blind recipient(s). An encrypted message lists the key ID of every key it was encrypted to, and every recipient can read that list. If a blind recipient&apos;s key was used, everyone who receives the message can tell they got it.</source>
         <translation>
             <numerusform>Ta wiadomość jest zaszyfrowana i ma %n ukrytego odbiorcę. Zaszyfrowana wiadomość zawiera listę identyfikatorów kluczy, dla których została zaszyfrowana, a każdy odbiorca może tę listę odczytać. Jeśli użyto klucza ukrytego odbiorcy, każdy, kto otrzyma wiadomość, może rozpoznać, że dotarła ona także do tej osoby.</numerusform>
@@ -4188,7 +4962,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../EMailHelper.cpp" line="2398"/>
+        <location filename="../EMailHelper.cpp" line="2623"/>
         <source>%n blind recipient(s) will receive this message without appearing anywhere in it.</source>
         <translation>
             <numerusform>%n ukryty odbiorca otrzyma tę wiadomość, nie pojawiając się w niej w żadnym miejscu.</numerusform>
@@ -4201,17 +4975,17 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Liczba części tej wiadomości poza podpisem: %1. Dotarły one bez uwierzytelnienia i mogły zostać dodane lub zmienione przez każdego po drodze.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2219"/>
+        <location filename="../EMailHelper.cpp" line="2501"/>
         <source>Signature covers the encrypted data only</source>
         <translation>Podpis obejmuje tylko zaszyfrowane dane.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2220"/>
+        <location filename="../EMailHelper.cpp" line="2502"/>
         <source>This signature was made over the encrypted block, not over the message inside it. It shows who sent the ciphertext along; it does not say who wrote what you are reading, and anyone could have signed a copy of this same block.</source>
         <translation>Podpis ten został złożony na zaszyfrowanym bloku, a nie na wiadomości w nim zawartej. Pokazuje, kto przesłał szyfrogram; nie mówi, kto napisał to, co czytasz, a każdy mógł podpisać kopię tego samego bloku.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2251"/>
+        <location filename="../EMailHelper.cpp" line="2533"/>
         <source>Public key attached</source>
         <translation>Dołączono klucz publiczny</translation>
     </message>
@@ -4220,7 +4994,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Liczba kluczy publicznych OpenPGP w tei wiadomości: %1. Klucz dołączony do wiadomości nie dowodzi niczego o jej nadawcy: każdy może dołączyć dowolny klucz, nawet taki, który utworzył dla nazwiska z pola Od.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2261"/>
+        <location filename="../EMailHelper.cpp" line="2543"/>
         <source>Detached signature attached</source>
         <translation>Dołączono odrębny podpis</translation>
     </message>
@@ -4229,7 +5003,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Liczba plików z podpisami: %1. Otwarcie wiadomości nie sprawdza ich; podpisują one coś innego.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2272"/>
+        <location filename="../EMailHelper.cpp" line="2555"/>
         <source>Blind recipients are visible</source>
         <translation>Ukryci odbiorcy są widoczni</translation>
     </message>
@@ -4238,17 +5012,17 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Liczba odbiorców wskazanych w nagłówku Bcc: %1. Każdy, kto otrzymał tę wiadomość, może zobaczyć, kto został umieszczony w ukrytej kopii.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2289"/>
+        <location filename="../EMailHelper.cpp" line="2572"/>
         <source>Nothing is signed</source>
         <translation>Nic nie jest podpisane</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2290"/>
+        <location filename="../EMailHelper.cpp" line="2573"/>
         <source>This message carries no signature, so the recipient cannot tell that it came from you or that it arrived unchanged.</source>
         <translation>Ta wiadomość nie zawiera żadnego podpisu, więc odbiorca nie może stwierdzić, że pochodzi od Ciebie ani że dotarła bez zmiań.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2306"/>
+        <location filename="../EMailHelper.cpp" line="2589"/>
         <source>Some parts are not signed</source>
         <translation>Niektóre części nie są podpisane.</translation>
     </message>
@@ -4257,7 +5031,7 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Liczba części tej wiadomości, które zostaną wysłane bez objęcia podpisem: %1.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2316"/>
+        <location filename="../EMailHelper.cpp" line="2622"/>
         <source>Blind recipients</source>
         <translation>Ukryci odbiorcy</translation>
     </message>
@@ -4266,22 +5040,22 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Ukryci odbiorcy zostaną uwzględnieni w szyfrowaniu, ale nie pojawią się w żadnym miejscu wiadomości. Liczba: %1.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2324"/>
+        <location filename="../EMailHelper.cpp" line="2631"/>
         <source>Bcc header present</source>
         <translation>Obecny nagłówek Bcc</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2325"/>
+        <location filename="../EMailHelper.cpp" line="2632"/>
         <source>This message carries a Bcc header. Sending it would tell every recipient who was blind-copied.</source>
         <translation>Ta wiadomość zawiera nagłówek Bcc. Jej wysłanie ujawni każdemu odbiorcy, kto był w kopii ukrytej.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2333"/>
+        <location filename="../EMailHelper.cpp" line="2640"/>
         <source>Recipient may be disguised</source>
         <translation>Odbiorca może być podszyty</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2334"/>
+        <location filename="../EMailHelper.cpp" line="2641"/>
         <source>The domain in &quot;%1&quot; uses characters that can be made to look like a different address. Check it before sending.</source>
         <translation>Domena w &quot;%1&quot; używa znaków, które mogą wyglądać jak inny adres. Sprawdź ją przed wysłaniem.</translation>
     </message>
@@ -4290,32 +5064,32 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <translation type="vanished">Domena w &quot;%1&quot; używa znaków, które mogą wyglądać jak inny adres. Sprawdź ją przed wysłaniem.</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2341"/>
+        <location filename="../EMailHelper.cpp" line="2648"/>
         <source>No recipients</source>
         <translation>Brak odbiorców</translation>
     </message>
     <message>
-        <location filename="../EMailHelper.cpp" line="2342"/>
+        <location filename="../EMailHelper.cpp" line="2649"/>
         <source>This message is not addressed to anyone.</source>
         <translation>Ta wiadomość nie jest zaadresowana do nikogo.</translation>
     </message>
     <message>
-        <location filename="../EMailTlsSetup.cpp" line="197"/>
+        <location filename="../EMailTlsSetup.cpp" line="362"/>
         <source>Issued by: %1</source>
         <translation>Wystawione przez: %1</translation>
     </message>
     <message>
-        <location filename="../EMailTlsSetup.cpp" line="198"/>
+        <location filename="../EMailTlsSetup.cpp" line="363"/>
         <source>Valid for: %1</source>
         <translation>Ważne dla: %1</translation>
     </message>
     <message>
-        <location filename="../EMailTlsSetup.cpp" line="199"/>
+        <location filename="../EMailTlsSetup.cpp" line="364"/>
         <source>NOT valid for %1: it names a different host</source>
         <translation>NIEWAŻNY dla %1: wskazuje inny host</translation>
     </message>
     <message>
-        <location filename="../EMailTlsSetup.cpp" line="202"/>
+        <location filename="../EMailTlsSetup.cpp" line="367"/>
         <source>Valid from %1 to %2</source>
         <translation>Ważny od %1 do %2</translation>
     </message>
