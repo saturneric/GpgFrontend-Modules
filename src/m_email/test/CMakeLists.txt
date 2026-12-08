@@ -118,7 +118,11 @@ add_executable(gf_mod_email_net_test
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailHelper.cpp
   # The Mailbox's search line, parsed and mapped to SEARCH keys.
   EMailSearchQueryTest.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSearchQuery.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSearchQuery.cpp
+  # Which tab holds which mailbox message, and the jobs a tab asks of the
+  # mailbox: saving a draft, tidying up after a send.
+  EMailTabRegistryTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailTabRegistry.cpp)
 
 target_include_directories(gf_mod_email_net_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
