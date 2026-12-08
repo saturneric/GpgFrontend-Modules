@@ -30,15 +30,19 @@
 
 #include <GFModule.h>
 
+#include <QDateTime>
 #include <QHash>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QWidget>
 #include <memory>
+#include <optional>
 #include <vector>
 
+#include "EMailAccountModel.h"
 #include "EMailModel.h"
 #include "EMailOutgoing.h"
+#include "EMailTabRegistry.h"
 
 class QLineEdit;
 class QPlainTextEdit;
@@ -340,8 +344,20 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   void slot_remove_protection_layer();
   /// Freezes the message and opens the send dialog. Reads the document only.
   void slot_send_message();
+  /// Puts the message as it is now in the account's Drafts folder, in place
+  /// of the copy this tab saved there before.
+  void slot_save_draft();
 
  private:
+  /// The line above the message saying where it is in the Mailbox.
+  auto build_origin_bar() -> QWidget*;
+  void refresh_origin_bar();
+  /// The account Save Draft writes to: the one the tab came from, else the
+  /// one the message is from, else the default.
+  [[nodiscard]] auto draft_account() const -> std::optional<MailAccountConfig>;
+  /// The message as Save Draft stores it; changes nothing about the tab.
+  auto draft_bytes() -> QByteArray;
+
   /// Rebuilds the attachment table from `message_`.
   void refresh_attachments();
   /// Shows and enables the attachment row from EMailAttachmentBar().
@@ -595,6 +611,12 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// may be submitted verbatim; bytes our own serializer wrote carry nothing
   /// worth preserving, and reusing them costs the message its Message-ID.
   bool source_is_original_{false};
+  /// Where the message came from in the Mailbox, and what it answers.
+  std::optional<EMailTabOrigin> origin_;
+  /// When this tab last saved its draft to the mailbox.
+  QDateTime draft_saved_at_;
+  QString draft_note_;
+  bool saving_draft_{false};
 
   QLineEdit* from_edit_{};
   QLineEdit* to_edit_{};
@@ -624,6 +646,10 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   QAction* details_act_{};
   /// The Read-only lock; its state is shown by read_only_label_.
   QAction* forensic_act_{};
+  QAction* save_draft_act_{};
+  QWidget* origin_bar_{};
+  QLabel* origin_text_{};
+  QLabel* origin_link_{};
   /// The row's buttons for those commands (see EMailActionBar()).
   QToolButton* reply_button_{};
   QToolButton* reply_all_button_{};

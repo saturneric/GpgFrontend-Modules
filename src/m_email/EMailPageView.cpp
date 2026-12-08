@@ -78,8 +78,11 @@
 #include "EMailAccountStore.h"
 #include "EMailBasicGpgOpera.h"
 #include "EMailBodyView.h"
+#include "EMailCredentialStore.h"
 #include "EMailHeaderView.h"
 #include "EMailHelper.h"
+#include "EMailMailboxTask.h"
+#include "EMailMailboxView.h"
 #include "EMailModule.h"
 #include "EMailSecurityView.h"
 #include "EMailSendDialog.h"
@@ -371,6 +374,20 @@ EMailPageView::EMailPageView(QWidget* parent) : QWidget(parent) {
             if (kOps.contains(op)) RequestCrypto(kOps.value(op));
           });
 
+  // Another tab or the send dialog changed what this tab is linked to.
+  connect(EMailTabRegistry::Instance(), &EMailTabRegistry::SignalChanged, this,
+          [this]() {
+            if (!origin_) return;
+            auto now = EMailTabRegistry::Instance()->OriginOf(this);
+            if (!now) return;
+            if (!now->is_draft && origin_->is_draft) {
+              draft_saved_at_ = {};
+              draft_note_.clear();
+            }
+            origin_ = std::move(now);
+            refresh_origin_bar();
+          });
+
   build_ui();
   // Files can be dropped anywhere on the message to attach them, which is
   // what people try before they look for a button.
@@ -388,6 +405,8 @@ void EMailPageView::build_ui() {
   // about the message -- its structure, its signatures, its headers -- is
   // inspection rather than content, so it is reached through a window of its
   // own instead of taking a place beside the message itself.
+  // Where the message is in the Mailbox, when it came from there.
+  outer->addWidget(build_origin_bar());
   message_surface_ = build_message_surface();
   outer->addWidget(message_surface_, 1);
 
@@ -747,6 +766,15 @@ auto EMailPageView::build_message_surface() -> QWidget* {
          "Forward still work and produce new messages."),
       QKeySequence());
   forensic_act_->setCheckable(true);
+  save_draft_act_ = make_command(
+      u"document-save"_s, ":/icons/save.png", tr("Save Draft to Mailbox"),
+      tr("Keep the message as it is now in the Drafts folder of a mail "
+         "account, in place of the copy saved there before. The server "
+         "stores what the message holds: encrypt it first to keep it "
+         "unreadable there."),
+      QKeySequence());
+  connect(save_draft_act_, &QAction::triggered, this,
+          &EMailPageView::slot_save_draft);
 
   connect(reply_act_, &QAction::triggered, this, [this]() {
     slot_derive_message(static_cast<int>(EMailReplyMode::kREPLY));
@@ -794,6 +822,7 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   more_menu_->setToolTipsVisible(true);
   more_answer_separator_ = more_menu_->addSeparator();
   more_menu_->addAction(details_act_);
+  more_menu_->addAction(save_draft_act_);
   more_lock_separator_ = more_menu_->addSeparator();
   more_menu_->addAction(forensic_act_);
 
@@ -1409,6 +1438,27 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
     loaded_without_id_ = message_.message_id.trimmed().isEmpty();
   }
 
+  // Opened from the Mailbox, or written from it: the tab says where it
+  // belongs. A draft from the Drafts folder is a message being written, not
+  // one received, whatever its bytes look like.
+  if (auto origin = EMailTabRegistry::Instance()->Claim(
+          this, is_eml ? message_.message_id : QString())) {
+    origin_ = std::move(origin);
+    if (!same_document && origin_->is_draft) {
+      document_is_received_ = false;
+      source_is_original_ = false;
+    }
+    // Checked already, beside the list. The answer is applied as a fresh one
+    // would be, so a payload about other bytes is turned down there.
+    if (!same_document && !origin_->verification.isEmpty()) {
+      const auto verification = std::exchange(origin_->verification, {});
+      QTimer::singleShot(0, this, [self = QPointer(this), verification]() {
+        if (self) self->ApplyVerificationResult(verification);
+      });
+    }
+  }
+  refresh_origin_bar();
+
   refresh_fields();
   refresh_attachments();
   refresh_structure();
@@ -1719,6 +1769,19 @@ void EMailPageView::slot_derive_message(int mode) {
   // The Host opens the tab; a document of type "email" gets a view of this
   // same kind, which loads the message. It is a draft nobody has saved, and
   // the tab says so.
+  // Written with the account this message came in on; a reply remembers
+  // what it answers, so sending it marks that message answered.
+  if (origin_) {
+    EMailTabOrigin compose;
+    compose.account_id = origin_->account_id;
+    if (static_cast<EMailReplyMode>(mode) != EMailReplyMode::kFORWARD &&
+        origin_->message.IsValid() && !origin_->is_draft) {
+      compose.reply_to = origin_->message;
+      compose.reply_where = origin_->where;
+    }
+    EMailTabRegistry::Instance()->Expect(compose);
+  }
+
   QPointer<EMailPageView> guard(this);
   Commands().Invoke<gf::cmd::host::DocumentOpen>(
       {u"email"_s, title, QString(),
@@ -3025,6 +3088,11 @@ void EMailPageView::apply_action_bar() {
   attachments_button_->setVisible(s.attachments_menu_visible);
 
   details_act_->setVisible(s.more_details);
+  // Only a message being written is a draft; only an account with a
+  // mailbox has a Drafts folder.
+  save_draft_act_->setVisible(s.send_visible && !forensic_ &&
+                              !EMailAccountStore::ImapAccounts().isEmpty());
+  save_draft_act_->setEnabled(!saving_draft_);
   // Each command is in one of two places, on the row or in More, and its
   // shortcut works in both. Moved by taking the entry out of the menu rather
   // than by hiding the action: a hidden action's shortcut stops working too.
@@ -3143,6 +3211,13 @@ void EMailPageView::slot_send_message() {
   // user never learned whether the message had gone out.
   auto* dialog = new EMailSendDialog(message, window());
   dialog->setAttribute(Qt::WA_DeleteOnClose);
+  // Once it has gone: its draft is not needed any more, and the message it
+  // answers has been answered.
+  if (origin_) {
+    dialog->SetFollowUps(
+        origin_->is_draft ? origin_->message : EMailMailboxRef{},
+        origin_->reply_to);
+  }
   dialog->show();
 }
 
@@ -3700,6 +3775,189 @@ void EMailPageView::save_attachments(const QList<EMailAttachment>& chosen) {
 }
 
 // --- gf::ui::DocumentWidget ------------------------------------------------
+
+auto EMailPageView::build_origin_bar() -> QWidget* {
+  origin_bar_ = new QWidget(this);
+  auto* row = new QHBoxLayout(origin_bar_);
+  row->setContentsMargins(2, 0, 2, 0);
+  row->setSpacing(8);
+
+  auto* icon = new QLabel(origin_bar_);
+  icon->setPixmap(QIcon(":/icons/inbox.png").pixmap(16, 16));
+  row->addWidget(icon);
+
+  origin_text_ = new QLabel(origin_bar_);
+  origin_text_->setTextFormat(Qt::PlainText);
+  row->addWidget(origin_text_);
+
+  origin_link_ = new QLabel(origin_bar_);
+  origin_link_->setTextFormat(Qt::RichText);
+  origin_link_->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
+                                        Qt::LinksAccessibleByKeyboard);
+  connect(origin_link_, &QLabel::linkActivated, this, [this]() {
+    if (!origin_) return;
+    EMailMailboxShowMessage(origin_->message.IsValid() ? origin_->message
+                                                       : origin_->reply_to);
+  });
+  row->addWidget(origin_link_);
+  row->addStretch();
+
+  origin_bar_->setVisible(false);
+  return origin_bar_;
+}
+
+void EMailPageView::refresh_origin_bar() {
+  if (origin_bar_ == nullptr) return;
+  const auto link = [](const QString& text) {
+    return u"<a href=\"#\">"_s + text.toHtmlEscaped() + u"</a>"_s;
+  };
+
+  QString text;
+  QString link_text;
+  if (origin_ && origin_->message.IsValid()) {
+    if (!origin_->is_draft) {
+      text = tr("In %1").arg(origin_->where);
+    } else if (draft_saved_at_.isValid()) {
+      text = tr("Draft saved in %1 at %2")
+                 .arg(origin_->where, QLocale().toString(draft_saved_at_.time(),
+                                                         QLocale::ShortFormat));
+    } else {
+      text = tr("Draft in %1").arg(origin_->where);
+    }
+    link_text = tr("Show in Mailbox");
+  } else if (origin_ && origin_->reply_to.IsValid()) {
+    text = tr("Reply to a message in %1").arg(origin_->reply_where);
+    link_text = tr("Show the Original");
+  } else if (origin_ && draft_saved_at_.isValid()) {
+    // Saved, but the server did not say where it put it.
+    text = tr("Draft saved in %1 at %2")
+               .arg(origin_->where, QLocale().toString(draft_saved_at_.time(),
+                                                       QLocale::ShortFormat));
+  }
+  if (!draft_note_.isEmpty() && !text.isEmpty()) {
+    // The translator decides how the note joins the line.
+    text = tr("%1 · %2",
+              "where the draft is, then what became of the earlier "
+              "copy")
+               .arg(text, draft_note_);
+  }
+
+  origin_text_->setText(text);
+  origin_link_->setText(link_text.isEmpty() ? QString() : link(link_text));
+  origin_link_->setVisible(!link_text.isEmpty());
+  origin_bar_->setVisible(!text.isEmpty());
+}
+
+auto EMailPageView::draft_account() const -> std::optional<MailAccountConfig> {
+  const auto accounts = EMailAccountStore::ImapAccounts();
+  if (accounts.isEmpty()) return std::nullopt;
+
+  if (origin_ && !origin_->account_id.isEmpty()) {
+    for (const auto& account : accounts) {
+      if (account.id == origin_->account_id) return account;
+    }
+  }
+  QString name;
+  QString address;
+  ParseEmailString(from_edit_ != nullptr ? from_edit_->text() : message_.from,
+                   name, address);
+  for (const auto& account : accounts) {
+    if (!address.isEmpty() &&
+        account.address.compare(address, Qt::CaseInsensitive) == 0) {
+      return account;
+    }
+  }
+  const auto preferred = EMailAccountStore::DefaultAccount();
+  for (const auto& account : accounts) {
+    if (account.id == preferred.id) return account;
+  }
+  return accounts.front();
+}
+
+auto EMailPageView::draft_bytes() -> QByteArray {
+  if (!pending_replacement_.isEmpty()) return pending_replacement_;
+  if (!dirty_ && !last_source_.isEmpty()) return last_source_;
+  // Built as SaveToSource() would, without becoming what the tab holds: the
+  // Host still has to collect the edits as it always does.
+  collect_fields();
+  QByteArray eml;
+  if (BuildMimeEML(message_, message_.body, message_.attachments, eml) != 0) {
+    return {};
+  }
+  return eml;
+}
+
+void EMailPageView::slot_save_draft() {
+  if (saving_draft_ || forensic_) return;
+  const auto account = draft_account();
+  if (!account) return;
+
+  auto password = EMailCredentialStore::Load(account->id);
+  if (!password || password->IsEmpty()) {
+    QMessageBox::warning(
+        this, tr("Draft Not Saved"),
+        tr("No password is stored for %1. Set one in Settings, under Mail "
+           "Accounts.")
+            .arg(account->Label()));
+    return;
+  }
+
+  auto eml = draft_bytes();
+  if (eml.isEmpty()) {
+    QMessageBox::warning(this, tr("Draft Not Saved"),
+                         tr("The message could not be assembled."));
+    return;
+  }
+  const auto message_id = MailExtractMessageId(eml);
+  // Only the copy this tab saved, or opened from Drafts, is replaced.
+  const auto replace =
+      origin_ && origin_->is_draft ? origin_->message : EMailMailboxRef{};
+
+  saving_draft_ = true;
+  save_draft_act_->setEnabled(false);
+  const auto label =
+      account->Label().isEmpty() ? account->imap.host : account->Label();
+  const auto account_id = account->id;
+  EMailMailboxTask::SaveDraft(
+      *account, std::move(password), eml, message_id, replace, this,
+      [this, label, account_id, message_id,
+       replace](const EMailMailboxTask::Result& result) {
+        saving_draft_ = false;
+        save_draft_act_->setEnabled(true);
+        if (!result.ok) {
+          QMessageBox::warning(this, tr("Draft Not Saved"), result.error.title);
+          return;
+        }
+
+        auto origin = origin_.value_or(EMailTabOrigin{});
+        const auto& saved = result.saved;
+        origin.account_id = account_id;
+        origin.message = saved.uid != 0
+                             ? EMailMailboxRef{account_id, saved.folder,
+                                               saved.uid, saved.uid_validity}
+                             : EMailMailboxRef{};
+        origin.message_id = message_id;
+        origin.is_draft = saved.uid != 0;
+        origin.where = saved.folder.section(u'/', -1) + u" · "_s + label;
+        origin_ = origin;
+        EMailTabRegistry::Instance()->SetOrigin(this, origin_);
+
+        draft_saved_at_ = QDateTime::currentDateTime();
+        draft_note_.clear();
+        if (saved.replaced == EMailDraftSaved::Replaced::kMARKED_DELETED) {
+          draft_note_ = tr("the earlier copy is marked deleted");
+        } else if (saved.replaced == EMailDraftSaved::Replaced::kKEPT) {
+          draft_note_ = tr("the earlier copy was kept");
+        }
+        refresh_origin_bar();
+
+        EMailMailboxNotifyChanged(account_id, saved.folder);
+        if (replace.IsValid() && replace.folder != saved.folder) {
+          EMailMailboxNotifyChanged(account_id, replace.folder);
+        }
+      });
+  eml.fill('\0');
+}
 
 void EMailPageView::Load(const QByteArray& bytes) { LoadFromSource(bytes); }
 

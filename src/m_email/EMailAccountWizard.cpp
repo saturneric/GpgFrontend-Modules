@@ -130,12 +130,13 @@ auto RegionHeading(const QString& title, QPushButton* action, QWidget* parent)
 
 EMailAccountWizard::EMailAccountWizard(QString id,
                                        QList<MailAccountConfig> existing,
-                                       QWidget* parent)
+                                       QWidget* parent, bool saves_on_finish)
     : EMailWizard("account_wizard", tr("Add Account"),
                   {tr("Account"), tr("Servers"), tr("Check"), tr("Review")},
                   parent),
       id_(std::move(id)),
       existing_(std::move(existing)),
+      saves_on_finish_(saves_on_finish),
       lookup_(new EMailServerLookup(this)),
       probe_(new EMailAccountProbe(this)) {
   setWindowTitle(tr("Add Mail Account"));
@@ -548,7 +549,9 @@ void EMailAccountWizard::build_check_page() {
 void EMailAccountWizard::build_review_page() {
   review_page_ = AddStep(
       Step(MailSetupStep::kREVIEW), tr("Review"),
-      tr("Nothing is saved until you press OK in the Settings window."));
+      saves_on_finish_
+          ? tr("The account is saved when you press Add Account.")
+          : tr("Nothing is saved until you press OK in the Settings window."));
   auto* body = review_page_->body;
 
   review_rows_ = new EMailSummaryRows(review_page_);

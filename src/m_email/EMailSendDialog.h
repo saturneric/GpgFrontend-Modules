@@ -35,6 +35,7 @@
 #include "EMailImapWorker.h"
 #include "EMailOutgoing.h"
 #include "EMailSmtpWorker.h"
+#include "EMailTabRegistry.h"
 
 class QComboBox;
 class QFrame;
@@ -69,6 +70,12 @@ class EMailSendDialog : public QDialog {
 
   static auto HasUsableAccount() -> bool;
 
+  /// What to tidy up in the mailbox once the message has gone: the draft it
+  /// was saved as, and the message it answers. Done only when it is sent
+  /// from the account both belong to; either may be invalid.
+  void SetFollowUps(const EMailMailboxRef& draft,
+                    const EMailMailboxRef& answered);
+
  private slots:
   void slot_send();
   void slot_stop_confirming();
@@ -92,6 +99,8 @@ class EMailSendDialog : public QDialog {
   void stop_workers();
   /// File a copy in Sent, after the send is already reported as done.
   void begin_sent_copy();
+  /// Removes the draft and marks the original answered; see SetFollowUps.
+  void begin_follow_ups();
   void refresh_result();
   /// Re-reads the selected account and says, before anything is sent, whether
   /// it can send at all.
@@ -129,6 +138,8 @@ class EMailSendDialog : public QDialog {
 
  private:
   EMailOutgoingMessage message_;
+  EMailMailboxRef follow_draft_;
+  EMailMailboxRef follow_answered_;
   QList<MailAccountConfig> accounts_;
   EMailSendReceipt receipt_;
 

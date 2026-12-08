@@ -33,7 +33,7 @@
 
 #include "EMailAccountSettingsPage.h"
 #include "EMailAccountStore.h"
-#include "EMailImapController.h"
+#include "EMailMailboxView.h"
 #include "EMailSecret.h"
 #include "EMailSendDialog.h"
 #include "GFModuleIdentity.h"
@@ -315,6 +315,9 @@ auto BuildResultCardsParam(
 
 /// Identifier of the settings page this module owns.
 namespace {
+auto OpenRawAsEMailDocument(const QByteArray& raw, const QString& title,
+                            QObject* receiver,
+                            std::function<void(qint64)> on_opened) -> bool;
 auto OpenRawAsEMailTab(const QByteArray& raw, const QString& title) -> bool;
 auto TitleForImported(const QByteArray& raw) -> QString;
 }  // namespace
@@ -337,6 +340,11 @@ auto OnActivate() -> GFResult {
   qRegisterMetaType<EMailMessageSummary>("EMailMessageSummary");
   qRegisterMetaType<EMailMessagePage>("EMailMessagePage");
   qRegisterMetaType<EMailFolderValidators>("EMailFolderValidators");
+  qRegisterMetaType<EMailFlag>("EMailFlag");
+  qRegisterMetaType<EMailDraftSaved>("EMailDraftSaved");
+  qRegisterMetaType<EMailDraftSaved::Replaced>("EMailDraftSaved::Replaced");
+  qRegisterMetaType<EMailSearchQuery>("EMailSearchQuery");
+  qRegisterMetaType<QList<quint64>>("QList<quint64>");
   qRegisterMetaType<EMailOutgoingMessage>("EMailOutgoingMessage");
   qRegisterMetaType<EMailSendReceipt>("EMailSendReceipt");
   // Crosses a thread boundary as a queued signal argument, so it has to be
@@ -352,7 +360,7 @@ auto OnActivate() -> GFResult {
   // The module's own widgets, which ui/main.lua mounts: the message view of
   // an e-mail document (one per tab; the Host owns the page, its document
   // and the raw source beside it), the mail accounts settings page, and the
-  // IMAP controller dialog. Presentation is untranslated: the Host
+  // Mailbox page. Presentation is untranslated: the Host
   // translates it when shown, after the module translators are installed.
   const bool editor = gf::ui::RegisterNativeWidgetFactory<EMailPageView>(
       "editor",
@@ -365,20 +373,14 @@ auto OnActivate() -> GFResult {
       {GTrC::Noop("Mail Accounts"),
        GTrC::Noop("mail,email,imap,smtp,account,send"), "", "", "", 0, 0},
       [](const QCborMap& /*args*/) { return new EMailAccountSettingsPage(); });
-  const bool imap = gf::ui::RegisterNativeWidget<EMailImapController>(
-      "imap", {GTrC::Noop("IMAP Controller"), "", "", "", "", 1100, 720},
-      [](const QCborMap& /*args*/) {
-        auto* controller = new EMailImapController();
-        // The narrow boundary: raw bytes in, a document out. The controller
-        // never touches a tab itself.
-        QObject::connect(controller, &EMailImapController::SignalMessageChosen,
-                         controller, [](const QByteArray& raw) {
-                           OpenRawAsEMailTab(raw, TitleForImported(raw));
-                         });
-        return controller;
-      });
+  // The Mailbox: a page in the main window's tabs, one per profile.
+  const bool mailbox = gf::ui::RegisterNativeWidget<EMailMailboxView>(
+      "mailbox",
+      {GTrC::Noop("Mailbox"), GTrC::Noop("mail,email,inbox,imap,read"), "", "",
+       ":/icons/inbox.png", 0, 0},
+      [](const QCborMap& /*args*/) { return new EMailMailboxView(); });
 
-  return editor && settings && imap
+  return editor && settings && mailbox
              ? GFResult::Ok()
              : GFResult::Fail("the mail widgets were not registered");
 }
@@ -471,59 +473,22 @@ auto EMailConfirmSend(QWidget* parent, const EMailExportCheck& check) -> bool {
 namespace {
 
 auto ErrorHelper(int ret, const QString& err) -> QString {
+  // Plain sentences: the report shows this as the reason, word for word, and
+  // nothing there renders markup.
   if (ret == -2) {
-    auto info =
-        QApplication::translate(
-            "EMailModule",
-            "# EML Data Error\n\n"
-            "The provided EML data does not conform to RFC 3156 standards "
-            "and cannot be processed.\n\n"
-            "**Details:** %1\n\n"
-            "### What is EML Data?\n"
-            "EML is a file format for representing email messages, "
-            "typically "
-            "including headers, body text, attachments, and metadata. "
-            "Complete and properly structured EML data is required for "
-            "validation.\n\n"
-            "### Suggested Solutions\n"
-            "1. Verify the EML data is complete and matches the structure "
-            "outlined in RFC 3156.\n"
-            "2. Refer to the official documentation for the EML structure: "
-            "%2\n\n"
-            "After correcting the EML data, try the operation again.")
-            .arg(err)
-            .arg("https://www.rfc-editor.org/rfc/rfc3156.txt");
-
-    return info;
+    return QApplication::translate(
+               "EMailModule",
+               "This message is not laid out the way an OpenPGP e-mail must "
+               "be (RFC 3156), so it cannot be processed. %1")
+        .arg(err)
+        .trimmed();
   }
-
-  auto error_message =
-      QApplication::translate(
-          "EMailModule",
-          "# Email Operation Error\n\n"
-          "An error occurred during the email operation. The process "
-          "could not be completed.\n\n"
-          "**Details:**\n"
-          "- **Error Code:** %1\n"
-          "- **Error Message:** %2\n\n"
-          "### Possible Causes\n"
-          "1. The email data may be incomplete or corrupted.\n"
-          "2. The selected GPG key does not have the necessary "
-          "permissions.\n"
-          "3. Issues in the GPG environment or configuration.\n\n"
-          "### Suggested Solutions\n"
-          "1. Ensure the email data is complete and follows the expected "
-          "format.\n"
-          "2. Verify the GPG key has the required access permissions.\n"
-          "3. Check your GPG environment and configuration settings.\n"
-          "4. Review the error details above or application logs for "
-          "further troubleshooting.\n\n"
-          "If the issue persists, consider seeking technical support or "
-          "consulting the documentation.")
-          .arg(ret)
-          .arg(err);
-
-  return error_message;
+  return QApplication::translate(
+             "EMailModule",
+             "The e-mail operation could not be completed. %1 (code %2)")
+      .arg(err)
+      .arg(ret)
+      .simplified();
 }
 
 /// Answers a step that failed before GnuPG could explain it: the document
@@ -558,6 +523,7 @@ auto OnKeyDatabaseRefreshDone(const GFEvent& event) -> GFEventResult {
   // work their signatures out again rather than keeping
   // the stale verdict.
   EMailNotifyKeyringChanged();
+  EMailMailboxNotifyKeyringChanged();
   return GFEventResult::Ok();
 }
 
@@ -573,15 +539,33 @@ namespace {
  *
  * Must run on the GUI thread.
  */
-auto OpenRawAsEMailTab(const QByteArray& raw, const QString& title) -> bool {
+auto OpenRawAsEMailDocument(const QByteArray& raw, const QString& title,
+                            QObject* receiver,
+                            std::function<void(qint64)> on_opened) -> bool {
   // Bytes, as a Blob: the Host records which line endings the message
   // arrived with, and a PGP/MIME signature covers the exact octets.
+  const gf::cmd::host::DocumentOpen::Args args{
+      u"email"_s,
+      title,
+      QString(),
+      gf::cmd::MakeBlob(raw.constData(), static_cast<size_t>(raw.size())),
+      false,
+      false};
+  if (!on_opened) {
+    return Commands().Invoke<gf::cmd::host::DocumentOpen>(args).Ok();
+  }
   return Commands()
       .Invoke<gf::cmd::host::DocumentOpen>(
-          {u"email"_s, title, QString(),
-           gf::cmd::MakeBlob(raw.constData(), static_cast<size_t>(raw.size())),
-           false, false})
+          args, receiver,
+          [on_opened = std::move(on_opened)](
+              const gf::cmd::Outcome<gf::cmd::host::DocumentOpen::Result>& r) {
+            on_opened(r.Ok() ? r.value.document_id : 0);
+          })
       .Ok();
+}
+
+auto OpenRawAsEMailTab(const QByteArray& raw, const QString& title) -> bool {
+  return OpenRawAsEMailDocument(raw, title, nullptr, {});
 }
 
 /// A tab title for an imported message: its subject, or a neutral fallback.
@@ -602,6 +586,25 @@ auto TitleForImported(const QByteArray& raw) -> QString {
 }
 
 }  // namespace
+
+auto EMailOpenAsTab(const QByteArray& raw, QObject* receiver,
+                    std::function<void(qint64)> on_opened) -> bool {
+  return OpenRawAsEMailDocument(raw, TitleForImported(raw), receiver,
+                                std::move(on_opened));
+}
+
+void EMailOpenMailboxPage() {
+  Commands().Invoke<gf::cmd::host::ViewOpen>(
+      {gf::cmd::ViewRef{QStringLiteral(GF_MODULE_ID ".mailbox")}});
+}
+
+void EMailFocusTab(qint64 document_id, QObject* receiver,
+                   std::function<void(bool)> on_done) {
+  const auto ticket = Commands().Invoke<gf::cmd::host::DocumentFocus>(
+      {{document_id, 0, u"email"_s}}, receiver,
+      [on_done](const gf::cmd::Outcome<gf::cmd::Unit>& r) { on_done(r.Ok()); });
+  if (!ticket.Ok()) on_done(false);
+}
 
 namespace {
 
@@ -838,12 +841,14 @@ namespace {
 auto DoDecryptEMLData(int channel, const QByteArray& data, const GFEvent& event,
                       int& result_status, QString& result_detail,
                       QString& result_cards, QByteArray& eml_data,
-                      EMailMetaData& meta_data, QByteArray& decrypt_info_json)
-    -> int {
+                      EMailMetaData& meta_data, QByteArray& decrypt_info_json,
+                      QString* verify_capsule_id = nullptr,
+                      uint32_t* engine_error = nullptr) -> int {
   uint32_t err;
   QString capsule_id;
-  auto ret =
-      DecryptEMLData(channel, data, meta_data, eml_data, err, capsule_id);
+  auto ret = DecryptEMLData(channel, data, meta_data, eml_data, err, capsule_id,
+                            verify_capsule_id);
+  if (engine_error != nullptr) *engine_error = err;
 
   if (ret == kFAILED || ret == kEML_FAILED) {
     AnswerModuleFailure(event, data, ret, QString::fromUtf8(eml_data));
@@ -912,8 +917,9 @@ auto OnEditTabTypeEmailOpDecrypt(const GFEvent& event) -> GFEventResult {
       QApplication::translate("EMailModule", "Decrypt E-Mail"),
       decrypt_meta_cards, result_cards);
 
-  // callback
-  event.Answer().Ok({{"data", eml_data},
+  // The plaintext under the envelope it arrived in: the bare entity has no
+  // From, To or Subject, and a tab holding one reads as an unsent draft.
+  event.Answer().Ok({{"data", DecryptedUnderEnvelope(data, eml_data)},
                      {"result_status", QString::number(result_status)},
                      {"result", email_info},
                      {"result_cards", result_cards_param}});
@@ -1393,11 +1399,18 @@ auto DoDecryptVerifyEMLData(int channel, const QByteArray& data,
                             EMailPostDecryptPlan& plan,
                             EMailVerificationResult& verification) -> int {
   QString decrypt_cards;
+  QString verify_capsule_id;
+  uint32_t engine_error = 0;
   if (DoDecryptEMLData(channel, data, event, result_status, result_detail,
-                       decrypt_cards, eml_data, meta_data,
-                       decrypt_info_json) != kSUCCESS) {
+                       decrypt_cards, eml_data, meta_data, decrypt_info_json,
+                       &verify_capsule_id, &engine_error) != kSUCCESS) {
     return -1;
   }
+
+  // Judged as it will be shown: under its envelope. The signed part inside is
+  // the same bytes either way, and the verification then describes the very
+  // document the tab holds, offsets and digest included.
+  eml_data = DecryptedUnderEnvelope(data, eml_data);
 
   // The decrypt has succeeded and the plaintext is in hand. Whether there is
   // anything to VERIFY is a separate question, and answering it "no" must not
@@ -1410,6 +1423,28 @@ auto DoDecryptVerifyEMLData(int channel, const QByteArray& data,
   // an RFC 3156 lecture instead. An encrypted message that is not signed is
   // the ordinary case, not a fault.
   plan = PlanVerifyAfterDecrypt(eml_data);
+
+  // No multipart/signed inside, but the engine may have found a signature
+  // made inside the encryption itself, as most mail programs send.
+  if (plan != EMailPostDecryptPlan::kVERIFY && !verify_capsule_id.isEmpty()) {
+    const auto analysis = gf::sdk::AnalyseResult(
+        GFModuleSdkContext(), channel, GF_GPG_ANALYSE_VERIFY, engine_error,
+        verify_capsule_id);
+    if (BuildEmbeddedVerification(eml_data, analysis.info_json.toUtf8(),
+                                  meta_data.from, verification)) {
+      verification.report_status = analysis.status;
+      verification.report_detail = analysis.report;
+      verification.report_cards = analysis.cards;
+      verification.report_info_json = analysis.info_json.toUtf8();
+      plan = EMailPostDecryptPlan::kVERIFY;
+      result_status =
+          WorseStatus(ReportStatusFor(verification.overall), result_status);
+      result_detail = verification.report_detail + "\n" + result_detail;
+      result_cards = MergeCardArrays(verification.report_cards, decrypt_cards);
+      return kSUCCESS;
+    }
+  }
+
   if (plan != EMailPostDecryptPlan::kVERIFY) {
     result_cards = decrypt_cards;
     const auto note =
@@ -1490,6 +1525,12 @@ auto OnEditTabTypeEmailOpDecryptVerify(const GFEvent& event) -> GFEventResult {
         "EMailModule",
         "This message was decrypted. It carries no signature, so nothing "
         "here says who sent it.")));
+  } else if (meta_data.signed_entity_digest.isEmpty()) {
+    // Signed inside the encryption: there is no signed MIME entity to name.
+    email_info.append(QString("- %1\n").arg(QApplication::translate(
+        "EMailModule",
+        "The signature was made inside the encryption and covers the whole "
+        "message.")));
   } else {
     email_info.append(
         QString("- %1: %2\n")
@@ -1541,6 +1582,7 @@ auto OnEditTabTypeEmailOpDecryptVerify(const GFEvent& event) -> GFEventResult {
   // shows instead of reading "not checked" beside a verified board. It
   // describes the decrypted bytes, which are what the page then holds.
   QMap<QString, QString> answer{
+      // Already under its envelope: the verification describes these bytes.
       {"data", eml_data},
       {"result_status", QString::number(result_status)},
       {"result", email_info},
@@ -1579,33 +1621,25 @@ auto DoNewMessage(const gf::cmd::CommandContext& /*ctx*/,
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
-/// Advanced > Open IMAP Controller.
-struct OpenImapController {
-  static constexpr CommandMeta kMeta{GF_MODULE_ID ".open_imap_controller",
-                                     GTrC::Noop("Open IMAP Controller"),
-                                     GTrC::Noop("Open IMAP Controller Dialog"),
-                                     "",
-                                     0,
-                                     gf::cmd::kNeedsGuiThread};
+/// File > Workspace > Mailbox.
+struct OpenMailbox {
+  static constexpr CommandMeta kMeta{
+      GF_MODULE_ID ".open_mailbox",
+      GTrC::Noop("Mailbox"),
+      GTrC::Noop("Read the mail of your accounts in a tab."),
+      "",
+      0,
+      gf::cmd::kNeedsGuiThread};
   using Args = gf::cmd::Unit;
   using Result = gf::cmd::Unit;
 };
 
-auto DoOpenImapController(const gf::cmd::CommandContext& /*ctx*/,
-                          const gf::cmd::Unit& /*args*/)
+auto DoOpenMailbox(const gf::cmd::CommandContext& /*ctx*/,
+                   const gf::cmd::Unit& /*args*/)
     -> gf::cmd::Outcome<gf::cmd::Unit> {
-  // An entry that always fails teaches people to ignore it, so an account
-  // that cannot be browsed gets told why instead of an empty controller.
-  if (!EMailImapController::HasUsableAccount()) {
-    Commands().Invoke<gf::cmd::host::AppMessage>(
-        {gf::cmd::host::AppMessage::Severity::kInfo,
-         GTrC::tr("No mail account"),
-         GTrC::tr(
-             "Configure a mail account with IMAP enabled in Settings first.")});
-    return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
-  }
-  Commands().Invoke<gf::cmd::host::ViewOpen>(
-      {gf::cmd::ViewRef{QStringLiteral(GF_MODULE_ID ".imap")}});
+  // Opened with or without an account: without one, the page offers to add
+  // it, which is where someone looking for their mail expects to be asked.
+  EMailOpenMailboxPage();
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
@@ -1630,7 +1664,7 @@ constexpr std::array<GFEventBinding, 8> kEvents = {{
 
 const std::array<gf::cmd::Binding, 2> kCommands = {
     gf::cmd::Bind<NewMessage, &DoNewMessage>(),
-    gf::cmd::Bind<OpenImapController, &DoOpenImapController>(),
+    gf::cmd::Bind<OpenMailbox, &DoOpenMailbox>(),
 };
 
 const GFModuleHooks kHooks = {

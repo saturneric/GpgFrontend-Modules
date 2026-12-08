@@ -2,11 +2,11 @@
 --
 -- The message view is the module's own widget, mounted for every document of
 -- type "email" and for .eml files, which the Host opens and saves itself.
--- The settings page and the IMAP controller are the module's too. Titles
--- belong to the commands.
+-- The settings page and the Mailbox are the module's too. Titles belong to
+-- the commands.
 
 local new_message = commands.get("com.bktus.gpgfrontend.module.email.new_message")
-local open_imap = commands.get("com.bktus.gpgfrontend.module.email.open_imap_controller")
+local open_mailbox = commands.get("com.bktus.gpgfrontend.module.email.open_mailbox")
 
 ui.mount {
   id = "editor",
@@ -26,7 +26,13 @@ ui.mount {
   widget = native.widget("settings"),
 }
 
-ui.mount { id = "imap", anchor = ui.anchor.dialog {}, widget = native.widget("imap") }
+-- After the editor: the Mailbox borrows its document type's operations, so
+-- the Operations menu decrypts and verifies the message selected in it.
+ui.mount {
+  id = "mailbox",
+  anchor = ui.anchor.page { crypto_type = "email", compact_status = true },
+  widget = native.widget("mailbox"),
+}
 
 ui.action {
   id = "new",
@@ -36,8 +42,8 @@ ui.action {
 }
 
 ui.action {
-  id = "imap",
-  anchor = ui.anchor("main.menu.advanced"),
-  command = open_imap,
-  icon = ":/icons/receive_email.png",
+  id = "mailbox",
+  anchor = ui.anchor("main.menu.file.workspace"),
+  command = open_mailbox,
+  icon = ":/icons/inbox.png",
 }

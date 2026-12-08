@@ -64,9 +64,11 @@ class EMailAccountWizard : public EMailWizard {
    * @param id the id the new account is to have
    * @param existing the accounts already configured, for the duplicate check
    * @param parent parent widget
+   * @param saves_on_finish the caller stores the account as soon as the
+   *        wizard is accepted, rather than when Settings is applied
    */
   EMailAccountWizard(QString id, QList<MailAccountConfig> existing,
-                     QWidget* parent);
+                     QWidget* parent, bool saves_on_finish = false);
   ~EMailAccountWizard() override;
 
   /// The account as configured. Meaningful once the wizard is accepted.
@@ -111,6 +113,8 @@ class EMailAccountWizard : public EMailWizard {
 
   QString id_;
   QList<MailAccountConfig> existing_;
+  /// The caller stores the account on Add Account, not on Settings' OK.
+  bool saves_on_finish_{false};
   EMailSecretPtr password_;
 
   EMailServerLookup* lookup_;

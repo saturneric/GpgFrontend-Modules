@@ -50,6 +50,8 @@
 
 #include "EMailAccountStore.h"
 #include "EMailCredentialStore.h"
+#include "EMailMailboxTask.h"
+#include "EMailMailboxView.h"
 #include "EMailViewStyle.h"
 #include "GFModule.h"
 
@@ -553,7 +555,54 @@ void EMailSendDialog::handle_sent(quint64 seq,
   // The submission is finished and reported before anything else happens. The
   // user never waits on an IMAP round trip to learn whether their message went
   // out.
-  if (receipt_.accepted) begin_sent_copy();
+  if (receipt_.accepted) {
+    begin_sent_copy();
+    begin_follow_ups();
+  }
+}
+
+void EMailSendDialog::SetFollowUps(const EMailMailboxRef& draft,
+                                   const EMailMailboxRef& answered) {
+  follow_draft_ = draft;
+  follow_answered_ = answered;
+}
+
+void EMailSendDialog::begin_follow_ups() {
+  const auto index = account_combo_->currentIndex();
+  if (index < 0 || index >= accounts_.size()) return;
+  const auto account = accounts_.at(index);
+
+  // Sent from another account: neither belongs to the mailbox it went from.
+  const auto draft = follow_draft_.account_id == account.id ? follow_draft_
+                                                            : EMailMailboxRef{};
+  const auto answered = follow_answered_.account_id == account.id
+                            ? follow_answered_
+                            : EMailMailboxRef{};
+  // Sent: whatever becomes of the copy in Drafts, the tab no longer replaces
+  // it.
+  if (follow_draft_.IsValid()) {
+    EMailTabRegistry::Instance()->ForgetDraft(follow_draft_);
+  }
+  if ((!draft.IsValid() && !answered.IsValid()) || !account.imap.enabled) {
+    return;
+  }
+
+  // Its own connection, and the application as its receiver: the tidying up
+  // finishes even when this window has closed. Nothing about it is reported
+  // here; the message has gone, which is what this window is about.
+  EMailMailboxTask::AfterSend(
+      account, EMailCredentialStore::Load(account.id), draft, answered, qApp,
+      [account_id = account.id, draft,
+       answered](const EMailMailboxTask::Result& result) {
+        if (!result.ok) {
+          MLogWarn("tidying up after a send failed: " + result.error.title);
+        }
+        if (draft.IsValid())
+          EMailMailboxNotifyChanged(account_id, draft.folder);
+        if (answered.IsValid()) {
+          EMailMailboxNotifyChanged(account_id, answered.folder);
+        }
+      });
 }
 
 /**

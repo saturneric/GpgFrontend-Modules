@@ -28,8 +28,10 @@
 
 #pragma once
 
-#include "GFModule.h"
+#include <functional>
+
 #include "EMailHelper.h"
+#include "GFModule.h"
 
 class QWidget;
 
@@ -41,3 +43,18 @@ auto EMailConfirmExport(QWidget* parent, const EMailExportCheck& check)
 /// The same look before a message is handed to the send dialog. false: they
 /// chose not to send it.
 auto EMailConfirmSend(QWidget* parent, const EMailExportCheck& check) -> bool;
+
+/// Opens @p raw as an e-mail tab of its own, as a file would be. Must run on
+/// the GUI thread; the tab is open when this returns. @p on_opened, if given,
+/// is told on @p receiver's thread which document it became (0: none).
+/// @return whether the Host took the request
+auto EMailOpenAsTab(const QByteArray& raw, QObject* receiver = nullptr,
+                    std::function<void(qint64)> on_opened = {}) -> bool;
+
+/// Opens the Mailbox page, or brings it to the front. GUI thread.
+void EMailOpenMailboxPage();
+
+/// Brings the tab of @p document_id to the front. @p on_done is told, on
+/// @p receiver's thread, whether it could: false once that tab is closed.
+void EMailFocusTab(qint64 document_id, QObject* receiver,
+                   std::function<void(bool)> on_done);

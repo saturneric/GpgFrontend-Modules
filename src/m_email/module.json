@@ -24,7 +24,7 @@
   ],
   "commands": [
     "com.bktus.gpgfrontend.module.email.new_message",
-    "com.bktus.gpgfrontend.module.email.open_imap_controller"
+    "com.bktus.gpgfrontend.module.email.open_mailbox"
   ],
   "translation_context": "ModuleEMail"
 }
