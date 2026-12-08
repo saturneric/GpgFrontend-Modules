@@ -122,6 +122,9 @@ add_executable(gf_mod_email_net_test
   # The Mailbox's search line, parsed and mapped to SEARCH keys.
   EMailSearchQueryTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSearchQuery.cpp
+  # The Mailbox's table model and its filter: Qt Core only, no widget.
+  EMailMessageModelTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMessageModel.cpp
   # Which tab holds which mailbox message, and the jobs a tab asks of the
   # mailbox: saving a draft, tidying up after a send.
   EMailTabRegistryTest.cpp
