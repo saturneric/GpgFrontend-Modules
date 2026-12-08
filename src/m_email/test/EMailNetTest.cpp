@@ -55,6 +55,7 @@
 #include <QThread>
 #include <atomic>
 #include <chrono>
+#include <optional>
 #include <thread>
 
 #include "EMailFakeImapServer.h"
@@ -639,13 +640,169 @@ TEST_F(EMailImapNetTest, FoldersAreOpenedReadOnly) {
   EXPECT_FALSE(selected);
 }
 
-TEST_F(EMailImapNetTest, NoFlagIsEverWritten) {
+// Browsing a mailbox changes nothing in it. Only SetFlags writes a flag, and
+// only when the user asked for one.
+TEST_F(EMailImapNetTest, ListingAndFetchingNeverWriteAFlag) {
   worker_.ListFolders(2);
   worker_.ListMessages(3, "INBOX", 0, 50, 0);
   worker_.FetchMessage(4, "INBOX", 1);
 
   for (const auto& command : server_.Commands()) {
-    EXPECT_NE(command.section(' ', 1, 1).toUpper(), "STORE");
+    EXPECT_FALSE(command.contains("STORE", Qt::CaseInsensitive))
+        << command.toStdString();
+  }
+}
+
+// What the server says about each message comes back on its row, so a mailbox
+// can show unread and flagged mail without fetching anything more.
+TEST_F(EMailImapNetTest, AListedRowCarriesItsFlags) {
+  server_.search_uids = {1, 2};
+  server_.flags[1] = {"\\Seen", "\\Flagged", "\\Answered"};
+
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  ASSERT_EQ(page_.rows.size(), 2);
+  for (const auto& row : page_.rows) {
+    if (row.uid == 1) {
+      EXPECT_TRUE(row.seen);
+      EXPECT_TRUE(row.flagged);
+      EXPECT_TRUE(row.answered);
+    } else {
+      EXPECT_FALSE(row.seen);
+      EXPECT_FALSE(row.flagged);
+      EXPECT_FALSE(row.answered);
+    }
+  }
+}
+
+// PGP/MIME is recognised from the listed header alone: no body is downloaded
+// to mark a row, and S/MIME, which shares multipart/signed, is not mistaken
+// for something this application can check.
+TEST_F(EMailImapNetTest, AListedRowSaysWhetherItIsPgpMime) {
+  server_.search_uids = {1, 2, 3, 4};
+  server_.content_types[1] =
+      "multipart/encrypted; protocol=\"application/pgp-encrypted\"; "
+      "boundary=\"b\"";
+  server_.content_types[2] =
+      "multipart/signed; micalg=pgp-sha256; "
+      "protocol=\"application/pgp-signature\"; boundary=\"b\"";
+  server_.content_types[3] =
+      "multipart/signed; protocol=\"application/pkcs7-signature\"; "
+      "boundary=\"b\"";
+
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  ASSERT_EQ(page_.rows.size(), 4);
+  QHash<quint64, EMailListedProtection> by_uid;
+  for (const auto& row : page_.rows) by_uid.insert(row.uid, row.protection);
+  EXPECT_EQ(by_uid.value(1), EMailListedProtection::kENCRYPTED);
+  EXPECT_EQ(by_uid.value(2), EMailListedProtection::kSIGNED);
+  EXPECT_EQ(by_uid.value(3), EMailListedProtection::kNONE);
+  EXPECT_EQ(by_uid.value(4), EMailListedProtection::kNONE);
+
+  for (const auto& command : server_.Commands()) {
+    EXPECT_FALSE(command.contains("BODY.PEEK[]", Qt::CaseInsensitive))
+        << "a body was downloaded to mark a row";
+  }
+}
+
+namespace {
+
+/// The STORE lines among @p commands.
+auto StoreCommands(const QStringList& commands) -> QStringList {
+  QStringList stores;
+  for (const auto& command : commands) {
+    if (command.contains(" STORE ", Qt::CaseInsensitive)) stores << command;
+  }
+  return stores;
+}
+
+}  // namespace
+
+// Marking a message read adds \Seen and nothing else. FLAGS (replace) would
+// wipe \Answered and any keyword another client set.
+TEST_F(EMailImapNetTest, AFlagWriteStoresOnlyTheNamedFlag) {
+  server_.search_uids = {1, 2};
+  server_.flags[1] = {"\\Answered"};
+  bool done = false;
+  QObject::connect(&worker_, &EMailImapWorker::SignalFlagsSet, &worker_,
+                   [&done](quint64, const QString&, const QList<quint64>&,
+                           EMailFlag, bool) { done = true; });
+
+  worker_.SetFlags(2, "INBOX", {1, 2}, EMailFlag::kSEEN, true);
+
+  ASSERT_TRUE(done) << last_error_.title.toStdString();
+  const auto stores = StoreCommands(server_.Commands());
+  ASSERT_EQ(stores.size(), 1) << "one STORE for the whole set";
+  EXPECT_TRUE(stores.front().contains("+FLAGS", Qt::CaseInsensitive))
+      << stores.front().toStdString();
+  EXPECT_TRUE(stores.front().contains("\\Seen"));
+  EXPECT_FALSE(stores.front().contains("\\Flagged"));
+  EXPECT_FALSE(stores.front().contains("\\Deleted"));
+
+  EXPECT_TRUE(server_.flags.value(1).contains("\\Answered"));
+  EXPECT_TRUE(server_.flags.value(1).contains("\\Seen"));
+  EXPECT_TRUE(server_.flags.value(2).contains("\\Seen"));
+}
+
+TEST_F(EMailImapNetTest, ClearingAFlagLeavesTheOthers) {
+  server_.flags[1] = {"\\Seen", "\\Flagged"};
+
+  worker_.SetFlags(2, "INBOX", {1}, EMailFlag::kFLAGGED, false);
+
+  const auto stores = StoreCommands(server_.Commands());
+  ASSERT_EQ(stores.size(), 1);
+  EXPECT_TRUE(stores.front().contains("-FLAGS", Qt::CaseInsensitive));
+  EXPECT_EQ(server_.flags.value(1), QStringList{"\\Seen"});
+}
+
+// Closing the writable folder must not be the CLOSE command, which expunges
+// every message another client has marked \Deleted.
+TEST_F(EMailImapNetTest, AFlagWriteNeverExpunges) {
+  worker_.SetFlags(2, "INBOX", {1}, EMailFlag::kSEEN, true);
+
+  for (const auto& command : server_.Commands()) {
+    const auto verb = command.section(' ', 1, 1).toUpper();
+    EXPECT_NE(verb, "CLOSE");
+    EXPECT_NE(verb, "EXPUNGE");
+    EXPECT_FALSE(command.contains("EXPUNGE", Qt::CaseInsensitive));
+  }
+}
+
+// The writable handle is never inherited: the next listing opens its own, read
+// only, and sees what the write left behind.
+TEST_F(EMailImapNetTest, TheNextListingExaminesAgain) {
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+  worker_.SetFlags(3, "INBOX", {1}, EMailFlag::kSEEN, true);
+
+  server_.ResetCommands();
+  worker_.ListMessages(4, "INBOX", 0, 50, 0);
+
+  bool examined = false;
+  for (const auto& command : server_.Commands()) {
+    const auto verb = command.section(' ', 1, 1).toUpper();
+    if (verb == "EXAMINE") examined = true;
+    EXPECT_NE(verb, "SELECT") << "a listing reused the writable folder";
+  }
+  EXPECT_TRUE(examined);
+  ASSERT_FALSE(page_.rows.isEmpty());
+  EXPECT_TRUE(page_.rows.front().seen);
+}
+
+// Nothing to change opens nothing.
+TEST_F(EMailImapNetTest, AnEmptyFlagWriteTouchesNoFolder) {
+  bool done = false;
+  QObject::connect(&worker_, &EMailImapWorker::SignalFlagsSet, &worker_,
+                   [&done](quint64, const QString&, const QList<quint64>&,
+                           EMailFlag, bool) { done = true; });
+
+  worker_.SetFlags(2, "INBOX", {}, EMailFlag::kSEEN, true);
+
+  EXPECT_TRUE(done);
+  for (const auto& command : server_.Commands()) {
+    const auto verb = command.section(' ', 1, 1).toUpper();
+    EXPECT_NE(verb, "SELECT");
+    EXPECT_NE(verb, "EXAMINE");
   }
 }
 
@@ -908,17 +1065,175 @@ TEST_F(EMailImapNetTest, AFailureAfterTheAppendIsNotAFailureToFile) {
 
 TEST_F(EMailImapNetTest, FilingACopyIsTheOnlyThingOpenedForWriting) {
   worker_.ListFolders(2);
+  worker_.ListMessages(3, "INBOX", 0, 50, 0);
+  worker_.FetchMessage(4, "INBOX", 1);
   server_.search_finds = false;
-  worker_.SaveToSentFolder(3, "filed-1@example.org", SentCopyEml());
+  worker_.SaveToSentFolder(5, "filed-1@example.org", SentCopyEml());
 
-  // Everything else in this class opens folders with EXAMINE, which the server
-  // cannot let a client write through. Exactly one SELECT is expected, and it
-  // belongs to the append.
+  // Reading opens folders with EXAMINE, which the server cannot let a client
+  // write through. Exactly one SELECT is expected, and it belongs to the
+  // append. (SetFlags is the other writer; its own tests cover it.)
   int selects = 0;
   for (const auto& command : server_.Commands()) {
     if (command.section(' ', 1, 1).toUpper() == "SELECT") ++selects;
   }
   EXPECT_EQ(selects, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Drafts: the one place the mailbox deletes, and then one message only
+// ---------------------------------------------------------------------------
+
+/// The bytes a "Save Draft to Mailbox" would hand to SaveDraft.
+auto DraftEml() -> QByteArray {
+  return "From: me@example.org\r\n"
+         "To: someone@example.org\r\n"
+         "Subject: Not finished\r\n"
+         "Message-ID: <draft-1@example.org>\r\n"
+         "\r\n"
+         "half a thought\r\n";
+}
+
+/// Every command that removes a message for good, or could.
+auto ExpungingCommands(const QStringList& commands) -> QStringList {
+  QStringList out;
+  for (const auto& command : commands) {
+    const auto verb = command.section(' ', 1, 1).toUpper();
+    if (verb == "CLOSE" || verb == "EXPUNGE" ||
+        command.contains("EXPUNGE", Qt::CaseInsensitive)) {
+      out.append(command);
+    }
+  }
+  return out;
+}
+
+class EMailDraftNetTest : public EMailImapNetTest {
+ protected:
+  void SetUp() override {
+    server_.list_drafts = true;
+    EMailImapNetTest::SetUp();
+    QObject::connect(&worker_, &EMailImapWorker::SignalDraftSaved, &worker_,
+                     [this](quint64, const EMailDraftSaved& saved) {
+                       saved_ = saved;
+                       done_ = true;
+                     });
+    QObject::connect(&worker_, &EMailImapWorker::SignalDraftRemoved, &worker_,
+                     [this](quint64, EMailDraftSaved::Replaced how) {
+                       removed_ = how;
+                       done_ = true;
+                     });
+  }
+
+  std::optional<EMailDraftSaved> saved_;
+  std::optional<EMailDraftSaved::Replaced> removed_;
+  bool done_{false};
+};
+
+TEST_F(EMailDraftNetTest, ADraftIsAppendedToDraftsAsItIs) {
+  worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", {}, 0, 0);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->folder, "Drafts");
+  EXPECT_EQ(saved_->uid, 2U) << "from APPENDUID";
+  EXPECT_EQ(saved_->uid_validity, 1U);
+  EXPECT_EQ(saved_->replaced, EMailDraftSaved::Replaced::kNONE);
+  EXPECT_EQ(server_.appended_mailbox, "Drafts");
+  EXPECT_EQ(server_.appended_data, DraftEml());
+  EXPECT_TRUE(server_.appended_flags.contains("\\Draft"));
+  EXPECT_TRUE(server_.appended_flags.contains("\\Seen"));
+  EXPECT_TRUE(ExpungingCommands(server_.Commands()).isEmpty());
+}
+
+TEST_F(EMailDraftNetTest, WithoutAppendUidTheDraftIsFoundByItsMessageId) {
+  server_.append_uid = 0;
+  server_.search_uids = {7};
+
+  worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", {}, 0, 0);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->uid, 7U);
+  bool searched = false;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains("SEARCH", Qt::CaseInsensitive) &&
+        command.contains("draft-1@example.org")) {
+      searched = true;
+    }
+  }
+  EXPECT_TRUE(searched) << server_.Commands().join("\n").toStdString();
+}
+
+TEST_F(EMailDraftNetTest, AnAccountWithoutDraftsSavesNothing) {
+  // Rebuilt without the Drafts folder.
+  worker_.Disconnect();
+  server_.list_drafts = false;
+  connected_ = false;
+  worker_.Connect(3, ImapAccount(server_.serverPort()),
+                  EMailSecret::CopyFrom("password"));
+  ASSERT_TRUE(connected_);
+
+  worker_.SaveDraft(4, DraftEml(), "draft-1@example.org", {}, 0, 0);
+
+  EXPECT_FALSE(saved_);
+  EXPECT_FALSE(server_.appended);
+  EXPECT_FALSE(last_error_.title.isEmpty());
+}
+
+// The replaced draft goes by UID EXPUNGE of its own UID, and nothing else
+// is ever expunged: a CLOSE or a plain EXPUNGE would also remove what other
+// mail programs have marked \Deleted in the folder.
+TEST_F(EMailDraftNetTest, ASavedDraftReplacesOnlyTheOneBefore) {
+  server_.uidplus = true;
+  server_.append_uid = 9;
+
+  worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", "Drafts", 5, 1);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->uid, 9U);
+  EXPECT_EQ(saved_->replaced, EMailDraftSaved::Replaced::kREMOVED);
+  EXPECT_TRUE(server_.flags.value(5).contains("\\Deleted"));
+  EXPECT_FALSE(server_.flags.value(9).contains("\\Deleted"));
+
+  const auto expunges = ExpungingCommands(server_.Commands());
+  ASSERT_EQ(expunges.size(), 1) << expunges.join("\n").toStdString();
+  EXPECT_EQ(expunges.front().section(' ', 1), "UID EXPUNGE 5");
+}
+
+TEST_F(EMailDraftNetTest, WithoutUidPlusTheOldDraftIsOnlyMarkedDeleted) {
+  server_.append_uid = 9;
+
+  worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", "Drafts", 5, 1);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->replaced, EMailDraftSaved::Replaced::kMARKED_DELETED);
+  EXPECT_TRUE(server_.flags.value(5).contains("\\Deleted"));
+  EXPECT_TRUE(ExpungingCommands(server_.Commands()).isEmpty())
+      << server_.Commands().join("\n").toStdString();
+}
+
+TEST_F(EMailDraftNetTest, ARecreatedDraftsFolderKeepsTheOldUid) {
+  server_.uidplus = true;
+  server_.uid_validity = 2;
+
+  worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", "Drafts", 5, 1);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->replaced, EMailDraftSaved::Replaced::kKEPT);
+  EXPECT_FALSE(server_.flags.value(5).contains("\\Deleted"));
+  EXPECT_TRUE(StoreCommands(server_.Commands()).isEmpty());
+  EXPECT_TRUE(ExpungingCommands(server_.Commands()).isEmpty());
+}
+
+TEST_F(EMailDraftNetTest, ARemovedDraftIsExpungedAlone) {
+  server_.uidplus = true;
+
+  worker_.RemoveDraft(2, "Drafts", 5, 1);
+
+  ASSERT_TRUE(removed_) << last_error_.title.toStdString();
+  EXPECT_EQ(*removed_, EMailDraftSaved::Replaced::kREMOVED);
+  EXPECT_FALSE(server_.appended);
+  const auto expunges = ExpungingCommands(server_.Commands());
+  ASSERT_EQ(expunges.size(), 1);
+  EXPECT_EQ(expunges.front().section(' ', 1), "UID EXPUNGE 5");
 }
 
 /**
@@ -948,7 +1263,7 @@ TEST_F(EMailImapNetTest, ASearchCostsTheSameWhateverItFinds) {
   const auto fetches_for = [this](const QList<int>& uids) {
     server_.ResetCommands();
     server_.search_uids = uids;
-    worker_.SearchMessages(2, "INBOX", "report", 50);
+    worker_.SearchMessages(2, "INBOX", EMailSearchQuery::Parse("report"), 50);
 
     int fetches = 0;
     for (const auto& command : server_.Commands()) {
@@ -970,7 +1285,7 @@ TEST_F(EMailImapNetTest, ASearchCostsTheSameWhateverItFinds) {
 TEST_F(EMailImapNetTest, ASearchReturnsEveryMatchItFetched) {
   server_.search_uids = {1, 2, 3, 4, 5};
 
-  worker_.SearchMessages(2, "INBOX", "report", 50);
+  worker_.SearchMessages(2, "INBOX", EMailSearchQuery::Parse("report"), 50);
 
   ASSERT_TRUE(last_error_.title.isEmpty()) << last_error_.title.toStdString();
   EXPECT_EQ(page_.rows.size(), 5);
@@ -982,7 +1297,7 @@ TEST_F(EMailImapNetTest, ASearchReturnsEveryMatchItFetched) {
 TEST_F(EMailImapNetTest, SearchResultsAreNewestFirst) {
   server_.search_uids = {1, 2, 3, 4, 5};
 
-  worker_.SearchMessages(2, "INBOX", "report", 50);
+  worker_.SearchMessages(2, "INBOX", EMailSearchQuery::Parse("report"), 50);
   ASSERT_EQ(page_.rows.size(), 5);
 
   QList<quint64> seen;
@@ -992,6 +1307,38 @@ TEST_F(EMailImapNetTest, SearchResultsAreNewestFirst) {
   auto sorted = seen;
   std::sort(sorted.begin(), sorted.end(), std::greater<>());
   EXPECT_EQ(seen, sorted);
+}
+
+// Every term of a structured query reaches the server as its own key.
+TEST_F(EMailImapNetTest, AStructuredSearchSendsOneKeyPerTerm) {
+  server_.ResetCommands();
+  worker_.SearchMessages(2, "INBOX",
+                         EMailSearchQuery::Parse(
+                             "from:alice is:unread is:signed after:2026-01-02"),
+                         50);
+  QString search;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains("SEARCH")) search = command;
+  }
+  EXPECT_TRUE(search.contains("FROM \"alice\"")) << search.toStdString();
+  EXPECT_TRUE(search.contains("UNSEEN"));
+  EXPECT_TRUE(search.contains("SENTSINCE 2-Jan-2026"));
+  EXPECT_TRUE(search.contains("HEADER Content-Type \"multipart/signed\""));
+  EXPECT_FALSE(search.contains("CHARSET")) << "ASCII needs no charset";
+}
+
+// Text outside ASCII goes with the charset that makes it meaningful.
+TEST_F(EMailImapNetTest, ANonAsciiSearchNamesItsCharset) {
+  server_.ResetCommands();
+  worker_.SearchMessages(2, "INBOX", EMailSearchQuery::Parse("café"), 50);
+  QString search;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains("SEARCH")) search = command;
+  }
+  EXPECT_TRUE(search.contains("CHARSET UTF-8", Qt::CaseInsensitive))
+      << search.toStdString();
+  EXPECT_TRUE(search.contains("café"));
+  EXPECT_TRUE(last_error_.title.isEmpty()) << last_error_.title.toStdString();
 }
 
 // --- identity, not position -------------------------------------------------
@@ -1068,6 +1415,98 @@ TEST_F(EMailImapNetTest, AnOrdinaryMessageIsStillFetchedWhole) {
   worker_.FetchMessage(3, "INBOX", 1);
 
   EXPECT_EQ(fetched, server_.message_body);
+}
+
+// --- structure, threads and partial fetches ----------------------------------
+
+namespace {
+
+/// A multipart/signed message: a text part and its detached signature.
+constexpr const char* kSignedStructure =
+    R"((("text" "plain" ("charset" "utf-8") NIL NIL "7bit" 12 1 NIL NIL NIL NIL))"
+    R"(("application" "pgp-signature" ("name" "signature.asc") NIL NIL "7bit" )"
+    R"(300 NIL ("attachment" ("filename" "signature.asc")) NIL NIL) "signed" )"
+    R"(("protocol" "application/pgp-signature" "micalg" "pgp-sha256") NIL NIL )"
+    R"(NIL))";
+
+}  // namespace
+
+// A row names its parts and what they make it, so a mailbox can tell signed
+// mail apart and later fetch only the signature.
+TEST_F(EMailImapNetTest, AListingReadsTheStructureAndTheThread) {
+  server_.body_structures.insert(1, kSignedStructure);
+  server_.references.insert(1, "<a@example.org> <b@example.org>");
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  ASSERT_EQ(page_.rows.size(), 1);
+  const auto& row = page_.rows.first();
+  EXPECT_EQ(row.protection, EMailListedProtection::kSIGNED);
+  EXPECT_EQ(row.structure.signature_section, QString("2"));
+  EXPECT_EQ(row.structure.signature_size, 300);
+  EXPECT_TRUE(row.structure.attachments.isEmpty())
+      << "a signature is not an attachment";
+  EXPECT_EQ(row.references, (QStringList{"a@example.org", "b@example.org"}));
+  EXPECT_EQ(row.to, QStringList{"M <me@example.org>"});
+
+  bool asked_structure = false;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains("BODYSTRUCTURE")) asked_structure = true;
+    EXPECT_FALSE(command.contains("BODY.PEEK[]") || command.contains("BODY[]"))
+        << "a listing downloads no body: " << command.toStdString();
+  }
+  EXPECT_TRUE(asked_structure);
+}
+
+// One part, a bounded range of it, read-only and without marking it read.
+TEST_F(EMailImapNetTest, OnePartIsFetchedWithoutTheRestOfTheMessage) {
+  server_.body_structures.insert(1, kSignedStructure);
+  server_.parts.insert("2.MIME",
+                       "Content-Type: application/pgp-signature\r\n\r\n");
+  server_.parts.insert("2", "-----BEGIN PGP SIGNATURE-----\r\nabc\r\n");
+  QByteArray fetched;
+  QObject::connect(
+      &worker_, &EMailImapWorker::SignalPartFetched, &worker_,
+      [&fetched](quint64, const QByteArray& bytes) { fetched = bytes; });
+
+  worker_.ListFolders(2);
+  server_.ResetCommands();
+  worker_.FetchPart(3, "INBOX", 1, "2", 0, 4096);
+
+  // The part's own header first, which names its transfer encoding.
+  EXPECT_EQ(fetched, server_.parts.value("2.MIME") + server_.parts.value("2"));
+  bool peeked = false;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains("BODY.PEEK[2]<0.")) peeked = true;
+    EXPECT_FALSE(command.contains("BODY.PEEK[]") || command.contains("BODY[]"))
+        << "the whole message was asked for: " << command.toStdString();
+    EXPECT_FALSE(command.contains("SELECT")) << "opened for writing";
+  }
+  EXPECT_TRUE(peeked);
+}
+
+// The head of a whole message, header first: how a header is read without
+// the body.
+TEST_F(EMailImapNetTest, TheHeadOfAMessageIsFetchedByItself) {
+  QByteArray fetched;
+  QObject::connect(
+      &worker_, &EMailImapWorker::SignalPartFetched, &worker_,
+      [&fetched](quint64, const QByteArray& bytes) { fetched = bytes; });
+
+  worker_.ListFolders(2);
+  worker_.FetchPart(3, "INBOX", 1, {}, 0, 16);
+
+  EXPECT_EQ(fetched, server_.message_body.left(16));
+}
+
+TEST_F(EMailImapNetTest, ADraftsFolderIsRecognisedBySpecialUse) {
+  server_.list_drafts = true;
+  worker_.ListFolders(2);
+
+  bool drafts = false;
+  for (const auto& folder : folders_) {
+    if (folder.is_drafts) drafts = folder.path == "Drafts";
+  }
+  EXPECT_TRUE(drafts);
 }
 
 // --- what may be put inside an IMAP quoted string ---------------------------

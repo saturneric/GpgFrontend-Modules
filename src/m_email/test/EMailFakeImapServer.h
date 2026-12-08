@@ -28,9 +28,12 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -125,6 +128,70 @@ class FakeImapServer : public QTcpServer {
   /// The mailbox the APPEND named.
   QString appended_mailbox;
 
+  /// Each message's flags, by UID, as the text of an IMAP flag list. A
+  /// message not named here has none. STORE changes this, so a test can list
+  /// again and see what a flag write left behind.
+  QHash<int, QStringList> flags;
+
+  /// Every STORE is answered NO: a server that will not take a flag change.
+  bool refuse_store = false;
+
+  /// LIST also reports "Archive" and, inside it, "Archive/2025".
+  bool nested_folders = false;
+
+  /// A listing of these messages is answered with an ENVELOPE the parser
+  /// cannot read; a fetch of only their UID, FLAGS and size is answered
+  /// normally. A server that describes one message badly.
+  QSet<int> unreadable_listing;
+
+  /// Closes every connection at once, as a server that restarted does; new
+  /// ones are served as before. Safe to call from the test's thread.
+  void DropAll() {
+    QMetaObject::invokeMethod(
+        this,
+        [this]() {
+          for (auto* socket : findChildren<QTcpSocket*>()) {
+            socket->abort();
+            socket->deleteLater();
+          }
+        },
+        Qt::BlockingQueuedConnection);
+  }
+
+  /// Each message's top-level Content-Type, by UID, as it would appear in the
+  /// header. A message not named here is text/plain.
+  QHash<int, QString> content_types;
+
+  /// Each message's BODYSTRUCTURE, by UID, as the parenthesised list the
+  /// server sends. A message not named here is answered without one.
+  QHash<int, QByteArray> body_structures;
+
+  /// The bytes of a body part by its section ("2", "1.1"), for a partial or
+  /// whole part fetch. The same for every message.
+  QHash<QString, QByteArray> parts;
+
+  /// What STATUS says is unread, by mailbox name; 0 when not named.
+  QHash<QString, int> unseen;
+
+  /// STATUS of these mailboxes is answered NO: a folder the server lists but
+  /// will not describe.
+  QSet<QString> refuse_status;
+
+  /// Each message's RFC822.SIZE, by UID; 120 when not named.
+  QHash<int, qint64> sizes;
+
+  /// Each message's References header, by UID; none when not named.
+  QHash<int, QString> references;
+
+  /// LIST also names a "Drafts" folder advertised as \Drafts.
+  bool list_drafts = false;
+
+  /// CAPABILITY names UIDPLUS: the server can expunge one message by UID.
+  bool uidplus = false;
+
+  /// The UID an APPEND is answered with in APPENDUID; 0 answers without one.
+  int append_uid = 2;
+
   /// Raw message returned for a fetch of the whole body.
   QByteArray message_body =
       "From: someone@example.org\r\n"
@@ -140,7 +207,7 @@ class FakeImapServer : public QTcpServer {
     socket->setSocketDescriptor(descriptor);
     connect(socket, &QTcpSocket::readyRead, this,
             [this, socket]() { handle(socket); });
-    socket->write("* OK [CAPABILITY IMAP4rev1] fake ready\r\n");
+    socket->write("* OK [CAPABILITY " + capabilities() + "] fake ready\r\n");
     socket->flush();
   }
 
@@ -151,6 +218,10 @@ class FakeImapServer : public QTcpServer {
   /// Bytes still owed by an APPEND literal, and the tag that is waiting on it.
   qint64 literal_remaining_ = 0;
   QString literal_tag_;
+
+  auto capabilities() const -> QByteArray {
+    return uidplus ? "IMAP4rev1 SPECIAL-USE UIDPLUS" : "IMAP4rev1 SPECIAL-USE";
+  }
 
   void handle(QTcpSocket* socket) {
     while (true) {
@@ -172,8 +243,12 @@ class FakeImapServer : public QTcpServer {
         // A message that is filed IS findable afterwards, which is what lets
         // the verifying search in SaveToSentFolder mean something.
         search_finds = true;
-        socket->write(
-            (literal_tag_ + " OK [APPENDUID 1 2] append done\r\n").toUtf8());
+        socket->write(append_uid > 0
+                          ? (literal_tag_ + " OK [APPENDUID " +
+                             QString::number(uid_validity) + " " +
+                             QString::number(append_uid) + "] append done\r\n")
+                                .toUtf8()
+                          : (literal_tag_ + " OK append done\r\n").toUtf8());
         socket->flush();
         continue;
       }
@@ -198,23 +273,34 @@ class FakeImapServer : public QTcpServer {
       if (refuse_after_append && appended && verb != "LOGOUT") {
         out += (tag + " NO refused\r\n").toUtf8();
       } else if (verb == "CAPABILITY") {
-        out += "* CAPABILITY IMAP4rev1 SPECIAL-USE\r\n";
+        out += "* CAPABILITY " + capabilities() + "\r\n";
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "LOGIN") {
         out += (tag + " OK logged in\r\n").toUtf8();
       } else if (verb == "LIST" || verb == "LSUB") {
         out += "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n";
         out += "* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent Mail\"\r\n";
+        if (nested_folders) {
+          out += "* LIST (\\HasChildren) \"/\" \"Archive\"\r\n";
+          out += "* LIST (\\HasNoChildren) \"/\" \"Archive/2025\"\r\n";
+        }
+        if (list_drafts) {
+          out += "* LIST (\\HasNoChildren \\Drafts) \"/\" \"Drafts\"\r\n";
+        }
         out += (tag + " OK done\r\n").toUtf8();
-      } else if (verb == "STATUS" && !line.contains("\"No Such")) {
+      } else if (verb == "STATUS" && !line.contains("\"No Such") &&
+                 !refuse_status.contains(line.section('"', 1, 1))) {
         // Answered without selecting anything, which is the whole point of
         // STATUS: it is what lets a client ask "has this folder changed?"
         // without paying for a SELECT and a page of envelopes.
         int exists = 1;
         for (const auto uid : search_uids) exists = std::max(exists, uid);
-        const auto mailbox = line.section('"', 1, 1);
+        const auto mailbox = line.section(' ', 2, 2).startsWith('"')
+                                 ? line.section('"', 1, 1)
+                                 : line.section(' ', 2, 2);
         out += ("* STATUS \"" + mailbox.toUtf8() + "\" (MESSAGES " +
-                QByteArray::number(exists) + " UNSEEN 0 UIDNEXT " +
+                QByteArray::number(exists) + " UNSEEN " +
+                QByteArray::number(unseen.value(mailbox, 0)) + " UIDNEXT " +
                 QByteArray::number(exists + 1) + " UIDVALIDITY " +
                 QByteArray::number(uid_validity) + ")\r\n");
         out += (tag + " OK done\r\n").toUtf8();
@@ -224,14 +310,18 @@ class FakeImapServer : public QTcpServer {
         out +=
             ("* " + QByteArray::number(exists) + " EXISTS\r\n* 0 RECENT\r\n");
         out += "* FLAGS (\\Seen \\Answered)\r\n";
-        out += "* OK [UIDVALIDITY 1] ok\r\n";
+        out += "* OK [UIDVALIDITY " + QByteArray::number(uid_validity) +
+               "] ok\r\n";
         out += "* OK [UIDNEXT 2] ok\r\n";
         out += (tag + (verb == "EXAMINE" ? " OK [READ-ONLY] done\r\n"
                                          : " OK [READ-WRITE] done\r\n"))
                    .toUtf8();
       } else if (verb == "APPEND") {
         // tag APPEND "Sent Mail" (\Seen) {123}
-        appended_mailbox = line.section('"', 1, 1);
+        // Quoted, or an atom when it needs no quoting.
+        appended_mailbox = line.section(' ', 2, 2).startsWith('"')
+                               ? line.section('"', 1, 1)
+                               : line.section(' ', 2, 2);
         const auto open_paren = line.indexOf('(');
         const auto close_paren = line.indexOf(')');
         if (open_paren >= 0 && close_paren > open_paren) {
@@ -253,6 +343,33 @@ class FakeImapServer : public QTcpServer {
         socket->write("+ ready for literal\r\n");
         socket->flush();
         continue;
+      } else if (verb == "STORE" && refuse_store) {
+        out += (tag + " NO [CANNOT] read-only for you\r\n").toUtf8();
+      } else if (verb == "STORE") {
+        // "<tag> UID STORE <set> +FLAGS (\Seen)" -- or -FLAGS, or FLAGS.
+        const auto rest = line.section(' ', 3);
+        const auto set = rest.section(' ', 0, 0);
+        const auto mode = rest.section(' ', 1, 1).toUpper();
+        const auto open_paren = rest.indexOf('(');
+        const auto close_paren = rest.indexOf(')');
+        QStringList named;
+        if (open_paren >= 0 && close_paren > open_paren) {
+          named = rest.mid(open_paren + 1, close_paren - open_paren - 1)
+                      .split(' ', Qt::SkipEmptyParts);
+        }
+        for (const auto uid : FetchNumbersFor("t FETCH " + set)) {
+          auto& current = flags[uid];
+          if (mode.startsWith('+')) {
+            for (const auto& flag : named) {
+              if (!current.contains(flag)) current.append(flag);
+            }
+          } else if (mode.startsWith('-')) {
+            for (const auto& flag : named) current.removeAll(flag);
+          } else {
+            current = named;
+          }
+        }
+        out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "SEARCH") {
         if (search_finds && !search_uids.isEmpty()) {
           QStringList ids;
@@ -269,7 +386,38 @@ class FakeImapServer : public QTcpServer {
         const auto whole_body =
             line.contains("BODY[]") || line.contains("BODY.PEEK[]");
 
-        if (whole_body) {
+        // A numbered section, or a range of any section: "BODY.PEEK[2]",
+        // "BODY.PEEK[]<0.100>". Answered with exactly what was asked for.
+        static const QRegularExpression kSection(
+            R"(BODY(?:\.PEEK)?\[([0-9.]*?)(\.MIME)?\](?:<(\d+)\.(\d+)>)?)");
+        const auto section_match = kSection.match(line);
+        const bool ranged =
+            section_match.hasMatch() && !section_match.captured(3).isEmpty();
+        const bool numbered =
+            section_match.hasMatch() && !section_match.captured(1).isEmpty();
+
+        if (ranged || numbered) {
+          // "2.MIME" is the part's own header, which a part fetch reads first.
+          const auto section =
+              section_match.captured(1) + section_match.captured(2);
+          auto data = section.isEmpty() ? message_body : parts.value(section);
+          QString origin;
+          if (ranged) {
+            const auto start = section_match.captured(3).toLongLong();
+            const auto length = section_match.captured(4).toLongLong();
+            data = data.mid(start, length);
+            origin = QString("<%1>").arg(start);
+          }
+          const auto numbers = FetchNumbersFor(line);
+          const auto uid = numbers.isEmpty() ? 1 : numbers.first();
+          out += QString("* %1 FETCH (UID %1 BODY[%2]%3 {%4}\r\n")
+                     .arg(uid)
+                     .arg(section, origin)
+                     .arg(data.size())
+                     .toUtf8();
+          out += data;
+          out += ")\r\n";
+        } else if (whole_body) {
           out += QString("* 1 FETCH (UID 1 BODY[] {%1}\r\n")
                      .arg(message_body.size())
                      .toUtf8();
@@ -281,12 +429,34 @@ class FakeImapServer : public QTcpServer {
           // returned one row, which is exactly the shape a test about
           // batching needs to be able to tell apart.
           for (const auto number : FetchNumbersFor(line)) {
+            if (unreadable_listing.contains(number) &&
+                line.contains("ENVELOPE")) {
+              out += QString("* %1 FETCH (UID %1 ENVELOPE (NIL ]))\r\n")
+                         .arg(number)
+                         .toUtf8();
+              continue;
+            }
             const auto id = QString("<abc%1@example.org>").arg(number);
-            const QByteArray header_fields =
-                ("Message-ID: " + id + "\r\n\r\n").toUtf8();
+            const auto content_type =
+                content_types.value(number, "text/plain; charset=utf-8");
+            QString fields = "Message-ID: " + id +
+                             "\r\nContent-Type: " + content_type + "\r\n";
+            if (references.contains(number)) {
+              fields += "References: " + references.value(number) + "\r\n";
+            }
+            const QByteArray header_fields = (fields + "\r\n").toUtf8();
+            // The fields the request named, echoed as it named them.
+            const auto named_from = line.indexOf("HEADER.FIELDS (");
+            const auto named_to = line.indexOf(')', named_from);
+            const auto named =
+                named_from < 0
+                    ? QString()
+                    : line.mid(named_from + 15, named_to - named_from - 15);
 
-            out += QString("* %1 FETCH (UID %1 RFC822.SIZE 120 FLAGS () ")
+            out += QString("* %1 FETCH (UID %1 RFC822.SIZE %3 FLAGS (%2) ")
                        .arg(number)
+                       .arg(flags.value(number).join(' '))
+                       .arg(sizes.value(number, 120))
                        .toUtf8();
             out +=
                 // Deliberately an RFC 2047 encoded-word, and a display name
@@ -300,10 +470,18 @@ class FakeImapServer : public QTcpServer {
                 "((\"S\" NIL \"someone\" \"example.org\")) "
                 "((\"M\" NIL \"me\" \"example.org\")) NIL NIL NIL ";
             out += ("\"" + id + "\") ").toUtf8();
-            out += QString("BODY[HEADER.FIELDS (MESSAGE-ID)] {%1}\r\n")
-                       .arg(header_fields.size())
-                       .toUtf8();
-            out += header_fields;
+            if (body_structures.contains(number)) {
+              out += "BODYSTRUCTURE " + body_structures.value(number) + " ";
+            }
+            if (named.isEmpty()) {
+              out += "FLAGS ()";
+            } else {
+              out += QString("BODY[HEADER.FIELDS (%1)] {%2}\r\n")
+                         .arg(named.toUpper())
+                         .arg(header_fields.size())
+                         .toUtf8();
+              out += header_fields;
+            }
             out += ")\r\n";
           }
         }

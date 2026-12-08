@@ -113,7 +113,12 @@ add_executable(gf_mod_email_net_test
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSecret.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailTlsSetup.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailImapWorker.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSmtpWorker.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSmtpWorker.cpp
+  # ClassifyListedContentType, which marks PGP/MIME rows in a listing.
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailHelper.cpp
+  # The Mailbox's search line, parsed and mapped to SEARCH keys.
+  EMailSearchQueryTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailSearchQuery.cpp)
 
 target_include_directories(gf_mod_email_net_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."

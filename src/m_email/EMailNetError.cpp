@@ -459,6 +459,21 @@ auto MailCancelledError() -> MailError {
   return out;
 }
 
+auto MailConnectionLostError(const MailError& cause) -> MailError {
+  MailError out;
+  out.category = MailErrorCategory::kCONNECT;
+  out.title = QCoreApplication::translate(
+      "EMailTransport", "The connection to the server was lost");
+  out.detail = QCoreApplication::translate(
+      "EMailTransport",
+      "Try again to connect once more. If it keeps happening, check that this "
+      "computer is online and the server is running.");
+  out.protocol_detail = cause.protocol_detail;
+  out.transient = true;
+  out.connection_lost = true;
+  return out;
+}
+
 auto MailInternalError(const QString& what) -> MailError {
   MailError out;
   out.category = MailErrorCategory::kINTERNAL;

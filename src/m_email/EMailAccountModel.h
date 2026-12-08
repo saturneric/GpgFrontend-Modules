@@ -191,3 +191,17 @@ constexpr int kMailDefaultPageSize = 50;
  * roughly three quarters of its value in actual attachment bytes.
  */
 constexpr qint64 kMailMaxMessageSize = 64LL * 1024 * 1024;
+
+/// Most octets one partial fetch reads: a signature part, the head of a
+/// ciphertext or of a message. Never a whole message.
+constexpr qint64 kMailMaxPartFetch = 1024LL * 1024;
+
+/// The Mailbox's background checks: how much of a signature or ciphertext is
+/// read to name its keys, and the largest message verified unasked.
+constexpr qint64 kMailCheckSignatureBytes = 64LL * 1024;
+constexpr qint64 kMailCheckCiphertextBytes = 16LL * 1024;
+constexpr qint64 kMailAutoVerifyMaxSize = 1024LL * 1024;
+/// A search of every folder shows at most this many messages, newest first,
+/// and the folders it searches are at most kMailSearchMaxFolders.
+constexpr int kMailSearchAllFoldersMax = 200;
+constexpr int kMailSearchMaxFolders = 64;

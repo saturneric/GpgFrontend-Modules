@@ -29,12 +29,18 @@
 #include "EMailImapWorker.h"
 
 #include <QCoreApplication>
+#include <QSet>
 #include <QThread>
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <string>
+#include <vmime/net/imap/IMAPCommand.hpp>
+#include <vmime/net/imap/IMAPConnection.hpp>
 #include <vmime/net/imap/IMAPFolder.hpp>
 #include <vmime/net/imap/IMAPFolderStatus.hpp>
+#include <vmime/net/imap/IMAPStore.hpp>
+#include <vmime/net/imap/IMAPUtils.hpp>
 // <windows.h>, pulled in by Qt, defines TEXT as a macro, which mangles the
 // IMAP SEARCH key of the same name declared in this header. Nothing here uses
 // the Windows macro, so drop it.
@@ -43,6 +49,7 @@
 #endif
 #include <vmime/net/imap/IMAPSearchAttributes.hpp>
 
+#include "EMailHelper.h"
 #include "EMailTlsSetup.h"
 #include "GFModule.h"
 
@@ -124,6 +131,38 @@ auto HeaderMailbox(const vmime::shared_ptr<const vmime::header>& header,
   } catch (...) {
   }
   return HeaderText(header, field);
+}
+
+/// Every address in @p field, each "Display Name <address>".
+auto HeaderMailboxes(const vmime::shared_ptr<const vmime::header>& header,
+                     const char* field) -> QStringList {
+  QStringList out;
+  if (!header) return out;
+  try {
+    auto f = header->findField(field);
+    if (!f) return out;
+    const auto add = [&out](
+                         const vmime::shared_ptr<const vmime::mailbox>& box) {
+      if (!box) return;
+      const auto name = QString::fromStdString(box->getName().getConvertedText(
+                                                   vmime::charsets::UTF_8))
+                            .trimmed();
+      const auto address =
+          QString::fromStdString(box->getEmail().toString()).trimmed();
+      if (address.isEmpty() && name.isEmpty()) return;
+      out.append(name.isEmpty() ? address
+                                : QString("%1 <%2>").arg(name, address));
+    };
+    if (auto one = f->getValue<vmime::mailbox>()) {
+      add(one);
+    } else if (auto list = f->getValue<vmime::addressList>()) {
+      for (const auto& box : list->toMailboxList()->getMailboxList()) {
+        add(box);
+      }
+    }
+  } catch (...) {
+  }
+  return out;
 }
 
 /**
@@ -210,20 +249,25 @@ auto NormalizeMessageId(const QString& raw) -> QString {
 
 }  // namespace
 
-auto ImapQuotable(const QString& text) -> std::optional<std::string> {
+auto ImapQuotable(const QString& text, bool utf8)
+    -> std::optional<std::string> {
   std::string out;
   out.reserve(static_cast<size_t>(text.size()));
 
-  for (const auto ch : text) {
-    const auto code = ch.unicode();
-
+  // By code point, so a character outside the BMP is one character.
+  for (const auto code : text.toUcs4()) {
     // CR and LF end the command; everything else below 0x20, and DEL, has no
     // business in a quoted string either.
     if (code < 0x20 || code == 0x7F) return std::nullopt;
-    if (code > 0x7E) return std::nullopt;
+    if (code > 0x7E) {
+      if (!utf8) return std::nullopt;
+      const auto bytes = QString::fromUcs4(&code, 1).toUtf8();
+      out.append(bytes.constData(), static_cast<size_t>(bytes.size()));
+      continue;
+    }
 
     // The two characters a quoted string has to escape, per RFC 3501.
-    if (ch == '"' || ch == '\\') out.push_back('\\');
+    if (code == '"' || code == '\\') out.push_back('\\');
     out.push_back(static_cast<char>(code));
   }
 
@@ -428,12 +472,12 @@ void EMailImapWorker::ListFolders(quint64 seq) {
   // A stop that arrived while this request was still queued applies to it:
   // there is no point opening a socket for work nobody wants any more.
   if (cancel_scope.Cancelled()) {
-    emit SignalFailed(seq, MailCancelledError());
+    fail(seq, MailCancelledError());
     return;
   }
 
   if (!impl_->store) {
-    emit SignalFailed(seq, MailInternalError("not connected"));
+    fail(seq, MailInternalError("not connected"));
     return;
   }
 
@@ -459,6 +503,8 @@ void EMailImapWorker::ListFolders(quint64 seq) {
                      vmime::net::folderAttributes::SPECIALUSE_SENT;
       info.is_inbox = attributes.getSpecialUse() ==
                       vmime::net::folderAttributes::SPECIALUSE_INBOX;
+      info.is_drafts = attributes.getSpecialUse() ==
+                       vmime::net::folderAttributes::SPECIALUSE_DRAFTS;
 
       if (info.path.isEmpty()) continue;
       result.append(info);
@@ -478,9 +524,9 @@ void EMailImapWorker::ListFolders(quint64 seq) {
     // event loop, where an escaping exception is std::terminate. Answering the
     // sequence also matters -- an unanswered request leaves the controller
     // busy forever.
-    emit SignalFailed(seq, MailInternalError(QString::fromUtf8(e.what())));
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {
-    emit SignalFailed(seq, MailInternalError("unknown error"));
+    fail(seq, MailInternalError("unknown error"));
   }
 }
 
@@ -489,15 +535,193 @@ namespace {
 /// The attributes a listing needs and nothing more. PEEK is in the set so that
 /// even the header fetch cannot set \Seen.
 auto ListingAttributes() -> vmime::net::fetchAttributes {
+  // STRUCTURE is BODYSTRUCTURE: part types, names and sizes, no bytes. It is
+  // what lets a row say "signed" for a nested multipart/signed, name its
+  // attachments, and fetch only the signature part later.
   vmime::net::fetchAttributes attributes(
       vmime::net::fetchAttributes::ENVELOPE |
       vmime::net::fetchAttributes::SIZE | vmime::net::fetchAttributes::UID |
-      vmime::net::fetchAttributes::FLAGS | vmime::net::fetchAttributes::PEEK);
+      vmime::net::fetchAttributes::FLAGS |
+      vmime::net::fetchAttributes::STRUCTURE |
+      vmime::net::fetchAttributes::PEEK);
 
   // IMAP is the only protocol that supports fetching a named header, and the
   // Message-ID is what Send & Confirm later matches on.
   attributes.add("Message-ID");
+  // The top-level type and its protocol parameter are what tell a PGP/MIME
+  // message apart in the list. Asked inside the same header-fields fetch, so
+  // marking a row costs no round trip and downloads no body.
+  attributes.add("Content-Type");
+  // The thread a message belongs to; the envelope has In-Reply-To only.
+  attributes.add("References");
   return attributes;
+}
+
+/// @p structure's parts, depth first, each with the IMAP section that
+/// addresses it. The top-level part has no section of its own: it IS the
+/// message, and its children are "1", "2", ...
+void FlattenStructure(
+    const vmime::shared_ptr<const vmime::net::messageStructure>& structure,
+    const QString& prefix, int depth, QList<EMailPartInfo>& out) {
+  if (!structure) return;
+  for (size_t i = 0; i < structure->getPartCount(); ++i) {
+    const auto part = structure->getPartAt(i);
+    if (!part) continue;
+    EMailPartInfo info;
+    if (depth > 0) {
+      info.section = prefix.isEmpty() ? QString::number(i + 1)
+                                      : QString("%1.%2").arg(prefix).arg(i + 1);
+    }
+    info.mime_type =
+        QString::fromStdString(part->getType().generate()).toLower();
+    info.name = QString::fromStdString(
+        part->getName().getConvertedText(vmime::charsets::UTF_8));
+    info.size = static_cast<qint64>(part->getSize());
+    info.depth = depth;
+    try {
+      info.attachment = part->isAttachment();
+    } catch (...) {
+    }
+    out.append(info);
+    // Bounded: a hostile structure nests as deep as the server lets it.
+    if (depth < 16)
+      FlattenStructure(part->getStructure(), info.section, depth + 1, out);
+  }
+}
+
+/// The part @p section names under @p structure, or null.
+auto PartAt(const vmime::shared_ptr<vmime::net::messageStructure>& structure,
+            const QString& section)
+    -> vmime::shared_ptr<vmime::net::messagePart> {
+  if (!structure || structure->getPartCount() == 0) return {};
+  auto part = structure->getPartAt(0);
+  if (section.isEmpty()) return part;
+  for (const auto& step : section.split('.')) {
+    bool ok = false;
+    const auto n = step.toULongLong(&ok);
+    if (!ok || n == 0 || !part) return {};
+    auto children = part->getStructure();
+    if (!children || n > children->getPartCount()) return {};
+    part = children->getPartAt(static_cast<size_t>(n - 1));
+  }
+  return part;
+}
+
+/// What the listed Content-Type claims; see ClassifyListedContentType.
+auto ListedProtection(const vmime::shared_ptr<const vmime::header>& header)
+    -> EMailListedProtection {
+  if (!header) return EMailListedProtection::kNONE;
+  try {
+    auto field = header->findField("Content-Type");
+    if (!field) return EMailListedProtection::kNONE;
+
+    auto type = vmime::dynamicCast<const vmime::contentTypeField>(field);
+    auto media = field->getValue<vmime::mediaType>();
+    if (!type || !media) return EMailListedProtection::kNONE;
+
+    // findParameter, never getParameter: the latter inserts the parameter it
+    // was asked about when it is missing.
+    QString protocol;
+    if (auto param = type->findParameter("protocol")) {
+      protocol = QString::fromStdString(param->getValue().getBuffer());
+    }
+    return ClassifyListedContentType(QString::fromStdString(media->generate()),
+                                     protocol);
+  } catch (...) {
+    return EMailListedProtection::kNONE;
+  }
+}
+
+/// A message whose listing the parser could not read: what identifies it,
+/// so it still has a row and can still be opened. No UID: no row at all.
+auto UnreadableSummary(const vmime::shared_ptr<vmime::net::message>& message)
+    -> std::optional<EMailMessageSummary> {
+  EMailMessageSummary row;
+  try {
+    row.uid =
+        QString::fromStdString(static_cast<vmime::string>(message->getUID()))
+            .toULongLong();
+  } catch (...) {
+  }
+  if (row.uid == 0) return std::nullopt;
+  try {
+    row.size = static_cast<qint64>(message->getSize());
+  } catch (...) {
+  }
+  try {
+    const auto flags = message->getFlags();
+    row.seen = (flags & vmime::net::message::FLAG_SEEN) != 0;
+    row.flagged = (flags & vmime::net::message::FLAG_MARKED) != 0;
+    row.answered = (flags & vmime::net::message::FLAG_REPLIED) != 0;
+  } catch (...) {
+  }
+  row.subject =
+      EMailImapWorker::tr("(This message's details could not be read)");
+  return row;
+}
+
+/// Opens @p folder again on a new connection. vmime closes a connection
+/// whose response it could not parse, since what is left of that response
+/// would be read as the answer to the next request. A message object outlives
+/// its folder with what was already fetched, but cannot fetch more, so those
+/// of @p messages from @p from on are looked up again by number.
+void ReopenFolder(const vmime::shared_ptr<vmime::net::folder>& folder, int mode,
+                  std::vector<vmime::shared_ptr<vmime::net::message>>& messages,
+                  std::size_t from) {
+  try {
+    folder->close(false);
+  } catch (const vmime::exception&) {
+  }
+  folder->open(mode, true);
+  for (auto i = from; i < messages.size(); ++i) {
+    messages[i] = folder->getMessage(messages[i]->getNumber());
+  }
+}
+
+/**
+ * @brief Fetches what a listing shows of @p messages, as one request.
+ *
+ * A response the parser cannot read fails the whole request, and one message
+ * the server describes in a way it does not accept used to cost the user the
+ * page it was on. Then each message is asked for alone, and one that still
+ * cannot be read is asked only for what identifies it. A connection that
+ * failed is not this: that goes on up as it always did.
+ *
+ * @return the messages that could not be read in full
+ */
+auto FetchListing(const vmime::shared_ptr<vmime::net::folder>& folder,
+                  std::vector<vmime::shared_ptr<vmime::net::message>>& messages)
+    -> QSet<const vmime::net::message*> {
+  QSet<const vmime::net::message*> unreadable;
+  const auto mode = folder->getMode();
+  try {
+    folder->fetchMessages(messages, ListingAttributes());
+    return unreadable;
+  } catch (const vmime::exceptions::invalid_response&) {
+    LOG_WARN("a listing could not be parsed; reading its messages one by one");
+  }
+  ReopenFolder(folder, mode, messages, 0);
+
+  for (std::size_t i = 0; i < messages.size(); ++i) {
+    std::vector<vmime::shared_ptr<vmime::net::message>> one{messages[i]};
+    try {
+      folder->fetchMessages(one, ListingAttributes());
+      continue;
+    } catch (const vmime::exceptions::invalid_response&) {
+    }
+    ReopenFolder(folder, mode, messages, i);
+    one = {messages[i]};
+    try {
+      folder->fetchMessages(
+          one, vmime::net::fetchAttributes(vmime::net::fetchAttributes::UID |
+                                           vmime::net::fetchAttributes::FLAGS |
+                                           vmime::net::fetchAttributes::SIZE));
+    } catch (const vmime::exceptions::invalid_response&) {
+      ReopenFolder(folder, mode, messages, i);
+    }
+    unreadable.insert(messages[i].get());
+  }
+  return unreadable;
 }
 
 auto SummarizeMessage(const vmime::shared_ptr<vmime::net::message>& message)
@@ -511,11 +735,39 @@ auto SummarizeMessage(const vmime::shared_ptr<vmime::net::message>& message)
   auto header = message->getHeader();
   row.subject = HeaderText(header, "Subject");
   row.from = HeaderMailbox(header, "From");
+  row.to = HeaderMailboxes(header, "To");
+  row.cc = HeaderMailboxes(header, "Cc");
   row.message_id = NormalizeMessageId(HeaderValue(header, "Message-ID"));
+  const auto in_reply_to =
+      ParseMessageIdList(HeaderValue(header, "In-Reply-To"));
+  if (!in_reply_to.isEmpty()) row.in_reply_to = in_reply_to.first();
+  row.references = ParseMessageIdList(HeaderValue(header, "References"));
 
   const auto date = HeaderValue(header, "Date");
   if (!date.isEmpty()) {
     row.date = QDateTime::fromString(date, Qt::RFC2822Date);
+  }
+
+  row.protection = ListedProtection(header);
+  try {
+    FlattenStructure(message->getStructure(), {}, 0, row.parts);
+  } catch (...) {
+    // No structure came back: the row is still a row, just a plainer one.
+    row.parts.clear();
+  }
+  row.structure = ClassifyListedStructure(row.parts);
+  if (row.protection == EMailListedProtection::kNONE) {
+    row.protection = row.structure.protection;
+  }
+
+  // FLAGS is in the listing's fetch, so this reads what came back rather than
+  // asking again. A server that sent none leaves every flag clear.
+  try {
+    const auto flags = message->getFlags();
+    row.seen = (flags & vmime::net::message::FLAG_SEEN) != 0;
+    row.flagged = (flags & vmime::net::message::FLAG_MARKED) != 0;
+    row.answered = (flags & vmime::net::message::FLAG_REPLIED) != 0;
+  } catch (...) {
   }
   return row;
 }
@@ -537,6 +789,7 @@ auto ReadFolderValidators(const vmime::shared_ptr<vmime::net::folder>& folder)
     EMailFolderValidators validators;
     validators.known = true;
     validators.message_count = static_cast<quint64>(status->getMessageCount());
+    validators.unseen = static_cast<quint64>(status->getUnseenCount());
 
     // The UID fields are IMAP's, not the generic folder interface's.
     auto imap_status =
@@ -598,26 +851,27 @@ void EMailImapWorker::ListMessages(quint64 seq, const QString& folder_path,
   // A stop that arrived while this request was still queued applies to it:
   // there is no point opening a socket for work nobody wants any more.
   if (cancel_scope.Cancelled()) {
-    emit SignalFailed(seq, MailCancelledError());
+    fail(seq, MailCancelledError());
     return;
   }
 
   try {
     auto folder = OpenFolderReadOnly(folder_path);
     if (!folder) {
-      emit SignalFailed(seq, MailInternalError("no folder"));
+      fail(seq, MailInternalError("no folder"));
       return;
     }
-
-    const auto total = static_cast<int>(folder->getMessageCount());
-    const auto size = MailClampPageSize(page_size);
 
     EMailMessagePage page;
     // Read once, here, and carried on every return path below: these rows and
     // the validators that describe them have to come from the same moment, or
     // a later visit would compare its STATUS against a folder state that was
-    // never the one these rows were read from.
+    // never the one these rows were read from. Read first, too: on a folder
+    // already open the count below is vmime's own, which only a command to
+    // the server (this STATUS) brings up to date.
     page.validators = ReadFolderValidators(folder);
+    const auto total = static_cast<int>(folder->getMessageCount());
+    const auto size = MailClampPageSize(page_size);
     if (total == 0) {
       emit SignalMessages(seq, page);
       return;
@@ -647,10 +901,17 @@ void EMailImapWorker::ListMessages(quint64 seq, const QString& folder_path,
 
     auto messages =
         folder->getMessages(vmime::net::messageSet::byNumber(first, highest));
-    folder->fetchMessages(messages, ListingAttributes());
+    const auto unreadable = FetchListing(folder, messages);
 
     for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
-      auto row = SummarizeMessage(*it);
+      EMailMessageSummary row;
+      if (unreadable.contains(it->get())) {
+        auto placeholder = UnreadableSummary(*it);
+        if (!placeholder) continue;
+        row = *placeholder;
+      } else {
+        row = SummarizeMessage(*it);
+      }
       // The cursor, ALONGSIDE the UID rather than instead of it. This used to
       // overwrite row.uid, which left every row identified by its position --
       // and a position is only true until something else is expunged.
@@ -662,69 +923,156 @@ void EMailImapWorker::ListMessages(quint64 seq, const QString& folder_path,
     page.capped = room <= size && page.remaining > 0;
     emit SignalMessages(seq, page);
   } catch (const vmime::exception& e) {
-    emit SignalFailed(
-        seq, ClassifyVmimeException(
-                 e, MailStage::kLISTING,
-                 impl_->timeouts && impl_->timeouts->LastWasCancelled()));
+    const auto error = ClassifyVmimeException(
+        e, MailStage::kLISTING,
+        impl_->timeouts && impl_->timeouts->LastWasCancelled());
+    // Its connection may be left in the middle of a response.
+    forget_folder();
+    fail(seq, error);
   } catch (const std::exception& e) {
     // Nothing may propagate out of a slot: this runs from the worker thread's
     // event loop, where an escaping exception is std::terminate. Answering the
     // sequence also matters -- an unanswered request leaves the controller
     // busy forever.
-    emit SignalFailed(seq, MailInternalError(QString::fromUtf8(e.what())));
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {
-    emit SignalFailed(seq, MailInternalError("unknown error"));
+    fail(seq, MailInternalError("unknown error"));
   }
 }
 
+namespace {
+
+using vmime::net::imap::IMAPSearchTokenFactory;
+using vmime::net::imap::IMAPSearchTokenPtr;
+
+auto VmimeDate(const QDate& date) -> vmime::datetime {
+  return {date.year(), date.month(), date.day()};
+}
+
+/**
+ * @brief The SEARCH keys for @p query, or nullopt when a term cannot be sent.
+ *
+ * Every key is ANDed, which is what IMAP does with a list. `is:signed` and
+ * `is:encrypted` match the top-level Content-Type, so a signed message
+ * wrapped in multipart/mixed is not found by them; has:attachment is applied
+ * to the fetched rows instead, since SEARCH has no key for it.
+ */
+auto SearchKeys(const EMailSearchQuery& query, bool utf8)
+    -> std::optional<std::vector<IMAPSearchTokenPtr>> {
+  std::vector<IMAPSearchTokenPtr> keys;
+  bool sendable = true;
+  const auto text = [&](const QString& value) {
+    auto quoted = ImapQuotable(value, utf8);
+    if (!quoted) sendable = false;
+    return quoted.value_or(std::string());
+  };
+
+  for (const auto& w : query.words) {
+    const auto t = text(w);
+    keys.push_back(IMAPSearchTokenFactory::OR(
+        IMAPSearchTokenFactory::SUBJECT(t), IMAPSearchTokenFactory::FROM(t)));
+  }
+  for (const auto& v : query.from) {
+    keys.push_back(IMAPSearchTokenFactory::FROM(text(v)));
+  }
+  for (const auto& v : query.to) {
+    const auto t = text(v);
+    keys.push_back(IMAPSearchTokenFactory::OR(IMAPSearchTokenFactory::TO(t),
+                                              IMAPSearchTokenFactory::CC(t)));
+  }
+  for (const auto& v : query.subject) {
+    keys.push_back(IMAPSearchTokenFactory::SUBJECT(text(v)));
+  }
+  for (const auto& v : query.body) {
+    keys.push_back(IMAPSearchTokenFactory::BODY(text(v)));
+  }
+  // The Date header, as the list shows it, rather than the arrival date.
+  if (query.before.isValid()) {
+    keys.push_back(IMAPSearchTokenFactory::SENTBEFORE(VmimeDate(query.before)));
+  }
+  if (query.after.isValid()) {
+    keys.push_back(IMAPSearchTokenFactory::SENTSINCE(VmimeDate(query.after)));
+  }
+  if (query.seen.has_value()) {
+    keys.push_back(*query.seen ? IMAPSearchTokenFactory::SEEN()
+                               : IMAPSearchTokenFactory::UNSEEN());
+  }
+  if (query.flagged.has_value()) {
+    keys.push_back(*query.flagged ? IMAPSearchTokenFactory::FLAGGED()
+                                  : IMAPSearchTokenFactory::UNFLAGGED());
+  }
+  if (query.is_signed) {
+    keys.push_back(
+        IMAPSearchTokenFactory::HEADER("Content-Type", "multipart/signed"));
+  }
+  if (query.is_encrypted) {
+    keys.push_back(
+        IMAPSearchTokenFactory::HEADER("Content-Type", "multipart/encrypted"));
+  }
+  if (query.larger > 0) {
+    keys.push_back(IMAPSearchTokenFactory::LARGER(static_cast<uint32_t>(
+        std::min<qint64>(query.larger, std::numeric_limits<uint32_t>::max()))));
+  }
+  // Nothing the server can narrow by -- has:attachment alone, say: every
+  // message not about to be expunged, narrowed afterwards. vmime has no ALL.
+  if (keys.empty()) keys.push_back(IMAPSearchTokenFactory::UNDELETED());
+  if (!sendable) return std::nullopt;
+  return keys;
+}
+
+}  // namespace
+
 void EMailImapWorker::SearchMessages(quint64 seq, const QString& folder_path,
-                                     const QString& query, int page_size) {
+                                     const EMailSearchQuery& query,
+                                     int page_size) {
   const CancelScope cancel_scope(token_, seq, impl_->timeouts);
 
   // A stop that arrived while this request was still queued applies to it:
   // there is no point opening a socket for work nobody wants any more.
   if (cancel_scope.Cancelled()) {
-    emit SignalFailed(seq, MailCancelledError());
+    fail(seq, MailCancelledError());
     return;
   }
 
   try {
     auto folder = OpenFolderReadOnly(folder_path);
     if (!folder) {
-      emit SignalFailed(seq, MailInternalError("no folder"));
+      fail(seq, MailInternalError("no folder"));
       return;
     }
 
     auto imap = vmime::dynamicCast<vmime::net::imap::IMAPFolder>(folder);
     if (!imap) {
-      emit SignalFailed(seq, MailInternalError("search needs IMAP"));
+      fail(seq, MailInternalError("search needs IMAP"));
       return;
     }
 
-    const auto text = ImapQuotable(query.trimmed());
-    if (!text) {
+    const bool utf8 = query.NeedsUtf8();
+    const auto keys = SearchKeys(query, utf8);
+    if (!keys) {
       MailError error;
       error.category = MailErrorCategory::kLISTING;
       error.title = QCoreApplication::translate(
           "EMailTransport", "That search text cannot be sent");
       error.detail = QCoreApplication::translate(
           "EMailTransport",
-          "A search may only contain ordinary ASCII characters, with no line "
-          "breaks. Try searching for a shorter part of the word.");
-      emit SignalFailed(seq, error);
+          "A search may not contain line breaks or control characters.");
+      fail(seq, error);
       return;
     }
 
     vmime::net::imap::IMAPSearchAttributes attributes;
-    attributes.add(vmime::net::imap::IMAPSearchTokenFactory::OR(
-        vmime::net::imap::IMAPSearchTokenFactory::SUBJECT(*text),
-        vmime::net::imap::IMAPSearchTokenFactory::FROM(*text)));
+    for (const auto& key : *keys) attributes.add(key);
 
     // vmime hands back the whole match set: IMAP SEARCH has no LIMIT and this
     // call materializes every UID. They are cheap individually, but the count
     // is the server's to choose, so the result is capped here and the user is
     // told the view was narrowed rather than being quietly given a slice.
-    auto uids = imap->getMessageUIDsMatchingSearchAttributes(attributes);
+    // CHARSET only when a term needs it: a server that knows no other is
+    // still asked the plain way for an ASCII search.
+    const vmime::charset utf8_charset(vmime::charsets::UTF_8);
+    auto uids = imap->getMessageUIDsMatchingSearchAttributes(
+        attributes, utf8 ? &utf8_charset : nullptr);
 
     EMailMessagePage page;
     const auto size = MailClampPageSize(page_size);
@@ -752,13 +1100,20 @@ void EMailImapWorker::SearchMessages(quint64 seq, const QString& folder_path,
 
     auto messages = folder->getMessages(set);
     if (!messages.empty()) {
-      folder->fetchMessages(messages, ListingAttributes());
+      const auto unreadable = FetchListing(folder, messages);
 
       // The server may return these in its own order; the search asked for
       // newest first, so the order is restored rather than assumed.
       QHash<QString, EMailMessageSummary> by_uid;
       for (const auto& message : messages) {
-        auto row = SummarizeMessage(message);
+        EMailMessageSummary row;
+        if (unreadable.contains(message.get())) {
+          auto placeholder = UnreadableSummary(message);
+          if (!placeholder) continue;
+          row = *placeholder;
+        } else {
+          row = SummarizeMessage(message);
+        }
         // SummarizeMessage already read the real UID; only the cursor is
         // taken from the position. Search results are not paged by position,
         // so this is recorded for completeness rather than used.
@@ -768,25 +1123,34 @@ void EMailImapWorker::SearchMessages(quint64 seq, const QString& folder_path,
 
       for (const auto& uid : wanted) {
         const auto key = QString::fromStdString(uid);
-        if (by_uid.contains(key)) page.rows.append(by_uid.value(key));
+        if (!by_uid.contains(key)) continue;
+        const auto& row = by_uid[key];
+        // What SEARCH cannot say, read off the structure just fetched.
+        if (query.has_attachment && row.structure.attachments.isEmpty()) {
+          continue;
+        }
+        page.rows.append(row);
       }
     }
 
     page.remaining = std::max(0, static_cast<int>(uids.size()) - size);
+    // The UIDs found are only good together with the folder's UIDVALIDITY.
+    if (!page.rows.isEmpty()) page.validators = ReadFolderValidators(folder);
     emit SignalMessages(seq, page);
   } catch (const vmime::exception& e) {
-    emit SignalFailed(
-        seq, ClassifyVmimeException(
-                 e, MailStage::kLISTING,
-                 impl_->timeouts && impl_->timeouts->LastWasCancelled()));
+    const auto error = ClassifyVmimeException(
+        e, MailStage::kLISTING,
+        impl_->timeouts && impl_->timeouts->LastWasCancelled());
+    forget_folder();
+    fail(seq, error);
   } catch (const std::exception& e) {
     // Nothing may propagate out of a slot: this runs from the worker thread's
     // event loop, where an escaping exception is std::terminate. Answering the
     // sequence also matters -- an unanswered request leaves the controller
     // busy forever.
-    emit SignalFailed(seq, MailInternalError(QString::fromUtf8(e.what())));
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {
-    emit SignalFailed(seq, MailInternalError("unknown error"));
+    fail(seq, MailInternalError("unknown error"));
   }
 }
 
@@ -797,14 +1161,14 @@ void EMailImapWorker::FetchMessage(quint64 seq, const QString& folder_path,
   // A stop that arrived while this request was still queued applies to it:
   // there is no point opening a socket for work nobody wants any more.
   if (cancel_scope.Cancelled()) {
-    emit SignalFailed(seq, MailCancelledError());
+    fail(seq, MailCancelledError());
     return;
   }
 
   try {
     auto folder = OpenFolderReadOnly(folder_path);
     if (!folder) {
-      emit SignalFailed(seq, MailInternalError("no folder"));
+      fail(seq, MailInternalError("no folder"));
       return;
     }
 
@@ -825,7 +1189,7 @@ void EMailImapWorker::FetchMessage(quint64 seq, const QString& folder_path,
           "EMailTransport",
           "It was moved or deleted after this list was loaded. Refresh the "
           "folder to see what is there now.");
-      emit SignalFailed(seq, error);
+      fail(seq, error);
       return;
     }
 
@@ -839,7 +1203,7 @@ void EMailImapWorker::FetchMessage(quint64 seq, const QString& folder_path,
       error.category = MailErrorCategory::kFETCH;
       error.title = QCoreApplication::translate(
           "EMailTransport", "That message is too large to open");
-      emit SignalFailed(seq, error);
+      fail(seq, error);
       return;
     }
 
@@ -877,18 +1241,86 @@ void EMailImapWorker::FetchMessage(quint64 seq, const QString& folder_path,
     emit SignalMessageFetched(
         seq, QByteArray(data.data(), static_cast<int>(data.size())));
   } catch (const vmime::exception& e) {
-    emit SignalFailed(
-        seq, ClassifyVmimeException(
-                 e, MailStage::kFETCH,
-                 impl_->timeouts && impl_->timeouts->LastWasCancelled()));
+    const auto error = ClassifyVmimeException(
+        e, MailStage::kFETCH,
+        impl_->timeouts && impl_->timeouts->LastWasCancelled());
+    forget_folder();
+    fail(seq, error);
   } catch (const std::exception& e) {
     // Nothing may propagate out of a slot: this runs from the worker thread's
     // event loop, where an escaping exception is std::terminate. Answering the
     // sequence also matters -- an unanswered request leaves the controller
     // busy forever.
-    emit SignalFailed(seq, MailInternalError(QString::fromUtf8(e.what())));
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {
-    emit SignalFailed(seq, MailInternalError("unknown error"));
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+void EMailImapWorker::FetchPart(quint64 seq, const QString& folder_path,
+                                quint64 uid, const QString& section,
+                                qint64 offset, qint64 length) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+
+  try {
+    auto folder = OpenFolderReadOnly(folder_path);
+    if (!folder) {
+      fail(seq, MailInternalError("no folder"));
+      return;
+    }
+
+    auto messages = folder->getMessages(vmime::net::messageSet::byUID(
+        static_cast<vmime::net::message::uid>(std::to_string(uid))));
+    if (messages.empty()) {
+      MailError error;
+      error.category = MailErrorCategory::kFETCH;
+      error.title = QCoreApplication::translate(
+          "EMailTransport", "That message is no longer in this folder");
+      fail(seq, error);
+      return;
+    }
+    auto message = messages.front();
+
+    const auto start = static_cast<size_t>(std::max<qint64>(0, offset));
+    const auto want =
+        static_cast<size_t>(std::clamp<qint64>(length, 0, kMailMaxPartFetch));
+    std::ostringstream stream;
+    // A partial FETCH answers with at most what it asked for; a server that
+    // sends more is refused rather than buffered.
+    BoundedOutputStream out(stream, want);
+
+    // PEEK, on a read-only folder, as every read here is.
+    if (section.isEmpty()) {
+      message->extract(out, nullptr, start, want, true);
+    } else {
+      folder->fetchMessage(
+          message,
+          vmime::net::fetchAttributes(vmime::net::fetchAttributes::STRUCTURE));
+      const auto part = PartAt(message->getStructure(), section);
+      if (!part) {
+        fail(seq, MailInternalError("no such part"));
+        return;
+      }
+      message->extractPart(part, out, nullptr, start, want, true);
+    }
+
+    const auto data = stream.str();
+    emit SignalPartFetched(
+        seq, QByteArray(data.data(), static_cast<qsizetype>(data.size())));
+  } catch (const vmime::exception& e) {
+    const auto error = ClassifyVmimeException(
+        e, MailStage::kFETCH,
+        impl_->timeouts && impl_->timeouts->LastWasCancelled());
+    forget_folder();
+    fail(seq, error);
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
   }
 }
 
@@ -898,7 +1330,7 @@ void EMailImapWorker::FindInSentFolder(quint64 seq, const QString& message_id) {
   // A stop that arrived while this request was still queued applies to it:
   // there is no point opening a socket for work nobody wants any more.
   if (cancel_scope.Cancelled()) {
-    emit SignalFailed(seq, MailCancelledError());
+    fail(seq, MailCancelledError());
     return;
   }
 
@@ -955,29 +1387,138 @@ void EMailImapWorker::FindInSentFolder(quint64 seq, const QString& message_id) {
     // event loop, where an escaping exception is std::terminate. Answering the
     // sequence also matters -- an unanswered request leaves the controller
     // busy forever.
-    emit SignalFailed(seq, MailInternalError(QString::fromUtf8(e.what())));
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {
-    emit SignalFailed(seq, MailInternalError("unknown error"));
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+namespace {
+
+/// The UIDVALIDITY of an open folder; 0 when the server did not say.
+auto UidValidityOf(const vmime::shared_ptr<vmime::net::folder>& folder)
+    -> quint32 {
+  auto imap_status = vmime::dynamicCast<vmime::net::imap::IMAPFolderStatus>(
+      folder->getStatus());
+  return imap_status ? static_cast<quint32>(imap_status->getUIDValidity()) : 0;
+}
+
+}  // namespace
+
+void EMailImapWorker::SetFlags(quint64 seq, const QString& folder_path,
+                               const QList<quint64>& uids, EMailFlag flag,
+                               bool on, quint32 uid_validity) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+
+  // Nothing to change is a change that succeeded; no folder is opened for it.
+  if (uids.isEmpty()) {
+    emit SignalFlagsSet(seq, folder_path, uids, flag, on);
+    return;
+  }
+
+  vmime::shared_ptr<vmime::net::folder> folder;
+  try {
+    folder = OpenFolderForWrite(folder_path);
+    if (!folder) {
+      fail(seq, MailInternalError("no folder"));
+      return;
+    }
+    // The folder was re-created since the UIDs were read: they may name other
+    // messages now, which are left alone.
+    if (uid_validity != 0 && UidValidityOf(folder) != uid_validity) {
+      folder->close(false);
+      emit SignalFlagsSet(seq, folder_path, {}, flag, on);
+      return;
+    }
+
+    std::vector<vmime::net::message::uid> set;
+    set.reserve(static_cast<size_t>(uids.size()));
+    for (const auto uid : uids) {
+      set.emplace_back(std::to_string(uid));
+    }
+
+    // Exactly one flag, added or removed; never FLAG_MODE_SET, which would
+    // replace whatever else the message carries -- \Answered, keywords another
+    // client set -- with this one flag.
+    int bit = vmime::net::message::FLAG_SEEN;
+    if (flag == EMailFlag::kFLAGGED) bit = vmime::net::message::FLAG_MARKED;
+    if (flag == EMailFlag::kANSWERED) bit = vmime::net::message::FLAG_REPLIED;
+    folder->setMessageFlags(vmime::net::messageSet::byUID(set), bit,
+                            on ? vmime::net::message::FLAG_MODE_ADD
+                               : vmime::net::message::FLAG_MODE_REMOVE);
+
+    // false: no CLOSE command, which would expunge anything another client
+    // had marked \Deleted.
+    folder->close(false);
+    emit SignalFlagsSet(seq, folder_path, uids, flag, on);
+  } catch (const vmime::exception& e) {
+    try {
+      if (folder && folder->isOpen()) folder->close(false);
+    } catch (...) {
+    }
+    emit SignalFailed(
+        seq, ClassifyVmimeException(
+                 e, MailStage::kLISTING,
+                 impl_->timeouts && impl_->timeouts->LastWasCancelled()));
+  } catch (const std::exception& e) {
+    // Nothing may propagate out of a slot; see FetchMessage.
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
   }
 }
 
 void EMailImapWorker::Disconnect() { impl_->Close(); }
 
-auto EMailImapWorker::OpenSentFolderForWrite(const QString& path)
+void EMailImapWorker::forget_folder() {
+  if (!impl_->folder) return;
+  try {
+    if (impl_->folder->isOpen()) impl_->folder->close(false);
+  } catch (...) {
+  }
+  impl_->folder = nullptr;
+  impl_->folder_path.clear();
+}
+
+void EMailImapWorker::fail(quint64 seq, MailError error) {
+  if (connection_gone(error)) {
+    impl_->Close();
+    error = MailConnectionLostError(error);
+  }
+  emit SignalFailed(seq, error);
+}
+
+auto EMailImapWorker::connection_gone(const MailError& error) const -> bool {
+  // A stop is the user's, not the connection's; the request is abandoned and
+  // the folder forgotten, which is all a stop needs.
+  if (error.category == MailErrorCategory::kCANCELLED) return false;
+  if (!impl_->store) return true;
+  // A socket that failed, or a reply that never finished, leaves the
+  // connection mid-response even when the socket still claims to be open.
+  if (error.category == MailErrorCategory::kCONNECT ||
+      error.category == MailErrorCategory::kTIMEOUT) {
+    return true;
+  }
+  try {
+    return !impl_->store->isConnected();
+  } catch (...) {
+    return true;
+  }
+}
+
+auto EMailImapWorker::OpenFolderForWrite(const QString& path)
     -> vmime::shared_ptr<vmime::net::folder> {
   if (!impl_->store) return nullptr;
 
   // The cached read-only folder goes first, whatever path it holds: vmime
   // refuses open() while any other live object shares the path, so a cached
   // Sent folder would make this fail every time.
-  if (impl_->folder) {
-    try {
-      if (impl_->folder->isOpen()) impl_->folder->close(false);
-    } catch (...) {
-    }
-    impl_->folder = nullptr;
-    impl_->folder_path.clear();
-  }
+  forget_folder();
 
   auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
       path.toStdString(), "/", vmime::charsets::UTF_8));
@@ -1019,7 +1560,7 @@ void EMailImapWorker::SaveToSentFolder(quint64 seq, const QString& message_id,
   // A stop that arrived while this request was still queued applies to it:
   // there is no point opening a socket for work nobody wants any more.
   if (cancel_scope.Cancelled()) {
-    emit SignalFailed(seq, MailCancelledError());
+    fail(seq, MailCancelledError());
     return;
   }
 
@@ -1041,7 +1582,7 @@ void EMailImapWorker::SaveToSentFolder(quint64 seq, const QString& message_id,
       return;
     }
 
-    folder = OpenSentFolderForWrite(path);
+    folder = OpenFolderForWrite(path);
     if (!folder) {
       emit SignalSentSaved(seq, MailSentSaveOutcome::kFAILED, path,
                            MailInternalError("cannot open the Sent folder"));
@@ -1127,14 +1668,7 @@ auto EMailImapWorker::OpenFolderReadOnly(const QString& path)
   // closed-but-still-alive IMAPFolder stays in the store's registry, and
   // open() refuses when any other live object shares the path -- so keeping
   // one around makes reopening the very same folder fail.
-  if (impl_->folder) {
-    try {
-      if (impl_->folder->isOpen()) impl_->folder->close(false);
-    } catch (...) {
-    }
-    impl_->folder = nullptr;
-    impl_->folder_path.clear();
-  }
+  forget_folder();
 
   auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
       path.toStdString(), "/", vmime::charsets::UTF_8));
@@ -1168,6 +1702,8 @@ auto EMailImapWorker::ResolveSentFolder() -> QString {
                            vmime::net::folderAttributes::FLAG_NO_OPEN) == 0;
         info.is_sent = attributes.getSpecialUse() ==
                        vmime::net::folderAttributes::SPECIALUSE_SENT;
+        info.is_drafts = attributes.getSpecialUse() ==
+                         vmime::net::folderAttributes::SPECIALUSE_DRAFTS;
 
         if (!info.path.isEmpty()) impl_->folder_cache.append(info);
       }
@@ -1195,4 +1731,197 @@ void StopMailWorkerThread(QThread* thread, const char* what) {
   LOG_ERROR(QString("%1 did not stop; detaching it").arg(what));
   thread->setParent(nullptr);
   QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+}
+
+// ------------------------------------------------------------------ drafts
+
+auto EMailImapWorker::ResolveDraftsFolder() -> QString {
+  // Filled by the Sent folder's lookup, which lists every folder once.
+  if (impl_->folder_cache.isEmpty()) ResolveSentFolder();
+  for (const auto& info : impl_->folder_cache) {
+    if (info.is_drafts && info.selectable) return info.path;
+  }
+  // A server without SPECIAL-USE: the folder every mail program calls Drafts.
+  for (const auto& info : impl_->folder_cache) {
+    if (!info.selectable) continue;
+    const auto leaf = info.path.section(u'/', -1).section(u'.', -1);
+    if (leaf.compare(QStringView(u"Drafts"), Qt::CaseInsensitive) == 0)
+      return info.path;
+  }
+  return {};
+}
+
+namespace {
+
+/// The UID of the message whose Message-ID is @p message_id; 0 when none.
+auto FindUidByMessageId(const vmime::shared_ptr<vmime::net::folder>& folder,
+                        const QString& message_id) -> quint64 {
+  auto imap = vmime::dynamicCast<vmime::net::imap::IMAPFolder>(folder);
+  if (!imap || message_id.isEmpty()) return 0;
+  const auto needle = ImapQuotable("<" + NormalizeMessageId(message_id) + ">");
+  if (!needle) return 0;
+  vmime::net::imap::IMAPSearchAttributes attributes;
+  attributes.add(
+      vmime::net::imap::IMAPSearchTokenFactory::HEADER("Message-ID", *needle));
+  quint64 newest = 0;
+  for (const auto& uid :
+       imap->getMessageUIDsMatchingSearchAttributes(attributes)) {
+    newest = std::max(newest, QString::fromStdString(uid).toULongLong());
+  }
+  return newest;
+}
+
+/// Sends one command on @p connection and fails unless it is answered OK.
+void RunCommand(
+    const vmime::shared_ptr<vmime::net::imap::IMAPConnection>& connection,
+    const std::string& text) {
+  vmime::net::imap::IMAPCommand::createCommand(text)->send(connection);
+  std::unique_ptr<vmime::net::imap::IMAPParser::response> response(
+      connection->readResponse());
+  if (response->isBad() ||
+      response->response_done->response_tagged->resp_cond_state->status !=
+          vmime::net::imap::IMAPParser::resp_cond_state::OK) {
+    throw vmime::exceptions::command_error(text, response->getErrorLog(),
+                                           "bad response");
+  }
+}
+
+}  // namespace
+
+auto EMailImapWorker::delete_draft(const QString& path, quint64 uid,
+                                   quint32 uid_validity)
+    -> EMailDraftSaved::Replaced {
+  using R = EMailDraftSaved::Replaced;
+  auto folder = OpenFolderForWrite(path);
+  // A changed UIDVALIDITY means the mailbox was re-created: the UID kept
+  // from before may now name a different message, which is never deleted.
+  if (uid_validity == 0 || UidValidityOf(folder) != uid_validity) {
+    folder->close(false);
+    return R::kKEPT;
+  }
+  folder->setMessageFlags(
+      vmime::net::messageSet::byUID(
+          static_cast<vmime::net::message::uid>(std::to_string(uid))),
+      vmime::net::message::FLAG_DELETED, vmime::net::message::FLAG_MODE_ADD);
+  // Closed WITHOUT expunging: close(true) would send CLOSE, which removes
+  // every message anyone has marked \Deleted in this folder.
+  folder->close(false);
+
+  auto store = vmime::dynamicCast<vmime::net::imap::IMAPStore>(impl_->store);
+  auto connection = store ? store->getConnection() : nullptr;
+  if (!connection || !connection->hasCapability("UIDPLUS")) {
+    return R::kMARKED_DELETED;
+  }
+
+  // UID EXPUNGE removes the message named and nothing else. vmime has no
+  // call for it, so it is sent on the store's own connection, which selects
+  // the folder for it and leaves it again by EXAMINE, a deselection that
+  // expunges nothing.
+  const auto mailbox = vmime::net::imap::IMAPUtils::quoteString(
+      vmime::net::imap::IMAPUtils::pathToString(
+          connection->hierarchySeparator(),
+          vmime::utility::path::fromString(path.toStdString(), "/",
+                                           vmime::charsets::UTF_8)));
+  RunCommand(connection, "SELECT " + mailbox);
+  RunCommand(connection, "UID EXPUNGE " + std::to_string(uid));
+  RunCommand(connection, "EXAMINE " + mailbox);
+  return R::kREMOVED;
+}
+
+void EMailImapWorker::SaveDraft(quint64 seq, const QByteArray& eml,
+                                const QString& message_id,
+                                const QString& replace_folder,
+                                quint64 replace_uid,
+                                quint32 replace_uid_validity) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+
+  try {
+    EMailDraftSaved saved;
+    saved.folder = ResolveDraftsFolder();
+    if (saved.folder.isEmpty()) {
+      MailError error;
+      error.category = MailErrorCategory::kFETCH;
+      error.title = tr("This account has no Drafts folder.");
+      fail(seq, error);
+      return;
+    }
+
+    auto folder = OpenFolderForWrite(saved.folder);
+    // Byte for byte, through the stream overload, like a copy in Sent.
+    vmime::utility::inputStreamStringAdapter input(
+        std::string(eml.constData(), static_cast<size_t>(eml.size())));
+    const auto added = folder->addMessage(
+        input, static_cast<size_t>(eml.size()),
+        vmime::net::message::FLAG_SEEN | vmime::net::message::FLAG_DRAFT,
+        nullptr, nullptr);
+    saved.uid_validity = UidValidityOf(folder);
+
+    // APPENDUID names it, from a server with UIDPLUS; otherwise it is
+    // looked up by its Message-ID.
+    if (!added.isEmpty()) {
+      struct UidOf : vmime::net::messageSetEnumerator {
+        quint64 uid{0};
+        void enumerateNumberMessageRange(
+            const vmime::net::numberMessageRange&) override {}
+        void enumerateUIDMessageRange(
+            const vmime::net::UIDMessageRange& range) override {
+          // 0 for anything but a number, such as "*".
+          uid = QString::fromStdString(range.getLast()).toULongLong();
+        }
+      } enumerator;
+      added.enumerate(enumerator);
+      saved.uid = enumerator.uid;
+    }
+    if (saved.uid == 0) saved.uid = FindUidByMessageId(folder, message_id);
+    folder->close(false);
+    // Let go of it: vmime refuses to open a path another live object holds.
+    folder.reset();
+
+    if (replace_uid != 0 && replace_uid != saved.uid) {
+      // The new draft is on the server whatever happens to the old one: a
+      // failure here leaves the old one where it was, and says so.
+      try {
+        saved.replaced = delete_draft(
+            replace_folder.isEmpty() ? saved.folder : replace_folder,
+            replace_uid, replace_uid_validity);
+      } catch (...) {
+        saved.replaced = EMailDraftSaved::Replaced::kKEPT;
+      }
+    }
+    emit SignalDraftSaved(seq, saved);
+  } catch (const vmime::exception& e) {
+    emit SignalFailed(
+        seq, ClassifyVmimeException(
+                 e, MailStage::kLISTING,
+                 impl_->timeouts && impl_->timeouts->LastWasCancelled()));
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+void EMailImapWorker::RemoveDraft(quint64 seq, const QString& folder,
+                                  quint64 uid, quint32 uid_validity) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+  try {
+    emit SignalDraftRemoved(seq, delete_draft(folder, uid, uid_validity));
+  } catch (const vmime::exception& e) {
+    emit SignalFailed(
+        seq, ClassifyVmimeException(
+                 e, MailStage::kLISTING,
+                 impl_->timeouts && impl_->timeouts->LastWasCancelled()));
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
+  }
 }

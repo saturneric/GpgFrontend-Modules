@@ -104,6 +104,11 @@ struct MailError {
   /// a wrong password is not.
   bool transient{false};
 
+  /// Whether the connection the request ran on is gone. Only a new
+  /// connection can answer the next request, so whoever holds the account
+  /// must open it again rather than ask the same worker twice.
+  bool connection_lost{false};
+
   [[nodiscard]] auto IsError() const -> bool {
     return category != MailErrorCategory::kNONE;
   }
@@ -178,6 +183,16 @@ auto MailTlsRequiredError(const QString& host) -> MailError;
 
 /// An error for something that is our fault rather than the server's.
 auto MailInternalError(const QString& what) -> MailError;
+
+/**
+ * @brief The connection a request ran on is gone; @p cause says how.
+ *
+ * Replaces whatever the failure was classified as: a dropped socket, a store
+ * that no longer answers and a timeout in the middle of a response all mean
+ * the same to the user, and the same thing has to happen next -- connect
+ * again. Carries connection_lost so the holder of the account knows it.
+ */
+auto MailConnectionLostError(const MailError& cause) -> MailError;
 
 /**
  * @brief The user stopped this operation before it did anything.

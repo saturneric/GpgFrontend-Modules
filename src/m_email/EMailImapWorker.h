@@ -39,7 +39,9 @@
 
 #include "EMailAccountModel.h"
 #include "EMailCancelToken.h"
+#include "EMailModel.h"
 #include "EMailNetError.h"
+#include "EMailSearchQuery.h"
 #include "EMailSecret.h"
 
 /**
@@ -51,6 +53,7 @@ struct EMailFolderInfo {
   bool selectable{true};
   bool is_sent{false};  ///< advertised \Sent via RFC 6154 SPECIAL-USE
   bool is_inbox{false};
+  bool is_drafts{false};  ///< advertised \Drafts via SPECIAL-USE
 };
 Q_DECLARE_METATYPE(EMailFolderInfo)
 
@@ -75,6 +78,9 @@ struct EMailFolderValidators {
   quint32 uid_validity{0};
   quint32 uid_next{0};       ///< rises when mail arrives
   quint64 message_count{0};  ///< falls when mail is expunged
+  /// Messages without \Seen. Shown, never compared: reading mail elsewhere
+  /// changes it without changing anything a cached listing depends on.
+  quint64 unseen{0};
 
   /// Rises on any change INCLUDING a flag change, so it catches a message
   /// marked read in another client -- which none of the fields above can. Only
@@ -100,13 +106,6 @@ struct EMailFolderValidators {
 Q_DECLARE_METATYPE(EMailFolderValidators)
 
 /**
- * @brief One row of the message list.
- *
- * Everything here comes from an envelope fetch. There is deliberately no body,
- * no structure and no attachment information: a picker that needed those would
- * be downloading mail rather than listing it.
- */
-/**
  * @brief @p text as the body of an IMAP quoted string, or nothing at all.
  *
  * vmime writes a search keyword between two quote characters and does nothing
@@ -119,14 +118,22 @@ Q_DECLARE_METATYPE(EMailFolderValidators)
  * up by its Message-ID, and on the byte-preserving path that value is read out
  * of a message loaded from elsewhere, so it is chosen by whoever wrote it.
  *
- * Non-ASCII is refused rather than escaped: a quoted string is 7-bit, and
- * 8-bit bytes without a CHARSET argument -- which vmime cannot emit -- are a
- * protocol violation servers may reject outright.
+ * Non-ASCII is refused rather than escaped unless @p utf8: 8-bit bytes are
+ * only meaningful in a SEARCH that names CHARSET UTF-8, so only a search may
+ * ask for them, and only when it does name it.
  *
  * @return the escaped body, or nullopt when it cannot be sent safely
  */
-auto ImapQuotable(const QString& text) -> std::optional<std::string>;
+auto ImapQuotable(const QString& text, bool utf8 = false)
+    -> std::optional<std::string>;
 
+/**
+ * @brief One row of the message list.
+ *
+ * Everything here comes from an envelope fetch, the FLAGS and BODYSTRUCTURE
+ * beside it and a few named header fields. There is deliberately no body: the
+ * structure names the parts and their sizes without downloading any of them.
+ */
 struct EMailMessageSummary {
   /// The message's IMAP UID: its IDENTITY, stable for the life of the mailbox.
   ///
@@ -147,11 +154,37 @@ struct EMailMessageSummary {
   /// message being opened.
   quint64 seq{0};
 
+  /// The folder the row was listed from. Filled in by the Mailbox session:
+  /// a search of every folder puts rows of many folders side by side.
+  QString folder;
+
   QString message_id;
   QString subject;
   QString from;
+  QStringList to;  ///< "Name <address>" each
+  QStringList cc;
   QDateTime date;
   qint64 size{0};
+
+  /// The thread this message answers: In-Reply-To, and the References chain
+  /// oldest first, each a Message-ID without brackets.
+  QString in_reply_to;
+  QStringList references;
+
+  /// The BODYSTRUCTURE, flattened in document order, and what it says.
+  QList<EMailPartInfo> parts;
+  EMailListedStructure structure;
+
+  /// The server's flags as they were when the row was listed. Only ever
+  /// written by an explicit EMailImapWorker::SetFlags; listing and fetching
+  /// leave them as they found them.
+  bool seen{false};
+  bool flagged{false};
+  bool answered{false};
+
+  /// What the top-level Content-Type claims, or else a PGP/MIME part nested
+  /// below it. A hint for the row marker only; see EMailListedProtection.
+  EMailListedProtection protection{EMailListedProtection::kNONE};
 
   /// Whether the message is larger than this application will open. Decided
   /// from the listed size, so an oversized message is refused without ever
@@ -179,6 +212,44 @@ struct EMailMessagePage {
   EMailFolderValidators validators;
 };
 Q_DECLARE_METATYPE(EMailMessagePage)
+
+/**
+ * @brief The flags a user may change from a mailbox. Nothing else.
+ *
+ * Deliberately not vmime's bit set: \Deleted cannot be expressed here, so no
+ * caller can ever ask this worker to mark a message for removal.
+ */
+enum class EMailFlag : uint8_t {
+  kSEEN,      ///< \Seen: read
+  kFLAGGED,   ///< \Flagged: marked for attention
+  kANSWERED,  ///< \Answered: replied to, set once a reply has been sent
+};
+Q_DECLARE_METATYPE(EMailFlag)
+
+/**
+ * @brief Where a draft was saved, and what became of the one it replaces.
+ */
+struct EMailDraftSaved {
+  /// What happened to the earlier draft the save was asked to replace.
+  enum class Replaced : uint8_t {
+    kNONE,            ///< there was none
+    kREMOVED,         ///< deleted and expunged, that message alone
+    kMARKED_DELETED,  ///< marked \Deleted: the server cannot expunge one
+                      ///< message alone (no UIDPLUS), so it is left for the
+                      ///< user's mail program to tidy up
+    kKEPT,            ///< left as it was: the folder's UIDVALIDITY changed,
+                      ///< so its UID may name another message now, or
+                      ///< removing it failed
+  };
+
+  QString folder;
+  /// 0 when the server did not say and the message could not be found.
+  quint64 uid{0};
+  quint32 uid_validity{0};
+  Replaced replaced{Replaced::kNONE};
+};
+Q_DECLARE_METATYPE(EMailDraftSaved)
+Q_DECLARE_METATYPE(EMailDraftSaved::Replaced)
 
 /**
  * @brief What became of the attempt to put a sent message in Sent.
@@ -211,8 +282,21 @@ Q_DECLARE_METATYPE(MailSentSaveOutcome)
  * Commands in, values out. No vmime type ever crosses a signal.
  *
  * Four behaviours here are invariants rather than options, and must stay that
- * way: folders are opened read-only, fetches use PEEK, no flag is ever
- * written, and nothing about a mailbox is persisted.
+ * way: listing and fetching open folders read-only, fetches use PEEK, nothing
+ * about a mailbox is persisted, and nothing is ever deleted, moved or
+ * expunged.
+ *
+ * These operations write, each scoped to what the user asked for and
+ * nothing more: SaveToSentFolder files a copy of a message just sent;
+ * SetFlags changes \Seen, \Flagged or \Answered on the messages named;
+ * SaveDraft puts a draft in the Drafts folder; and SaveDraft and RemoveDraft
+ * delete ONE draft, the one the caller's own tab saved earlier, by its UID
+ * and only under the UIDVALIDITY it was saved under. That one deletion is the
+ * exception to "nothing is ever deleted": it is expunged with UID EXPUNGE
+ * (RFC 4315), which removes that message alone, and never with EXPUNGE or
+ * CLOSE, which would remove every message anyone had marked \Deleted. All of
+ * them open their folder read-write on a handle that is never cached, so
+ * whatever reads next opens its own, read-only, as it always did.
  */
 class EMailImapWorker : public QObject {
   Q_OBJECT
@@ -248,11 +332,13 @@ class EMailImapWorker : public QObject {
   /**
    * @brief Search @p folder, bounded the same way a listing is.
    *
-   * The query is constrained server-side; an over-large match set is truncated
-   * and reported as narrowed rather than silently trimmed.
+   * The query is constrained server-side, with CHARSET UTF-8 when a term needs
+   * it; an over-large match set is truncated and reported as narrowed rather
+   * than silently trimmed. `has:attachment`, which IMAP cannot express, is
+   * applied to the rows fetched.
    */
-  void SearchMessages(quint64 seq, const QString& folder, const QString& query,
-                      int page_size);
+  void SearchMessages(quint64 seq, const QString& folder,
+                      const EMailSearchQuery& query, int page_size);
 
   /**
    * @brief Report @p folder's STATUS, for deciding whether a cache still holds.
@@ -266,6 +352,19 @@ class EMailImapWorker : public QObject {
 
   /// Fetch one complete message, byte-exact and without setting \Seen.
   void FetchMessage(quint64 seq, const QString& folder, quint64 uid);
+
+  /**
+   * @brief Fetch at most @p length octets of one part, from @p offset.
+   *
+   * Read-only and with PEEK, like FetchMessage. @p section is an IMAP section
+   * from EMailPartInfo: what comes back is that part's own MIME header, which
+   * names its transfer encoding, then its body, and the range counts across
+   * both. Empty @p section is the whole message, header first -- whose head
+   * is how a header is read without the body. @p length is capped at
+   * kMailMaxPartFetch. Emits SignalPartFetched or SignalFailed.
+   */
+  void FetchPart(quint64 seq, const QString& folder, quint64 uid,
+                 const QString& section, qint64 offset, qint64 length);
 
   /**
    * @brief Look for @p message_id in the account's Sent folder.
@@ -295,6 +394,47 @@ class EMailImapWorker : public QObject {
   void SaveToSentFolder(quint64 seq, const QString& message_id,
                         const QByteArray& eml);
 
+  /**
+   * @brief Set or clear one flag on the messages @p uids in @p folder.
+   *
+   * The only way this worker ever changes a message, and only in the ways
+   * EMailFlag can name. Opens the folder read-write for this call alone and
+   * closes it without expunging.
+   *
+   * UIDs that no longer exist are not an error: IMAP ignores them, and a
+   * message deleted by another client since it was listed simply has nothing
+   * left to mark.
+   *
+   * When @p uid_validity is not 0 and the folder's is another, nothing is
+   * changed: SignalFlagsSet reports no UIDs.
+   *
+   * Emits SignalFlagsSet or SignalFailed.
+   */
+  void SetFlags(quint64 seq, const QString& folder, const QList<quint64>& uids,
+                EMailFlag flag, bool on, quint32 uid_validity = 0);
+
+  /**
+   * @brief Puts @p eml in the account's Drafts folder, \Draft and \Seen.
+   *
+   * When @p replace_uid is set, the draft saved before it under that UID in
+   * @p replace_folder is deleted afterwards, as RemoveDraft would, so the
+   * folder holds one copy of the draft rather than one per save.
+   *
+   * Emits SignalDraftSaved or SignalFailed.
+   */
+  void SaveDraft(quint64 seq, const QByteArray& eml, const QString& message_id,
+                 const QString& replace_folder, quint64 replace_uid,
+                 quint32 replace_uid_validity);
+
+  /**
+   * @brief Deletes the one draft @p uid in @p folder, as saved under
+   *        @p uid_validity; for a draft that has just been sent.
+   *
+   * Emits SignalDraftRemoved or SignalFailed.
+   */
+  void RemoveDraft(quint64 seq, const QString& folder, quint64 uid,
+                   quint32 uid_validity);
+
   /// Close the session and release every vmime object, on this thread.
   void Disconnect();
 
@@ -303,6 +443,8 @@ class EMailImapWorker : public QObject {
   void SignalFolders(quint64 seq, const QList<EMailFolderInfo>& folders);
   void SignalMessages(quint64 seq, const EMailMessagePage& page);
   void SignalMessageFetched(quint64 seq, const QByteArray& raw_eml);
+  /// What FetchPart read, possibly less than asked for: a part may be shorter.
+  void SignalPartFetched(quint64 seq, const QByteArray& bytes);
   void SignalFolderStatus(quint64 seq, const QString& folder,
                           const EMailFolderValidators& validators);
 
@@ -340,7 +482,13 @@ class EMailImapWorker : public QObject {
   void SignalSentSaved(quint64 seq, MailSentSaveOutcome outcome,
                        const QString& folder, const MailError& error);
 
+  /// The flag change the server accepted, echoing what was asked.
+  void SignalFlagsSet(quint64 seq, const QString& folder,
+                      const QList<quint64>& uids, EMailFlag flag, bool on);
+
   void SignalFailed(quint64 seq, const MailError& error);
+  void SignalDraftSaved(quint64 seq, const EMailDraftSaved& saved);
+  void SignalDraftRemoved(quint64 seq, EMailDraftSaved::Replaced how);
 
  public:
   /// The token that stops whatever is running. Held by the controller, set
@@ -349,18 +497,25 @@ class EMailImapWorker : public QObject {
 
  private:
   /**
-   * @brief Open the Sent folder so one message can be appended to it.
+   * @brief Open a folder so it can be written to, once.
    *
-   * The single, deliberate exception to the read-only rule below, and scoped
-   * to exactly that: it is called only by SaveToSentFolder, it is never
-   * cached, and the folder it returns is closed as soon as the append is done.
+   * The deliberate exception to the read-only rule below, and scoped to it:
+   * called only by SaveToSentFolder and SetFlags, never cached, and the folder
+   * it returns is closed -- without expunging -- as soon as the write is done.
    * Nothing else in this class may use it.
    *
    * Releases the cached read-only folder first -- vmime refuses to open a path
    * that another live folder object already holds.
    */
-  auto OpenSentFolderForWrite(const QString& path)
+  auto OpenFolderForWrite(const QString& path)
       -> vmime::shared_ptr<vmime::net::folder>;
+
+  /// The Drafts folder: the one advertised \Drafts, else one named Drafts.
+  auto ResolveDraftsFolder() -> QString;
+
+  /// Deletes the draft @p uid of @p path; see EMailDraftSaved::Replaced.
+  auto delete_draft(const QString& path, quint64 uid, quint32 uid_validity)
+      -> EMailDraftSaved::Replaced;
 
   /**
    * @brief Open a folder for reading and nothing else.
@@ -374,6 +529,26 @@ class EMailImapWorker : public QObject {
    */
   auto OpenFolderReadOnly(const QString& path)
       -> vmime::shared_ptr<vmime::net::folder>;
+
+  /**
+   * @brief Lets go of the cached read-only folder, and its connection.
+   *
+   * After a request on it failed, a cancel above all, its connection may be
+   * in the middle of a response: the next request opens the folder afresh.
+   */
+  void forget_folder();
+
+  /**
+   * @brief Answers @p seq with @p error, after a request on the connection.
+   *
+   * When the connection did not survive the failure it is closed here and the
+   * error replaced by MailConnectionLostError(): asking a dead store again
+   * only fails differently, and used to read as our own bug.
+   */
+  void fail(quint64 seq, MailError error);
+
+  /// Whether the connection is unusable after a request failed with @p error.
+  [[nodiscard]] auto connection_gone(const MailError& error) const -> bool;
 
   /**
    * @brief Work out which folder holds sent mail.
