@@ -28,8 +28,10 @@
 
 #include "EMailOutgoing.h"
 
+#include <QDateTime>
 #include <QRegularExpression>
 #include <QUuid>
+#include <algorithm>
 
 #include "EMailHelper.h"
 
@@ -161,7 +163,12 @@ auto MailExtractSubject(const QByteArray& eml) -> QString {
   return Q_SC(decoded->getConvertedText(vmime::charsets::UTF_8));
 }
 
-auto MailStripBlindCopyHeaders(const QByteArray& eml) -> QByteArray {
+namespace {
+
+/// @p eml without the top-level header fields named @p names, and with
+/// @p extra added at the end of its header. The body is not touched.
+auto RewriteTopHeader(const QByteArray& eml, const QList<QByteArray>& names,
+                      const QByteArray& extra) -> QByteArray {
   const auto end = HeaderBlockEnd(eml);
 
   QByteArray out;
@@ -182,17 +189,100 @@ auto MailStripBlindCopyHeaders(const QByteArray& eml) -> QByteArray {
       const auto colon = line.indexOf(':');
       const auto name =
           colon > 0 ? line.first(colon).trimmed() : QByteArrayView();
-      dropping = name.compare("Bcc", Qt::CaseInsensitive) == 0 ||
-                 name.compare("Resent-Bcc", Qt::CaseInsensitive) == 0;
+      dropping = std::any_of(
+          names.cbegin(), names.cend(), [&name](const QByteArray& dropped) {
+            return name.compare(dropped, Qt::CaseInsensitive) == 0;
+          });
     }
     if (!dropping) out.append(line);
     pos = next;
   }
+  out.append(extra);
 
   // From the blank line on: the line loop stops at the first line that
   // starts at or after the end of the header block.
   out.append(QByteArrayView(eml).sliced(pos));
   return out;
+}
+
+/// The envelope of @p meta, with @p bcc as blind recipients.
+auto FillEnvelope(const EMailMetaData& meta, const QStringList& bcc,
+                  EMailOutgoingMessage& out) -> EMailFreezeResult {
+  out.envelope_from = MailAddressOnly(meta.from);
+  if (out.envelope_from.isEmpty()) return EMailFreezeResult::kNO_SENDER;
+
+  // The envelope is built here, from compose state the message itself never
+  // sees. This is the only place Bcc is allowed to appear.
+  QStringList recipients;
+  recipients += meta.to;
+  recipients += meta.cc;
+  recipients += bcc;
+
+  out.envelope_rcpt = MailDedupeAddresses(recipients);
+  if (out.envelope_rcpt.isEmpty()) return EMailFreezeResult::kNO_RECIPIENT;
+
+  // Which of the blind recipients are genuinely blind: one who also appears in
+  // To or Cc is visible to everyone, and calling them blind would misdescribe
+  // what the user is about to do.
+  const auto visible = MailDedupeAddresses(meta.to + meta.cc);
+  for (const auto& address : MailDedupeAddresses(bcc)) {
+    if (!visible.contains(address, Qt::CaseInsensitive)) {
+      out.blind_rcpt.append(address);
+    }
+  }
+  return EMailFreezeResult::kOK;
+}
+
+/// What is read out of bytes about to be submitted as they are.
+void DescribeVerbatim(EMailOutgoingMessage& out) {
+  // CRLF line endings: SMTP carries nothing else; a message saved with bare
+  // LF went out as it was and was refused by servers that check. A signature
+  // is unaffected: RFC 3156 signs the CRLF form, which is what every verifier
+  // hashes.
+  out.eml.replace("\r\n", "\n");
+  out.eml.replace("\n", "\r\n");
+  out.message_id = MailExtractMessageId(out.eml);
+  // Read out of the bytes, not taken from the workspace: what is shown must
+  // describe what is actually going out. The attachment count stays 0 --
+  // counting would mean walking a MIME tree these bytes exist to avoid
+  // touching, and an honest blank beats a number from the wrong message.
+  out.subject = MailExtractSubject(out.eml);
+  const auto type = MailTopLevelType(out.eml);
+  out.encrypted = type == "multipart/encrypted";
+  out.is_signed = type == "multipart/signed";
+}
+
+}  // namespace
+
+auto MailStripBlindCopyHeaders(const QByteArray& eml) -> QByteArray {
+  return RewriteTopHeader(eml, {"Bcc", "Resent-Bcc"}, {});
+}
+
+auto FreezeDraft(const QByteArray& raw, EMailOutgoingMessage& out)
+    -> EMailFreezeResult {
+  out = {};
+  vmime::shared_ptr<vmime::message> parsed;
+  if (!CheckIfEMLMessage(raw, parsed)) {
+    return EMailFreezeResult::kSERIALIZE_FAILED;
+  }
+  EMailMetaData meta;
+  GetEMLMetaData(parsed, meta);
+  const auto envelope = FillEnvelope(meta, meta.bcc_header, out);
+  if (envelope != EMailFreezeResult::kOK) return envelope;
+
+  // Only the top-level header changes, which no OpenPGP signature covers:
+  // the date is when it is sent, and a Message-ID is minted once, here, so
+  // the copy in Sent can be found by it.
+  QByteArray extra =
+      "Date: " +
+      QDateTime::currentDateTime().toString(Qt::RFC2822Date).toUtf8() + "\r\n";
+  if (MailExtractMessageId(raw).isEmpty()) {
+    extra += "Message-ID: <" +
+             MailGenerateMessageId(out.envelope_from).toUtf8() + ">\r\n";
+  }
+  out.eml = RewriteTopHeader(raw, {"Bcc", "Resent-Bcc", "Date"}, extra);
+  DescribeVerbatim(out);
+  return EMailFreezeResult::kOK;
 }
 
 auto MailTopLevelType(const QByteArray& eml) -> QString {
@@ -249,29 +339,8 @@ auto FreezeOutgoing(const EMailMetaData& meta, const EMailComposeState& compose,
                     const QByteArray& existing_source,
                     EMailOutgoingMessage& out) -> EMailFreezeResult {
   out = {};
-
-  out.envelope_from = MailAddressOnly(meta.from);
-  if (out.envelope_from.isEmpty()) return EMailFreezeResult::kNO_SENDER;
-
-  // The envelope is built here, from compose state the message itself never
-  // sees. This is the only place Bcc is allowed to appear.
-  QStringList recipients;
-  recipients += meta.to;
-  recipients += meta.cc;
-  recipients += compose.bcc;
-
-  out.envelope_rcpt = MailDedupeAddresses(recipients);
-  if (out.envelope_rcpt.isEmpty()) return EMailFreezeResult::kNO_RECIPIENT;
-
-  // Which of the blind recipients are genuinely blind: one who also appears in
-  // To or Cc is visible to everyone, and calling them blind would misdescribe
-  // what the user is about to do.
-  const auto visible = MailDedupeAddresses(meta.to + meta.cc);
-  for (const auto& address : MailDedupeAddresses(compose.bcc)) {
-    if (!visible.contains(address, Qt::CaseInsensitive)) {
-      out.blind_rcpt.append(address);
-    }
-  }
+  const auto envelope = FillEnvelope(meta, compose.bcc, out);
+  if (envelope != EMailFreezeResult::kOK) return envelope;
 
   if (!existing_source.isEmpty()) {
     // Byte preservation. These bytes may carry a signature computed over
@@ -284,22 +353,9 @@ auto FreezeOutgoing(const EMailMetaData& meta, const EMailComposeState& compose,
     // view shows a loaded Bcc header in the Bcc field, which is compose
     // state.
     //
-    // And with CRLF line endings. SMTP carries nothing else; a message saved
-    // with bare LF went out as it was and was refused by servers that check.
-    // A signature is unaffected: RFC 3156 signs the CRLF form, which is what
-    // every verifier hashes.
+    // And with CRLF line endings; see DescribeVerbatim().
     out.eml = MailStripBlindCopyHeaders(existing_source);
-    out.eml.replace("\r\n", "\n");
-    out.eml.replace("\n", "\r\n");
-    out.message_id = MailExtractMessageId(existing_source);
-    // Read out of the bytes, not taken from the workspace: what is shown must
-    // describe what is actually going out. The attachment count stays 0 --
-    // counting would mean walking a MIME tree these bytes exist to avoid
-    // touching, and an honest blank beats a number from the wrong message.
-    out.subject = MailExtractSubject(existing_source);
-    const auto type = MailTopLevelType(out.eml);
-    out.encrypted = type == "multipart/encrypted";
-    out.is_signed = type == "multipart/signed";
+    DescribeVerbatim(out);
     return EMailFreezeResult::kOK;
   }
 

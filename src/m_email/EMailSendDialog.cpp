@@ -43,6 +43,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QShortcut>
 #include <QThread>
 #include <QTimer>
 #include <QToolButton>
@@ -61,9 +62,6 @@ namespace {
 /// slow one never looks like a frozen window. Same value as the mailbox
 /// browser uses, for the same reason.
 constexpr int kProgressDelayMs = 200;
-
-/// How long a confirmed send stays on screen before the window closes itself.
-constexpr int kAutoCloseSeconds = 3;
 
 /// How far the blind-copy strip moves from the page towards the warning
 /// colour: enough to read as a caution, not enough to shout.
@@ -96,18 +94,27 @@ EMailSendDialog::EMailSendDialog(EMailOutgoingMessage message, QWidget* parent)
   // default account otherwise. Preselecting the default regardless sent mail
   // written as one identity through another identity's server.
   const auto preferred = EMailAccountStore::DefaultAccount();
-  int chosen = -1;
-  for (int i = 0; i < accounts_.size(); ++i) {
-    if (accounts_.at(i).address.trimmed().compare(message_.envelope_from,
-                                                  Qt::CaseInsensitive) == 0) {
-      chosen = i;
-      break;
-    }
-    if (chosen < 0 && accounts_.at(i).id == preferred.id) chosen = i;
+  int chosen = sender_account();
+  for (int i = 0; chosen < 0 && i < accounts_.size(); ++i) {
+    if (accounts_.at(i).id == preferred.id) chosen = i;
   }
   if (chosen >= 0) account_combo_->setCurrentIndex(chosen);
 
+  // Nothing to choose: the account is named, not offered.
+  const bool one = accounts_.size() == 1;
+  account_combo_->setVisible(!one);
+  account_name_->setVisible(one);
+  if (one) account_name_->setText(account_combo_->itemText(0));
+
   refresh_account_state();
+  // Enter, or Ctrl+Return as in the tab, sends.
+  auto* send_key = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return), this);
+  connect(send_key, &QShortcut::activated, this, [this]() {
+    if (send_button_->isVisible() && send_button_->isEnabled()) {
+      send_button_->click();
+    }
+  });
+  send_button_->setFocus(Qt::OtherFocusReason);
   // Paints the three result lines in their "nothing has happened yet" state,
   // so the block is legible the moment the dialog opens rather than blank
   // until the first signal arrives.
@@ -115,6 +122,24 @@ EMailSendDialog::EMailSendDialog(EMailOutgoingMessage message, QWidget* parent)
 }
 
 EMailSendDialog::~EMailSendDialog() { stop_workers(); }
+
+auto EMailSendDialog::sender_account() const -> int {
+  for (int i = 0; i < accounts_.size(); ++i) {
+    if (accounts_.at(i).OwnsAddress(message_.envelope_from)) return i;
+  }
+  return -1;
+}
+
+void EMailSendDialog::PreferAccount(const QString& account_id) {
+  if (account_id.isEmpty() || sender_account() >= 0) return;
+  if (submit_state_ != SubmitState::kNOT_STARTED) return;
+  for (int i = 0; i < accounts_.size(); ++i) {
+    if (accounts_.at(i).id == account_id) {
+      account_combo_->setCurrentIndex(i);
+      return;
+    }
+  }
+}
 
 auto EMailSendDialog::HasUsableAccount() -> bool {
   return !EMailAccountStore::SmtpAccounts().isEmpty();
@@ -170,7 +195,7 @@ auto EMailSendDialog::build_summary_card() -> QWidget* {
   auto* card = EMailCard(this, tr("Message"));
   auto* form = new QFormLayout;
   form->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
-  form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   form->setHorizontalSpacing(12);
 
   const auto add_row = [this, card, form](const QString& name) -> QLabel* {
@@ -240,8 +265,11 @@ auto EMailSendDialog::build_account_block() -> QWidget* {
   auto* caption = new QLabel(tr("Send using"), block);
   EMailMakeMuted(caption);
   account_combo_ = new QComboBox(block);
+  account_name_ = MakeValueLabel(block);
+  account_name_->setVisible(false);
   row->addWidget(caption);
   row->addWidget(account_combo_, 1);
+  row->addWidget(account_name_, 1);
   layout->addLayout(row);
 
   account_detail_label_ = new QLabel(block);
@@ -274,7 +302,7 @@ auto EMailSendDialog::build_result_card() -> QFrame* {
 
   auto* grid = new QFormLayout;
   grid->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
-  grid->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+  grid->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   grid->setHorizontalSpacing(12);
 
   const auto add_status_row = [this, card, grid](const QString& name,
@@ -498,12 +526,25 @@ void EMailSendDialog::refresh_account_state() {
     return;
   }
 
-  account_detail_label_->setText(
-      tr("%1 port %2 · %3")
-          .arg(account.smtp.host)
-          .arg(account.smtp.EffectivePort(false))
-          .arg(MailTlsModeToString(account.smtp.tls)));
-  EMailMakeMuted(account_detail_label_);
+  auto detail = tr("%1 port %2 · %3")
+                    .arg(account.smtp.host)
+                    .arg(account.smtp.EffectivePort(false))
+                    .arg(MailTlsModeToString(account.smtp.tls));
+  // Sent as written, but not without a word: many servers refuse a From they
+  // do not own, and others pass it on to be taken for forged.
+  const auto& from = message_.envelope_from;
+  if (!from.isEmpty() && !account.OwnsAddress(from)) {
+    detail += u'\n';
+    detail += tr("%1 is not this account's address: the server may refuse "
+                 "it, or the recipient may take it for forged.")
+                  .arg(from);
+    account_detail_label_->setText(detail);
+    gf::ui::SetLabelColor(account_detail_label_,
+                          gf::ui::WarningColor(account_detail_label_));
+  } else {
+    account_detail_label_->setText(detail);
+    EMailMakeMuted(account_detail_label_);
+  }
   send_button_->setEnabled(true);
 }
 
@@ -936,40 +977,41 @@ void EMailSendDialog::refresh_result() {
  * somewhere, and only if nobody is using the window.
  *
  * A copy found in the Sent folder is the one outcome that needs no reading:
- * the account's own server has the message. Everything else -- an ambiguous
- * connection, a failure, a Sent folder that could not be identified, a check
- * the user stopped -- is something they have to see, so it stays on screen.
+ * the account's own server has the message. So is an accepted message from
+ * an account that has no mailbox to keep a copy in. Everything else -- an
+ * ambiguous connection, a failure, a Sent folder that could not be
+ * identified, a check the user stopped -- is something they have to see, so
+ * it stays on screen. What was sent is said where the message came from.
  */
 void EMailSendDialog::maybe_auto_close() {
-  if (user_interacted_ || auto_close_timer_ != nullptr) return;
+  if (user_interacted_ || closing_) return;
   if (!receipt_.accepted || receipt_.ambiguous) return;
-  if (confirm_state_ != ConfirmState::kCONFIRMED) return;
+  const auto index = account_combo_->currentIndex();
+  if (index < 0 || index >= accounts_.size()) return;
+  const auto& account = accounts_.at(index);
+  const bool no_mailbox =
+      confirm_state_ == ConfirmState::kUNAVAILABLE && !account.imap.enabled;
+  if (confirm_state_ != ConfirmState::kCONFIRMED && !no_mailbox) return;
 
-  auto_close_left_ = kAutoCloseSeconds;
-  close_button_->setText(tr("Close (%1)").arg(auto_close_left_));
-
-  auto_close_timer_ = new QTimer(this);
-  auto_close_timer_->setInterval(1000);
-  connect(auto_close_timer_, &QTimer::timeout, this, [this]() {
-    if (--auto_close_left_ <= 0) {
-      accept();
-      return;
-    }
-    close_button_->setText(tr("Close (%1)").arg(auto_close_left_));
-  });
-  auto_close_timer_->start();
+  closing_ = true;
+  const auto at = receipt_.submitted_at.isValid()
+                      ? receipt_.submitted_at.toLocalTime().time()
+                      : QTime::currentTime();
+  const auto when = QLocale().toString(at, QLocale::ShortFormat);
+  //: %1 is the time of day it was sent, such as 10:42.
+  const auto sent = tr("Sent at %1").arg(when);
+  //: %1 is the time of day it was sent; %2 is the Sent folder.
+  const auto filed = tr("Sent at %1 · copy in %2").arg(when, sent_folder_);
+  const auto note = no_mailbox ? sent : filed;
+  emit SignalSent(note);
+  QTimer::singleShot(0, this, &QDialog::accept);
 }
 
 void EMailSendDialog::cancel_auto_close() {
-  // Permanent. Someone who has reached for this window is reading it, and a
-  // countdown that restarts would take it away from them anyway.
+  // Permanent. Someone who has reached for this window after sending is
+  // reading it. The key or click that sends is not that.
+  if (submit_state_ == SubmitState::kNOT_STARTED) return;
   user_interacted_ = true;
-  if (auto_close_timer_ == nullptr) return;
-
-  auto_close_timer_->stop();
-  auto_close_timer_->deleteLater();
-  auto_close_timer_ = nullptr;
-  close_button_->setText(tr("Close"));
 }
 
 void EMailSendDialog::mousePressEvent(QMouseEvent* event) {

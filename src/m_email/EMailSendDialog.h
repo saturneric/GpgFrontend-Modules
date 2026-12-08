@@ -75,6 +75,13 @@ class EMailSendDialog : public QDialog {
   /// from the account both belong to; either may be invalid.
   void SetFollowUps(const EMailMailboxRef& draft,
                     const EMailMailboxRef& answered);
+  /// Sends with @p account_id unless an account's address is the sender's.
+  void PreferAccount(const QString& account_id);
+
+ signals:
+  /// Sent without anything to read: the window closes by itself, and this
+  /// says what became of the message ("Sent at 10:42 · copy in Sent").
+  void SignalSent(const QString& note);
 
  private slots:
   void slot_send();
@@ -109,6 +116,8 @@ class EMailSendDialog : public QDialog {
   /// not touched it. See the definition for why nothing else qualifies.
   void maybe_auto_close();
   void cancel_auto_close();
+  /// The account the message is from, when one matches its sender.
+  [[nodiscard]] auto sender_account() const -> int;
   [[nodiscard]] auto evidence_text() const -> QString;
 
  protected:
@@ -206,10 +215,12 @@ class EMailSendDialog : public QDialog {
   /// them, so a later refresh does not keep re-opening what they closed.
   bool details_auto_opened_{false};
 
-  QTimer* auto_close_timer_{};
-  int auto_close_left_{0};
-  /// Set the moment the user touches anything. An automatic close is a
-  /// convenience for someone who has walked away, never something that takes
-  /// the window out from under a hand that is using it.
+  /// Set the moment the user touches anything once the message is on its
+  /// way. An automatic close is a convenience for someone who has walked
+  /// away, never something that takes the window out from under a hand that
+  /// is using it.
   bool user_interacted_{false};
+  bool closing_{false};
+  /// The account, named, when there is only one to choose.
+  QLabel* account_name_{};
 };

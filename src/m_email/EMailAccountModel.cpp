@@ -146,6 +146,23 @@ auto MailAccountConfig::Label() const -> QString {
   return {};
 }
 
+auto MailAccountConfig::ShownName() const -> QString {
+  if (const auto name = display_name.trimmed(); !name.isEmpty()) return name;
+  if (const auto mail = address.trimmed(); !mail.isEmpty()) return mail;
+  return imap.host;
+}
+
+auto MailAccountConfig::ShownAddress() const -> QString {
+  const auto mail = address.trimmed();
+  return mail == ShownName() ? QString() : mail;
+}
+
+auto MailAccountConfig::OwnsAddress(const QString& mail) const -> bool {
+  const auto own = address.trimmed();
+  return !own.isEmpty() &&
+         own.compare(mail.trimmed(), Qt::CaseInsensitive) == 0;
+}
+
 auto MailAccountConfig::IsUsable() const -> bool {
   if (!enabled) return false;
   if (address.trimmed().isEmpty()) return false;

@@ -64,6 +64,7 @@ class QMenu;
 class QPushButton;
 class QTreeWidgetItem;
 class QEvent;
+enum class EMailReplyMode : uint8_t;
 
 /**
  * @brief The message view of an e-mail tab.
@@ -227,6 +228,10 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
    * forbidden is mutation in place.
    */
   void SetForensicMode(bool on);  // NOLINT
+
+  /// The message as it can be read here, to answer it; nullptr while it is
+  /// still encrypted.
+  [[nodiscard]] auto ReadableMessage() const -> const EMailMetaData*;
 
   /// Whether this view is locked against modifying its document.
 
@@ -542,6 +547,12 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// The parsed tree behind the inspection views. Rebuilt on every load and
   /// never written back -- inspection is byte-preserving.
   EMailPart tree_root_;
+  /// Some message this tab has held was encrypted: what is derived from it
+  /// should be too.
+  bool seen_encrypted_{false};
+  /// What became of this message when it was sent from here, for the
+  /// origin line; empty until then.
+  QString sent_note_;
   QList<EMailSignatureRegion> regions_;
   EMailSecurityState security_state_{EMailSecurityState::kPLAIN};
   /// The one verification answer this view renders from -- the badge, the
@@ -647,8 +658,12 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// The Read-only lock; its state is shown by read_only_label_.
   QAction* forensic_act_{};
   QAction* save_draft_act_{};
-  QWidget* origin_bar_{};
+  QFrame* origin_bar_{};
+  /// "Mailbox › Alice › Inbox", "Mailbox" a link back to the message.
+  QLabel* origin_path_{};
+  /// What the tab is to that message: a draft, a reply, sent.
   QLabel* origin_text_{};
+  /// Keep Open, for a tab the next message read would replace.
   QLabel* origin_link_{};
   /// The row's buttons for those commands (see EMailActionBar()).
   QToolButton* reply_button_{};
@@ -727,3 +742,15 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   EMailHeaderView* header_view_{};
   EMailSecurityView* security_view_{};
 };
+
+/**
+ * @brief Opens the reply, reply-all or forward of @p source in a new tab.
+ *
+ * What a tab's Reply buttons and the Mailbox both do. @p compose, when given,
+ * is the account the new message is written with and what it answers; the
+ * new tab claims it. Without @p quote nothing of @p source's body is quoted.
+ * Failures are told over @p parent. GUI thread.
+ */
+void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,
+                      const std::optional<EMailTabOrigin>& compose, bool quote,
+                      QWidget* parent);

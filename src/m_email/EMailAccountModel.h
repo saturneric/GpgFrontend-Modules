@@ -143,6 +143,13 @@ struct MailAccountConfig {
   /// Rows per page in the message picker. Clamped to the allowed set on read,
 
   [[nodiscard]] auto Label() const -> QString;
+  /// What the Mailbox calls the account above its folders: the name, or
+  /// else the address, or else the IMAP server.
+  [[nodiscard]] auto ShownName() const -> QString;
+  /// The line under ShownName(): the address, unless the name already is it.
+  [[nodiscard]] auto ShownAddress() const -> QString;
+  /// Whether @p mail is this account's address, in any case.
+  [[nodiscard]] auto OwnsAddress(const QString& mail) const -> bool;
 
   /// Whether this account is coherent enough to be used at all.
   [[nodiscard]] auto IsUsable() const -> bool;

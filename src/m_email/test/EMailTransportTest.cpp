@@ -476,6 +476,114 @@ TEST(EMailOutgoingTest, ThePlainBlindRecipientNoteDoesNotStopASend) {
       CheckBeforeSend(plain, {"hidden@example.org"}).needs_confirmation);
 }
 
+TEST(EMailOutgoingTest, AnUnencryptedAnswerToEncryptedMailAsksFirst) {
+  const QByteArray plain =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "> the secret plan\r\n";
+  const QByteArray encrypted =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/encrypted; "
+      "protocol=\"application/pgp-encrypted\"; boundary=\"b\"\r\n"
+      "\r\n"
+      "--b\r\n"
+      "Content-Type: application/pgp-encrypted\r\n"
+      "\r\n"
+      "Version: 1\r\n"
+      "--b\r\n"
+      "Content-Type: application/octet-stream\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n"
+      "--b--\r\n";
+  const QByteArray inline_encrypted =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n";
+
+  const auto check = CheckBeforeSend(plain, {}, true);
+  EXPECT_TRUE(check.needs_confirmation);
+  ASSERT_EQ(check.risks.size(), 1);
+  EXPECT_TRUE(check.risks.first().contains("Not encrypted"));
+
+  EXPECT_FALSE(CheckBeforeSend(encrypted, {}, true).needs_confirmation);
+  EXPECT_FALSE(CheckBeforeSend(inline_encrypted, {}, true).needs_confirmation);
+  // A message that answers nothing encrypted is not stopped.
+  EXPECT_FALSE(CheckBeforeSend(plain, {}).needs_confirmation);
+}
+
+TEST(EMailOutgoingTest, ADraftGoesOutAsItIsWithANewDateAndOneMessageId) {
+  const QByteArray body =
+      "--s\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "signed text\r\n"
+      "--s\r\n"
+      "Content-Type: application/pgp-signature\r\n"
+      "\r\n"
+      "-----BEGIN PGP SIGNATURE-----\r\n"
+      "-----END PGP SIGNATURE-----\r\n"
+      "--s--\r\n";
+  const QByteArray draft =
+      "From: Me <me@example.org>\r\n"
+      "To: Alice <alice@example.org>\r\n"
+      "Bcc: hidden@example.org\r\n"
+      "Subject: Plans\r\n"
+      "Date: Mon, 1 Jan 2024 10:00:00 +0000\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/signed; micalg=pgp-sha256;\r\n"
+      " protocol=\"application/pgp-signature\"; boundary=\"s\"\r\n"
+      "\r\n" +
+      body;
+
+  EMailOutgoingMessage out;
+  ASSERT_EQ(FreezeDraft(draft, out), EMailFreezeResult::kOK);
+  // The signed part is not touched.
+  EXPECT_TRUE(out.eml.endsWith("\r\n\r\n" + body)) << out.eml.constData();
+  EXPECT_TRUE(out.is_signed);
+  EXPECT_EQ(out.subject, QString("Plans"));
+  // A new date, once; the old one is gone.
+  EXPECT_FALSE(out.eml.contains("Mon, 1 Jan 2024")) << out.eml.constData();
+  EXPECT_EQ(out.eml.count("\r\nDate: "), 1) << out.eml.constData();
+  // A Message-ID, minted once and read back from the bytes.
+  ASSERT_FALSE(out.message_id.isEmpty());
+  EXPECT_EQ(MailExtractMessageId(out.eml), out.message_id);
+  EXPECT_TRUE(out.message_id.endsWith("@example.org"));
+  // Bcc goes in the envelope, never in the message.
+  EXPECT_FALSE(out.eml.contains("hidden@")) << out.eml.constData();
+  EXPECT_TRUE(out.envelope_rcpt.contains("hidden@example.org"));
+  EXPECT_EQ(out.blind_rcpt, QStringList{"hidden@example.org"});
+  EXPECT_EQ(out.envelope_from, QString("me@example.org"));
+
+  // A draft that has its Message-ID already keeps it.
+  const QByteArray with_id =
+      "From: me@example.org\r\n"
+      "To: alice@example.org\r\n"
+      "Message-ID: <kept@example.org>\r\n"
+      "\r\n"
+      "hi\n";
+  ASSERT_EQ(FreezeDraft(with_id, out), EMailFreezeResult::kOK);
+  EXPECT_EQ(out.message_id, QString("kept@example.org"));
+  EXPECT_EQ(out.eml.count("Message-ID:"), 1);
+  EXPECT_TRUE(out.eml.endsWith("\r\n\r\nhi\r\n")) << out.eml.constData();
+}
+
+TEST(EMailOutgoingTest, AnUnfinishedDraftIsNotSent) {
+  EMailOutgoingMessage out;
+  EXPECT_EQ(FreezeDraft("From: me@example.org\r\n\r\nhi\r\n", out),
+            EMailFreezeResult::kNO_RECIPIENT);
+  EXPECT_EQ(FreezeDraft("To: alice@example.org\r\n\r\nhi\r\n", out),
+            EMailFreezeResult::kNO_SENDER);
+}
+
 TEST(EMailOutgoingTest, NoMessageIdIsInjectedIntoAnExistingMessage) {
   const QByteArray original =
       "From: sender@example.org\r\n"
@@ -1068,6 +1176,41 @@ TEST(EMailAccountModelTest, AnAccountsLabelIgnoresSurroundingSpace) {
   account.display_name = "  Eric  ";
   account.address = "  eric@example.org  ";
   EXPECT_EQ(account.Label(), QString("Eric <eric@example.org>"));
+}
+
+// The send dialog picks the account whose address the message is from, and
+// warns when none is: the comparison ignores case and surrounding space, and
+// an account without an address owns none.
+TEST(EMailAccountModelTest, AnAccountOwnsOnlyItsOwnAddress) {
+  MailAccountConfig account;
+  EXPECT_FALSE(account.OwnsAddress("eric@example.org"));
+  EXPECT_FALSE(account.OwnsAddress({}));
+
+  account.address = " Eric@Example.org ";
+  EXPECT_TRUE(account.OwnsAddress("eric@example.org"));
+  EXPECT_TRUE(account.OwnsAddress(" ERIC@example.ORG"));
+  EXPECT_FALSE(account.OwnsAddress("eric@example.com"));
+  EXPECT_FALSE(account.OwnsAddress({}));
+}
+
+// The Mailbox names the account above its folders in bold, with the address
+// under it; neither line repeats the other, and a bare account still has a
+// name.
+TEST(EMailAccountModelTest, TheMailboxNamesTheAccountOnTwoLines) {
+  MailAccountConfig account;
+  account.display_name = "  Eric  ";
+  account.address = " eric@example.org ";
+  account.imap.host = "imap.example.org";
+  EXPECT_EQ(account.ShownName(), QString("Eric"));
+  EXPECT_EQ(account.ShownAddress(), QString("eric@example.org"));
+
+  account.display_name.clear();
+  EXPECT_EQ(account.ShownName(), QString("eric@example.org"));
+  EXPECT_TRUE(account.ShownAddress().isEmpty());
+
+  account.address.clear();
+  EXPECT_EQ(account.ShownName(), QString("imap.example.org"));
+  EXPECT_TRUE(account.ShownAddress().isEmpty());
 }
 
 // A pinned certificate is the one piece of trust configuration a user can

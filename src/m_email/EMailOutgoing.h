@@ -227,6 +227,21 @@ auto FreezeOutgoing(const EMailMetaData& meta, const EMailComposeState& compose,
                     EMailOutgoingMessage& out) -> EMailFreezeResult;
 
 /**
+ * @brief Freezes a saved draft, as the mailbox has it, for sending.
+ *
+ * The draft's own bytes go out: its body, and any signature or encryption it
+ * carries, are not touched. Only the top-level header is brought up to date:
+ * the Date becomes now, a Message-ID is added when there is none, and Bcc is
+ * taken out, its addresses kept for the envelope.
+ *
+ * @param raw the draft as downloaded
+ * @param out receives the frozen message
+ * @return kOK, or why not
+ */
+auto FreezeDraft(const QByteArray& raw, EMailOutgoingMessage& out)
+    -> EMailFreezeResult;
+
+/**
  * @brief How well a folder matches "this is where sent mail goes".
  *
  * Split out from the IMAP code so the ranking can be reasoned about, and

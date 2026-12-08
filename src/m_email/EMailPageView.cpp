@@ -100,6 +100,8 @@ namespace {
 /// muted foreground. Enough to read as a different material, not enough to
 /// compete with the message sitting on it.
 constexpr double kLockedTint = 0.10;
+/// The Mailbox strip on a tab that came from there.
+constexpr double kOriginTint = 0.12;
 constexpr double kLockedFieldTint = 0.05;
 
 /// How long a one-off note stays in the attachment heading before it goes back
@@ -357,8 +359,11 @@ EMailPageView::EMailPageView(QWidget* parent) : QWidget(parent) {
 
   // The typed interface's notifiers, fed from the signals this view has
   // always emitted internally.
-  connect(this, &EMailPageView::SignalContentModified, this,
-          [this]() { NotifyModified(); });
+  // Edited: the Mailbox no longer closes it to show the next message.
+  connect(this, &EMailPageView::SignalContentModified, this, [this]() {
+    NotifyModified();
+    EMailTabRegistry::Instance()->Keep(this);
+  });
   connect(this, &EMailPageView::SignalCryptoOperationsChanged, this,
           [this]() { NotifyOpsChanged(); });
   connect(this, &EMailPageView::SignalCryptoOperationRequested, this,
@@ -520,6 +525,11 @@ void EMailPageView::apply_colors() {
   if (locked_banner_ != nullptr) {
     EMailTintBanner(locked_banner_, MutedColor(this), kLockedTint);
   }
+  if (origin_bar_ != nullptr) {
+    EMailTintBanner(origin_bar_, palette().color(QPalette::Highlight),
+                    kOriginTint);
+  }
+  if (origin_text_ != nullptr) EMailMakeMuted(origin_text_);
   if (locked_notice_ != nullptr) {
     gf::ui::SetLabelColor(locked_notice_, MutedColor(this));
   }
@@ -797,6 +807,7 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   reply_button_ = make_button(reply_act_);
   reply_all_button_ = make_button(reply_all_act_);
   forward_button_ = make_button(forward_act_);
+  // Flat like the rest of the row, Attach File beside it.
   send_button_ = make_button(send_act_);
   add_button_ = make_button(attachment_attach_act_);
 
@@ -1181,8 +1192,7 @@ void EMailPageView::refresh_action_density() {
   const auto style =
       compact ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon;
   for (auto* button : {reply_button_, reply_all_button_, forward_button_,
-                       send_button_, add_button_, attachments_button_,
-                       more_button_}) {
+                       add_button_, attachments_button_, more_button_}) {
     if (button != nullptr) button->setToolButtonStyle(style);
   }
 }
@@ -1524,6 +1534,9 @@ void EMailPageView::refresh_structure() {
   }
 
   security_state_ = ClassifyOpenPGPStructure(tree_root_, regions_);
+  if (FindEncryptedCiphertextPart(tree_root_) != nullptr) {
+    seen_encrypted_ = true;
+  }
 
   structure_view_->SetTree(tree_root_, regions_);
   header_view_->SetMessage(tree_root_, last_source_);
@@ -1705,25 +1718,52 @@ void EMailPageView::ApplyVerificationResult(const QByteArray& payload) {
 }
 
 void EMailPageView::slot_derive_message(int mode) {
+  // Written with the account this message came in on; a reply remembers
+  // what it answers, so sending it marks that message answered.
+  std::optional<EMailTabOrigin> compose;
+  if (origin_) {
+    compose.emplace();
+    compose->account_id = origin_->account_id;
+    if (static_cast<EMailReplyMode>(mode) != EMailReplyMode::kFORWARD &&
+        origin_->message.IsValid() && !origin_->is_draft) {
+      compose->reply_to = origin_->message;
+      compose->reply_where = origin_->where;
+    }
+    compose->answers_encrypted = origin_->arrived_encrypted || seen_encrypted_;
+  }
+  EMailTabRegistry::Instance()->Keep(this);
+  EMailOpenDerived(message_, static_cast<EMailReplyMode>(mode), compose, true,
+                   this);
+}
+
+auto EMailPageView::ReadableMessage() const -> const EMailMetaData* {
+  if (FindEncryptedCiphertextPart(tree_root_) != nullptr) return nullptr;
+  return &message_;
+}
+
+void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,
+                      const std::optional<EMailTabOrigin>& compose, bool quote,
+                      QWidget* parent) {
   // What the user asked for, for the failure notices below. A refusal that
   // does not name the action the user just clicked leaves them guessing which
   // of the three buttons it came from.
   const auto what = [mode]() -> QString {
-    switch (static_cast<EMailReplyMode>(mode)) {
+    switch (mode) {
       case EMailReplyMode::kREPLY:
-        return tr("Cannot Reply");
+        return EMailPageView::tr("Cannot Reply");
       case EMailReplyMode::kREPLY_ALL:
-        return tr("Cannot Reply to All");
+        return EMailPageView::tr("Cannot Reply to All");
       case EMailReplyMode::kFORWARD:
         break;
     }
-    return tr("Cannot Forward");
+    return EMailPageView::tr("Cannot Forward");
   }();
 
   // Nothing below this point changes THIS message, so every failure can say
   // so. It is the one reassurance worth giving: the user has just watched an
   // action on a message they care about not happen.
-  const auto intact = tr("\n\nThis message itself has not been changed.");
+  const auto intact =
+      EMailPageView::tr("\n\nThis message itself has not been changed.");
 
   // Whichever of the user's own addresses the message was sent to: the From
   // of the reply, and kept out of a reply-all. Taken from the configured
@@ -1739,22 +1779,17 @@ void EMailPageView::slot_derive_message(int mode) {
       own.append(account.Label());
     }
   }
-  const auto self = ChooseReplyIdentity(message_, own);
-
-  EMailMetaData derived;
-  BuildDerivedMetaData(message_, static_cast<EMailReplyMode>(mode), self,
-                       derived);
-  const auto quoted =
-      BuildQuotedBody(message_, static_cast<EMailReplyMode>(mode));
 
   QByteArray eml;
-  if (BuildMimeEML(derived, quoted, derived.attachments, eml) != 0) {
+  QString subject;
+  if (BuildDerivedEML(source, mode, own, quote, eml, subject) != 0) {
     MLogWarn("failed to build the derived message");
     QMessageBox::warning(
-        this, what,
-        tr("The new message could not be assembled. This usually means a part "
-           "of the original could not be re-encoded, most often an "
-           "attachment.") +
+        parent, what,
+        EMailPageView::tr(
+            "The new message could not be assembled. This usually means a "
+            "part of the original could not be re-encoded, most often an "
+            "attachment.") +
             intact);
     return;
   }
@@ -1763,31 +1798,20 @@ void EMailPageView::slot_derive_message(int mode) {
   // "Fwd: " prefix, so a reply is told apart from its original at a glance,
   // which "untitled.eml" never allowed. The host does not sanitize the title
   // it is handed, so it is sanitized here.
-  auto title = TabTitleForSubject(derived.subject);
-  if (title.isEmpty()) title = tr("untitled.eml");
+  auto title = TabTitleForSubject(subject);
+  if (title.isEmpty()) title = EMailPageView::tr("untitled.eml");
 
   // The Host opens the tab; a document of type "email" gets a view of this
   // same kind, which loads the message. It is a draft nobody has saved, and
   // the tab says so.
-  // Written with the account this message came in on; a reply remembers
-  // what it answers, so sending it marks that message answered.
-  if (origin_) {
-    EMailTabOrigin compose;
-    compose.account_id = origin_->account_id;
-    if (static_cast<EMailReplyMode>(mode) != EMailReplyMode::kFORWARD &&
-        origin_->message.IsValid() && !origin_->is_draft) {
-      compose.reply_to = origin_->message;
-      compose.reply_where = origin_->where;
-    }
-    EMailTabRegistry::Instance()->Expect(compose);
-  }
+  if (compose) EMailTabRegistry::Instance()->Expect(*compose);
 
-  QPointer<EMailPageView> guard(this);
+  QPointer<QWidget> guard(parent);
   Commands().Invoke<gf::cmd::host::DocumentOpen>(
       {u"email"_s, title, QString(),
        gf::cmd::MakeBlob(eml.constData(), static_cast<size_t>(eml.size())),
        false, true},
-      this, [guard, what, intact](const auto& r) {
+      parent, [guard, what, intact](const auto& r) {
         if (r.Ok() || guard.isNull()) return;
         MLogWarn("the host did not open a tab for the derived message");
         QMessageBox::warning(
@@ -3197,8 +3221,9 @@ void EMailPageView::slot_send_message() {
   }
 
   // The same last look a save gets, at exactly the bytes that would go out.
-  if (!EMailConfirmSend(this,
-                        CheckBeforeSend(message.eml, message.blind_rcpt))) {
+  if (!EMailConfirmSend(
+          this, CheckBeforeSend(message.eml, message.blind_rcpt,
+                                origin_ && origin_->answers_encrypted))) {
     return;
   }
 
@@ -3217,7 +3242,13 @@ void EMailPageView::slot_send_message() {
     dialog->SetFollowUps(
         origin_->is_draft ? origin_->message : EMailMailboxRef{},
         origin_->reply_to);
+    dialog->PreferAccount(origin_->account_id);
   }
+  connect(dialog, &EMailSendDialog::SignalSent, this,
+          [this](const QString& note) {
+            sent_note_ = note;
+            refresh_origin_bar();
+          });
   dialog->show();
 }
 
@@ -3777,30 +3808,45 @@ void EMailPageView::save_attachments(const QList<EMailAttachment>& chosen) {
 // --- gf::ui::DocumentWidget ------------------------------------------------
 
 auto EMailPageView::build_origin_bar() -> QWidget* {
-  origin_bar_ = new QWidget(this);
+  // A band in the accent colour, so a tab that belongs to the Mailbox says so
+  // at a glance: "Mailbox › Alice › Inbox", the first part a link back.
+  origin_bar_ = EMailTintedBanner(this, palette().color(QPalette::Highlight),
+                                  kOriginTint);
   auto* row = new QHBoxLayout(origin_bar_);
-  row->setContentsMargins(2, 0, 2, 0);
+  row->setContentsMargins(6, 3, 6, 3);
   row->setSpacing(8);
 
   auto* icon = new QLabel(origin_bar_);
   icon->setPixmap(QIcon(":/icons/inbox.png").pixmap(16, 16));
   row->addWidget(icon);
 
+  const auto follow = [this](const QString& href) {
+    if (!origin_) return;
+    if (href == u"keep"_s) {
+      EMailTabRegistry::Instance()->Keep(this);
+      return;
+    }
+    EMailMailboxShowMessage(origin_->message.IsValid() ? origin_->message
+                                                       : origin_->reply_to);
+  };
+  const auto links = [this, follow](QLabel* label) {
+    label->setTextFormat(Qt::RichText);
+    label->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
+                                   Qt::LinksAccessibleByKeyboard);
+    connect(label, &QLabel::linkActivated, this, follow);
+  };
+  origin_path_ = new QLabel(origin_bar_);
+  links(origin_path_);
+  row->addWidget(origin_path_);
+
   origin_text_ = new QLabel(origin_bar_);
   origin_text_->setTextFormat(Qt::PlainText);
   row->addWidget(origin_text_);
+  row->addStretch();
 
   origin_link_ = new QLabel(origin_bar_);
-  origin_link_->setTextFormat(Qt::RichText);
-  origin_link_->setTextInteractionFlags(Qt::LinksAccessibleByMouse |
-                                        Qt::LinksAccessibleByKeyboard);
-  connect(origin_link_, &QLabel::linkActivated, this, [this]() {
-    if (!origin_) return;
-    EMailMailboxShowMessage(origin_->message.IsValid() ? origin_->message
-                                                       : origin_->reply_to);
-  });
+  links(origin_link_);
   row->addWidget(origin_link_);
-  row->addStretch();
 
   origin_bar_->setVisible(false);
   return origin_bar_;
@@ -3808,44 +3854,67 @@ auto EMailPageView::build_origin_bar() -> QWidget* {
 
 void EMailPageView::refresh_origin_bar() {
   if (origin_bar_ == nullptr) return;
-  const auto link = [](const QString& text) {
-    return u"<a href=\"#\">"_s + text.toHtmlEscaped() + u"</a>"_s;
+  const auto link = [](const QString& href, const QString& text) {
+    return u"<a href=\"%1\">%2</a>"_s.arg(href, text.toHtmlEscaped());
+  };
+  const auto saved_at = [this]() {
+    return tr("Draft saved at %1")
+        .arg(QLocale().toString(draft_saved_at_.time(), QLocale::ShortFormat));
   };
 
-  QString text;
-  QString link_text;
+  // Where in the Mailbox the message is, what this tab is to it, and whether
+  // "Mailbox" leads back to it.
+  QString where;
+  QString note;
+  QString back;
   if (origin_ && origin_->message.IsValid()) {
-    if (!origin_->is_draft) {
-      text = tr("In %1").arg(origin_->where);
-    } else if (draft_saved_at_.isValid()) {
-      text = tr("Draft saved in %1 at %2")
-                 .arg(origin_->where, QLocale().toString(draft_saved_at_.time(),
-                                                         QLocale::ShortFormat));
-    } else {
-      text = tr("Draft in %1").arg(origin_->where);
+    where = origin_->where;
+    back = tr("Show in Mailbox");
+    if (origin_->is_draft) {
+      note = draft_saved_at_.isValid() ? saved_at() : tr("Draft");
     }
-    link_text = tr("Show in Mailbox");
   } else if (origin_ && origin_->reply_to.IsValid()) {
-    text = tr("Reply to a message in %1").arg(origin_->reply_where);
-    link_text = tr("Show the Original");
+    where = origin_->reply_where;
+    back = tr("Show the Original");
+    note = tr("Reply to a message here");
+  } else if (origin_ && origin_->arrived_encrypted &&
+             !origin_->where.isEmpty()) {
+    where = origin_->where;
+    note = tr("Decrypted");
   } else if (origin_ && draft_saved_at_.isValid()) {
     // Saved, but the server did not say where it put it.
-    text = tr("Draft saved in %1 at %2")
-               .arg(origin_->where, QLocale().toString(draft_saved_at_.time(),
-                                                       QLocale::ShortFormat));
+    where = origin_->where;
+    note = saved_at();
   }
-  if (!draft_note_.isEmpty() && !text.isEmpty()) {
+  if (!draft_note_.isEmpty() && !note.isEmpty()) {
     // The translator decides how the note joins the line.
-    text = tr("%1 · %2",
+    note = tr("%1 · %2",
               "where the draft is, then what became of the earlier "
               "copy")
-               .arg(text, draft_note_);
+               .arg(note, draft_note_);
   }
 
-  origin_text_->setText(text);
-  origin_link_->setText(link_text.isEmpty() ? QString() : link(link_text));
-  origin_link_->setVisible(!link_text.isEmpty());
-  origin_bar_->setVisible(!text.isEmpty());
+  // Sent from here: that is what is worth knowing now.
+  if (!sent_note_.isEmpty()) note = sent_note_;
+
+  QString path;
+  if (!where.isEmpty()) {
+    const auto mailbox = tr("Mailbox");
+    path = (back.isEmpty() ? mailbox.toHtmlEscaped() : link(u"#"_s, mailbox)) +
+           u" › "_s + where.toHtmlEscaped();
+  }
+  origin_path_->setText(path);
+  origin_path_->setToolTip(back);
+  origin_path_->setVisible(!path.isEmpty());
+  origin_text_->setText(note);
+  origin_text_->setVisible(!note.isEmpty());
+
+  // Opened to read, and replaced by the next message read unless kept.
+  const bool keep = origin_ && origin_->reading != 0 &&
+                    !EMailTabRegistry::Instance()->Kept(this);
+  origin_link_->setText(keep ? link(u"keep"_s, tr("Keep Open")) : QString());
+  origin_link_->setVisible(keep);
+  origin_bar_->setVisible(!path.isEmpty() || !note.isEmpty());
 }
 
 auto EMailPageView::draft_account() const -> std::optional<MailAccountConfig> {
@@ -3915,8 +3984,7 @@ void EMailPageView::slot_save_draft() {
 
   saving_draft_ = true;
   save_draft_act_->setEnabled(false);
-  const auto label =
-      account->Label().isEmpty() ? account->imap.host : account->Label();
+  const auto label = account->ShownName();
   const auto account_id = account->id;
   EMailMailboxTask::SaveDraft(
       *account, std::move(password), eml, message_id, replace, this,
@@ -3938,7 +4006,7 @@ void EMailPageView::slot_save_draft() {
                              : EMailMailboxRef{};
         origin.message_id = message_id;
         origin.is_draft = saved.uid != 0;
-        origin.where = saved.folder.section(u'/', -1) + u" · "_s + label;
+        origin.where = EMailWherePath(label, saved.folder.section(u'/', -1));
         origin_ = origin;
         EMailTabRegistry::Instance()->SetOrigin(this, origin_);
 
@@ -4000,6 +4068,7 @@ void EMailPageView::ApplyFont(const QFont& font) { ApplyEditorFont(font); }
 
 auto EMailPageView::PrepareSave(const QByteArray& bytes) -> SaveDecision {
   SaveDecision decision;
+  EMailTabRegistry::Instance()->Keep(this);
 
   // The bytes handed back are the last version that could be built, not what
   // the window shows. Writing them would lose every edit since, silently.
