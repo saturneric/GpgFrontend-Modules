@@ -1199,7 +1199,8 @@ auto ClassifyOpenPGPStructure(const EMailPart& root,
 namespace {
 
 auto CheckBeforeLeaving(const QByteArray& source,
-                        const QStringList& compose_bcc) -> EMailExportCheck {
+                        const QStringList& compose_bcc, bool answers_encrypted)
+    -> EMailExportCheck {
   EMailExportCheck check;
 
   vmime::shared_ptr<vmime::message> parsed;
@@ -1213,7 +1214,7 @@ auto CheckBeforeLeaving(const QByteArray& source,
   GetEMLMetaData(parsed, meta);
 
   for (const auto& finding :
-       PreflightMessage(meta, root, regions, compose_bcc)) {
+       PreflightMessage(meta, root, regions, compose_bcc, answers_encrypted)) {
     const auto line = QString("%1 - %2").arg(finding.title, finding.detail);
     if (finding.level == EMailFindingLevel::kRISK) {
       check.risks.append(line);
@@ -1231,12 +1232,12 @@ auto CheckBeforeLeaving(const QByteArray& source,
 }  // namespace
 
 auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
-  return CheckBeforeLeaving(source, {});
+  return CheckBeforeLeaving(source, {}, false);
 }
 
-auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt)
-    -> EMailExportCheck {
-  return CheckBeforeLeaving(eml, blind_rcpt);
+auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt,
+                     bool answers_encrypted) -> EMailExportCheck {
+  return CheckBeforeLeaving(eml, blind_rcpt, answers_encrypted);
 }
 
 namespace {
@@ -2357,6 +2358,41 @@ auto BuildQuotedBody(const EMailMetaData& source, EMailReplyMode mode)
   return out.toUtf8();
 }
 
+auto ReadForReply(const QByteArray& raw, EMailMetaData& out, bool& readable)
+    -> bool {
+  out = EMailMetaData{};
+  readable = false;
+  vmime::shared_ptr<vmime::message> parsed;
+  if (!CheckIfEMLMessage(raw, parsed)) return false;
+  GetEMLMetaData(parsed, out);
+
+  EMailPart root;
+  QList<EMailSignatureRegion> regions;
+  if (ParseMimeTree(parsed, raw, root, regions) != 0) return true;
+  if (FindEncryptedCiphertextPart(root) != nullptr) return true;
+
+  EMailMetaData parts;
+  if (ExtractParts(parsed, parts) != 0) return true;
+  // Inline PGP: the text itself is ciphertext.
+  if (parts.body.contains("-----BEGIN PGP MESSAGE-----")) return true;
+  out.body = parts.body;
+  out.body_content_type = parts.body_content_type;
+  out.attachments = parts.attachments;
+  readable = true;
+  return true;
+}
+
+auto BuildDerivedEML(const EMailMetaData& source, EMailReplyMode mode,
+                     const QStringList& own_addresses, bool quote,
+                     QByteArray& eml, QString& subject) -> int {
+  const auto self = ChooseReplyIdentity(source, own_addresses);
+  EMailMetaData derived;
+  BuildDerivedMetaData(source, mode, self, derived);
+  subject = derived.subject;
+  const auto body = quote ? BuildQuotedBody(source, mode) : QByteArray();
+  return BuildMimeEML(derived, body, derived.attachments, eml);
+}
+
 namespace {
 
 // Fields that RFC 5322 allows at most once. A second copy is not merely
@@ -2601,7 +2637,8 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
 
 auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
                       const QList<EMailSignatureRegion>& regions,
-                      const QStringList& compose_bcc) -> QList<EMailFinding> {
+                      const QStringList& compose_bcc, bool answers_encrypted)
+    -> QList<EMailFinding> {
   QList<EMailFinding> findings;
 
   if (regions.isEmpty()) {
@@ -2634,16 +2671,30 @@ auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
   // an encrypted message names the key ID of every key it was encrypted to,
   // in plain view of every recipient, so a blind recipient whose key was
   // used is not blind at all. That is worth stopping for.
+  bool encrypted = root.content_type == "multipart/encrypted";
+  bool inline_ciphertext = false;
+  for (const auto* part : flat) {
+    if (part->content_type == "multipart/encrypted" ||
+        part->content_type == "application/pgp-encrypted") {
+      encrypted = true;
+    }
+    if (!part->is_multipart &&
+        part->data.contains("-----BEGIN PGP MESSAGE-----")) {
+      inline_ciphertext = true;
+    }
+  }
+
+  // What answers or passes on encrypted mail is expected to stay encrypted;
+  // a plaintext reply quotes, or at least reveals, what was kept private.
+  if (answers_encrypted && !encrypted && !inline_ciphertext) {
+    findings.append(
+        {EMailFindingLevel::kRISK, GTrC::tr("Not encrypted"),
+         GTrC::tr("The message this answers or forwards was encrypted, but "
+                  "this one is not. Encrypt it first (Operations menu).")});
+  }
+
   if (!compose_bcc.isEmpty()) {
     const auto blind_count = static_cast<int>(compose_bcc.size());
-    bool encrypted = root.content_type == "multipart/encrypted";
-    for (const auto* part : flat) {
-      if (part->content_type == "multipart/encrypted" ||
-          part->content_type == "application/pgp-encrypted") {
-        encrypted = true;
-      }
-    }
-
     if (encrypted) {
       findings.append(
           {EMailFindingLevel::kRISK,

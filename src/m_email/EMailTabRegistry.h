@@ -62,6 +62,10 @@ struct EMailMailboxRef {
   }
 };
 
+/// Where a message is in the Mailbox, as a path: "Alice › Inbox". Either
+/// part may be empty.
+auto EMailWherePath(const QString& account, const QString& folder) -> QString;
+
 /**
  * @brief Where the message in an e-mail tab came from, and what it answers.
  *
@@ -81,10 +85,18 @@ struct EMailTabOrigin {
   QString account_id;
   /// The message this one answers, when it is a reply.
   EMailMailboxRef reply_to;
-  /// "Inbox · account", for the tab's origin line.
+  /// "Alice › Inbox" (EMailWherePath), for the tab's origin line.
   QString where;
   /// The same, for @ref reply_to.
   QString reply_where;
+  /// The message arrived encrypted; the tab may show it decrypted.
+  bool arrived_encrypted{false};
+  /// This new message answers or forwards one that arrived encrypted, so
+  /// sending it unencrypted is stopped for a word first.
+  bool answers_encrypted{false};
+  /// Opened by the Mailbox to read a message, numbered: the next message it
+  /// opens may replace it. 0 for any other tab.
+  quint64 reading{0};
   /// What the Mailbox already found checking the message, as an encoded
   /// verification payload: the tab starts from it rather than from "not
   /// checked". Empty when nothing was checked. Taken by the tab that claims
@@ -128,6 +140,19 @@ class EMailTabRegistry : public QObject {
 
   /// The document of a tab holding @p message; 0 when none is known.
   [[nodiscard]] auto DocumentOf(const EMailMailboxRef& message) const -> qint64;
+  /// The tabs holding a message with @p message_id, read with @p account_id,
+  /// in the order they were opened.
+  [[nodiscard]] auto TabsWith(const QString& account_id,
+                              const QString& message_id) const
+      -> QList<QObject*>;
+  /// The tab opened to read as @p reading (EMailTabOrigin::reading);
+  /// nullptr before it has loaded and after it has closed.
+  [[nodiscard]] auto ReadingTab(quint64 reading) const -> QObject*;
+  /// @p tab stays open when the Mailbox opens the next message to read:
+  /// it was edited, answered, saved, or the user asked.
+  void Keep(QObject* tab);
+  [[nodiscard]] auto Kept(const QObject* tab) const -> bool;
+
   /// The UIDs of @p folder that are open in a tab.
   [[nodiscard]] auto InTabs(const QString& account_id,
                             const QString& folder) const -> QSet<quint64>;
@@ -146,6 +171,7 @@ class EMailTabRegistry : public QObject {
     QPointer<QObject> tab;
     EMailTabOrigin origin;
     qint64 document{0};
+    bool kept{false};
   };
   struct Expected {
     EMailTabOrigin origin;

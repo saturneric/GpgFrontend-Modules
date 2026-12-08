@@ -659,10 +659,13 @@ auto LooksLikeSpoofedAddress(const QString& address) -> bool;
  * @param root its parsed tree
  * @param regions signature regions found in @p root
  * @param compose_bcc blind recipients being composed to
+ * @param answers_encrypted the message answers or passes on one that was
+ *        encrypted: going out unencrypted is worth stopping for
  */
 auto PreflightMessage(const EMailMetaData& meta, const EMailPart& root,
                       const QList<EMailSignatureRegion>& regions,
-                      const QStringList& compose_bcc) -> QList<EMailFinding>;
+                      const QStringList& compose_bcc,
+                      bool answers_encrypted = false) -> QList<EMailFinding>;
 
 /**
  * @brief What a last look before a message is written out came up with.
@@ -696,9 +699,10 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck;
  *
  * @param eml the exact bytes about to be submitted
  * @param blind_rcpt the blind recipients in the envelope
+ * @param answers_encrypted see PreflightMessage()
  */
-auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt)
-    -> EMailExportCheck;
+auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt,
+                     bool answers_encrypted = false) -> EMailExportCheck;
 
 /**
  * @brief Which kind of new message to derive from an existing one.
@@ -753,6 +757,37 @@ void BuildDerivedMetaData(const EMailMetaData& source, EMailReplyMode mode,
  */
 auto BuildQuotedBody(const EMailMetaData& source, EMailReplyMode mode)
     -> QByteArray;
+
+/**
+ * @brief What a reply to the message @p raw is written from.
+ *
+ * Its headers always; its body and attachments only when it is not
+ * encrypted, since ciphertext is nothing to quote or pass on.
+ *
+ * @param out receives the headers, and the rest when @p readable
+ * @param readable receives whether the body could be read
+ * @return false when @p raw is not a message
+ */
+auto ReadForReply(const QByteArray& raw, EMailMetaData& out, bool& readable)
+    -> bool;
+
+/**
+ * @brief The reply, reply-all or forward of @p source, as a message to open.
+ *
+ * What a tab and the Mailbox both build: the headers of
+ * BuildDerivedMetaData(), written from ChooseReplyIdentity() of
+ * @p own_addresses, and the body of BuildQuotedBody(). Without @p quote the
+ * body is empty: a reply to a message that could not be read here quotes
+ * nothing.
+ *
+ * @param own_addresses the user's configured addresses, preferred one first
+ * @param eml receives the new message, or the error text
+ * @param subject receives the new message's subject
+ * @return 0 on success, -1 when it could not be assembled
+ */
+auto BuildDerivedEML(const EMailMetaData& source, EMailReplyMode mode,
+                     const QStringList& own_addresses, bool quote,
+                     QByteArray& eml, QString& subject) -> int;
 
 /**
  * @brief A tab label for a message carrying @p subject.

@@ -57,6 +57,15 @@ class EMailTabRegistryTest : public ::testing::Test {
   EMailTabRegistry* registry_ = EMailTabRegistry::Instance();
 };
 
+// The tab's strip reads "Mailbox › Alice › Inbox"; a part not known is left
+// out, not shown as an empty step.
+TEST(EMailWherePathTest, TheAccountComesBeforeTheFolder) {
+  EXPECT_EQ(EMailWherePath("Alice", "Inbox"), QString("Alice \u203A Inbox"));
+  EXPECT_EQ(EMailWherePath("Alice", {}), QString("Alice"));
+  EXPECT_EQ(EMailWherePath({}, "Inbox"), QString("Inbox"));
+  EXPECT_TRUE(EMailWherePath({}, {}).isEmpty());
+}
+
 TEST_F(EMailTabRegistryTest, TheTabLoadingTheExpectedMessageClaimsIt) {
   registry_->Expect(InboxMessage(4));
   QObject tab;
@@ -143,6 +152,68 @@ TEST_F(EMailTabRegistryTest, ASentDraftIsForgotten) {
   EXPECT_FALSE(origin->message.IsValid());
   EXPECT_EQ(origin->account_id, "acct");
   EXPECT_TRUE(registry_->InTabs("acct", "Drafts").isEmpty());
+}
+
+TEST_F(EMailTabRegistryTest, EveryTabWithAMessageIsFound) {
+  // Opened as received, and decrypted to a tab of its own.
+  registry_->Expect(InboxMessage(4));
+  QObject received;
+  ASSERT_TRUE(registry_->Claim(&received, "<m4@example.org>"));
+  EMailTabOrigin decrypted;
+  decrypted.message_id = "<m4@example.org>";
+  decrypted.account_id = "acct";
+  registry_->Expect(decrypted);
+  QObject plain;
+  ASSERT_TRUE(registry_->Claim(&plain, "m4@example.org"));
+
+  EXPECT_EQ(registry_->TabsWith("acct", "m4@example.org"),
+            (QList<QObject*>{&received, &plain}));
+  EXPECT_TRUE(registry_->TabsWith("other", "<m4@example.org>").isEmpty());
+  EXPECT_TRUE(registry_->TabsWith("acct", "<m5@example.org>").isEmpty());
+  EXPECT_TRUE(registry_->TabsWith("acct", QString()).isEmpty());
+}
+
+TEST_F(EMailTabRegistryTest, AReadingTabIsFoundUntilItCloses) {
+  auto origin = InboxMessage(4);
+  origin.reading = 3;
+  registry_->Expect(origin);
+  auto tab = std::make_unique<QObject>();
+  ASSERT_TRUE(registry_->Claim(tab.get(), "m4@example.org"));
+
+  EXPECT_EQ(registry_->ReadingTab(3), tab.get());
+  EXPECT_EQ(registry_->ReadingTab(4), nullptr);
+  // 0 is any other tab, never a reading one.
+  EXPECT_EQ(registry_->ReadingTab(0), nullptr);
+
+  tab.reset();
+  EXPECT_EQ(registry_->ReadingTab(3), nullptr);
+}
+
+TEST_F(EMailTabRegistryTest, AKeptTabStaysKeptAndSaysSoOnce) {
+  registry_->Expect(InboxMessage(4));
+  QObject tab;
+  QObject other;
+  ASSERT_TRUE(registry_->Claim(&tab, "m4@example.org"));
+  EXPECT_FALSE(registry_->Kept(&tab));
+
+  int changes = 0;
+  QObject scope;
+  QObject::connect(registry_, &EMailTabRegistry::SignalChanged, &scope,
+                   [&changes]() { ++changes; });
+  registry_->Keep(&tab);
+  registry_->Keep(&tab);
+  // A tab the registry does not know is not kept by asking.
+  registry_->Keep(&other);
+
+  EXPECT_TRUE(registry_->Kept(&tab));
+  EXPECT_FALSE(registry_->Kept(&other));
+  EXPECT_EQ(changes, 1);
+
+  // A new origin, as after saving a draft, does not undo it.
+  auto saved = InboxMessage(4);
+  saved.is_draft = true;
+  registry_->SetOrigin(&tab, saved);
+  EXPECT_TRUE(registry_->Kept(&tab));
 }
 
 }  // namespace

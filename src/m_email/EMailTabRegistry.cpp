@@ -42,6 +42,12 @@ auto BareMessageId(const QString& id) -> QString {
 
 }  // namespace
 
+auto EMailWherePath(const QString& account, const QString& folder) -> QString {
+  if (account.isEmpty()) return folder;
+  if (folder.isEmpty()) return account;
+  return QString("%1 \u203A %2").arg(account, folder);
+}
+
 auto EMailMailboxRef::Key() const -> QString {
   return account_id + u'\n' + folder + u'\n' + QString::number(uid_validity) +
          u'\n' + QString::number(uid);
@@ -80,7 +86,7 @@ auto EMailTabRegistry::Claim(QObject* tab, const QString& message_id)
     if (wanted_id != id) continue;
     auto origin = wanted;
     expected_.removeAt(i);
-    entries_.append({tab, origin, 0});
+    entries_.append({tab, origin, 0, false});
     watch(tab);
     emit SignalChanged();
     return origin;
@@ -113,7 +119,7 @@ void EMailTabRegistry::SetOrigin(QObject* tab,
     return;
   }
   if (!origin) return;
-  entries_.append({tab, *origin, 0});
+  entries_.append({tab, *origin, 0, false});
   watch(tab);
   emit SignalChanged();
 }
@@ -147,6 +153,47 @@ auto EMailTabRegistry::DocumentOf(const EMailMailboxRef& message) const
     }
   }
   return 0;
+}
+
+auto EMailTabRegistry::ReadingTab(quint64 reading) const -> QObject* {
+  if (reading == 0) return nullptr;
+  for (const auto& entry : entries_) {
+    if (!entry.tab.isNull() && entry.origin.reading == reading) {
+      return entry.tab.data();
+    }
+  }
+  return nullptr;
+}
+
+void EMailTabRegistry::Keep(QObject* tab) {
+  for (auto& entry : entries_) {
+    if (entry.tab != tab || entry.kept) continue;
+    entry.kept = true;
+    emit SignalChanged();
+    return;
+  }
+}
+
+auto EMailTabRegistry::Kept(const QObject* tab) const -> bool {
+  for (const auto& entry : entries_) {
+    if (entry.tab == tab) return entry.kept;
+  }
+  return false;
+}
+
+auto EMailTabRegistry::TabsWith(const QString& account_id,
+                                const QString& message_id) const
+    -> QList<QObject*> {
+  QList<QObject*> tabs;
+  const auto id = BareMessageId(message_id);
+  if (id.isEmpty()) return tabs;
+  for (const auto& entry : entries_) {
+    if (entry.tab.isNull() || entry.origin.account_id != account_id) continue;
+    if (BareMessageId(entry.origin.message_id) == id) {
+      tabs.append(entry.tab.data());
+    }
+  }
+  return tabs;
 }
 
 auto EMailTabRegistry::InTabs(const QString& account_id,

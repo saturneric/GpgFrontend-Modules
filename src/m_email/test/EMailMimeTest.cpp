@@ -1868,6 +1868,96 @@ TEST(EMailMimeTest, AReplyIsFromTheUsersOwnAddressNotTheFirstRecipient) {
   EXPECT_TRUE(reply.cc.first().contains("carol@example.org"));
 }
 
+TEST(EMailMimeTest, AReplyToAPlainMessageQuotesIt) {
+  const QByteArray raw =
+      "From: Alice <alice@example.org>\r\n"
+      "Reply-To: Lists <list@example.org>\r\n"
+      "To: Me <me@example.org>\r\n"
+      "Subject: Plans\r\n"
+      "Message-ID: <p1@example.org>\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: text/plain; charset=utf-8\r\n"
+      "\r\n"
+      "meet at noon\r\n";
+
+  EMailMetaData source;
+  bool readable = false;
+  ASSERT_TRUE(ReadForReply(raw, source, readable));
+  EXPECT_TRUE(readable);
+  EXPECT_TRUE(source.body.contains("meet at noon"));
+
+  QByteArray eml;
+  QString subject;
+  ASSERT_EQ(BuildDerivedEML(source, EMailReplyMode::kREPLY, {"me@example.org"},
+                            true, eml, subject),
+            0)
+      << eml.constData();
+  EXPECT_EQ(subject, QString("Re: Plans"));
+  EMailMetaData reply;
+  bool reply_readable = false;
+  ASSERT_TRUE(ReadForReply(eml, reply, reply_readable));
+  EXPECT_TRUE(reply.body.contains("> meet at noon")) << reply.body.constData();
+  // Reply-To is honoured, and the thread is kept.
+  EXPECT_TRUE(eml.contains("list@example.org")) << eml.constData();
+  EXPECT_TRUE(eml.contains("<p1@example.org>")) << eml.constData();
+}
+
+TEST(EMailMimeTest, AReplyToAnEncryptedMessageQuotesNothing) {
+  const QByteArray raw =
+      "From: Alice <alice@example.org>\r\n"
+      "Reply-To: Lists <list@example.org>\r\n"
+      "To: Me <me@example.org>\r\n"
+      "Subject: Plans\r\n"
+      "Message-ID: <p2@example.org>\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/encrypted;\r\n"
+      " protocol=\"application/pgp-encrypted\"; boundary=\"b1\"\r\n"
+      "\r\n"
+      "--b1\r\n"
+      "Content-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n"
+      "--b1\r\n"
+      "Content-Type: application/octet-stream\r\n\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n\r\nhQEMA\r\n"
+      "-----END PGP MESSAGE-----\r\n"
+      "--b1--\r\n";
+
+  EMailMetaData source;
+  bool readable = true;
+  ASSERT_TRUE(ReadForReply(raw, source, readable));
+  EXPECT_FALSE(readable);
+  EXPECT_TRUE(source.body.isEmpty());
+  EXPECT_TRUE(source.attachments.isEmpty());
+
+  QByteArray eml;
+  QString subject;
+  ASSERT_EQ(BuildDerivedEML(source, EMailReplyMode::kREPLY, {"me@example.org"},
+                            readable, eml, subject),
+            0);
+  EXPECT_EQ(subject, QString("Re: Plans"));
+  EMailMetaData reply;
+  bool reply_readable = false;
+  ASSERT_TRUE(ReadForReply(eml, reply, reply_readable));
+  EXPECT_TRUE(reply.body.trimmed().isEmpty()) << reply.body.constData();
+  EXPECT_TRUE(eml.contains("list@example.org")) << eml.constData();
+  EXPECT_TRUE(eml.contains("In-Reply-To: <p2@example.org>")) << eml.constData();
+}
+
+TEST(EMailMimeTest, InlineCiphertextIsNotQuoted) {
+  const QByteArray raw =
+      "From: Alice <alice@example.org>\r\n"
+      "Subject: Plans\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n\r\nhQEMA\r\n"
+      "-----END PGP MESSAGE-----\r\n";
+  EMailMetaData source;
+  bool readable = true;
+  ASSERT_TRUE(ReadForReply(raw, source, readable));
+  EXPECT_FALSE(readable);
+  EXPECT_TRUE(source.body.isEmpty());
+  EXPECT_FALSE(ReadForReply("not a message", source, readable));
+}
+
 // A mailbox marks PGP/MIME rows from the listed Content-Type alone. Only the
 // OpenPGP protocols count: S/MIME shares both multipart types.
 TEST(EMailMimeTest, AListedContentTypeIsClassifiedByItsOpenPgpProtocol) {
@@ -1996,7 +2086,7 @@ TEST(EMailMimeTest, TheCardOffersTheSignersKeyOrElseTheSenders) {
 }
 
 TEST(EMailMimeTest, AnAutocryptHeaderNamesItsAddressAndKey) {
-  const auto key = QByteArray("\x99\x01\x0d key bytes", 15);
+  const auto key = QByteArrayLiteral("\x99\x01\x0d key bytes");
   const auto folded = QString::fromLatin1(key.toBase64());
   const auto header = ParseAutocryptHeader(
       "addr=Alice@Example.org; prefer-encrypt=mutual; _future=1;\r\n keydata=" +
