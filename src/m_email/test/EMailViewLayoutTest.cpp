@@ -28,6 +28,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QLocale>
+
 #include "EMailModel.h"
 #include "EMailViewLayout.h"
 
@@ -404,3 +406,116 @@ TEST(EMailViewLayoutTest, AnAddressTwiceIsLookedAtOnce) {
 }
 
 }  // namespace
+
+// --- the Mailbox table's verdict --------------------------------------------
+
+namespace {
+
+auto Verified(EMailBadgeState overall, const QString& uid)
+    -> EMailVerificationResult {
+  EMailVerificationResult result;
+  result.state = EMailVerifyState::kVERIFIED;
+  result.overall = overall;
+  EMailSignatureResult signature;
+  signature.fingerprint = "AAAABBBBCCCCDDDDEEEEFFFF0000111122223333";
+  signature.uid = uid;
+  result.signatures.append(signature);
+  return result;
+}
+
+}  // namespace
+
+TEST(EMailViewLayoutTest, TheTableNamesWhoSignedAGoodMessage) {
+  using S = EMailRowCheck::State;
+  const auto good = EMailRowCheckFor(
+      Verified(EMailBadgeState::kSIGNED_GOOD, "Alice <alice@x.org>"));
+  EXPECT_EQ(good.state, S::kGOOD);
+  EXPECT_EQ(good.detail, QString("Alice <alice@x.org>"));
+
+  const auto missing =
+      EMailRowCheckFor(Verified(EMailBadgeState::kSIGNED_UNKNOWN_KEY, {}));
+  EXPECT_EQ(missing.state, S::kKEY_MISSING);
+  EXPECT_EQ(missing.detail,
+            QString("AAAABBBBCCCCDDDDEEEEFFFF0000111122223333"));
+
+  EXPECT_EQ(EMailRowCheckFor(Verified(EMailBadgeState::kSIGNED_BAD, {})).state,
+            S::kBAD);
+}
+
+// Expired, partial, another address: not bad, and not good either.
+TEST(EMailViewLayoutTest, TheTableWordsACaveatAsTheBadgeDoes) {
+  using S = EMailRowCheck::State;
+  const auto expired =
+      EMailRowCheckFor(Verified(EMailBadgeState::kSIGNED_EXPIRED, "A"));
+  EXPECT_EQ(expired.state, S::kCAVEAT);
+  EXPECT_EQ(expired.detail,
+            EMailSecurityStatus(EMailBadgeState::kSIGNED_EXPIRED, false).text);
+  EXPECT_EQ(
+      EMailRowCheckFor(Verified(EMailBadgeState::kSIGNED_MISMATCH, "A")).state,
+      S::kCAVEAT);
+
+  // A check that never ran is not a verdict.
+  EXPECT_EQ(EMailRowCheckFor(EMailVerificationResult{}).state, S::kERROR);
+}
+
+TEST(EMailViewLayoutTest, TheMailboxListIsATableOnlyWhenWide) {
+  using M = EMailMailboxListMode;
+  EXPECT_EQ(EMailMailboxListModeFor(400, M::kTWO_LINE), M::kTWO_LINE);
+  EXPECT_EQ(EMailMailboxListModeFor(kEMailMailboxTableWidth, M::kTWO_LINE),
+            M::kTABLE);
+  // Between the two thresholds it stays what it was.
+  const int between =
+      (kEMailMailboxTableWidth + kEMailMailboxTableKeepWidth) / 2;
+  EXPECT_EQ(EMailMailboxListModeFor(between, M::kTWO_LINE), M::kTWO_LINE);
+  EXPECT_EQ(EMailMailboxListModeFor(between, M::kTABLE), M::kTABLE);
+  EXPECT_EQ(EMailMailboxListModeFor(kEMailMailboxTableKeepWidth - 1, M::kTABLE),
+            M::kTWO_LINE);
+}
+
+TEST(EMailViewLayoutTest, TheMailboxCardGoesBelowWhenNarrow) {
+  using P = EMailMailboxCardPlace;
+  EXPECT_EQ(EMailMailboxCardPlaceFor(900, P::kBELOW), P::kRIGHT);
+  EXPECT_EQ(EMailMailboxCardPlaceFor(500, P::kRIGHT), P::kBELOW);
+  const int between =
+      (kEMailMailboxCardRightWidth + kEMailMailboxCardRightKeepWidth) / 2;
+  EXPECT_EQ(EMailMailboxCardPlaceFor(between, P::kRIGHT), P::kRIGHT);
+  EXPECT_EQ(EMailMailboxCardPlaceFor(between, P::kBELOW), P::kBELOW);
+}
+
+TEST(EMailViewLayoutTest, TheMailboxFoldersGiveWayWhenNarrow) {
+  EXPECT_TRUE(EMailMailboxFoldersFit(900, false));
+  EXPECT_FALSE(EMailMailboxFoldersFit(400, true));
+  const int between =
+      (kEMailMailboxFoldersWidth + kEMailMailboxFoldersKeepWidth) / 2;
+  EXPECT_TRUE(EMailMailboxFoldersFit(between, true));
+  EXPECT_FALSE(EMailMailboxFoldersFit(between, false));
+}
+
+TEST(EMailViewLayoutTest, ANarrowStripDropsTheLastCountsWhole) {
+  const QStringList segments = {u"49 messages"_s, u"26 unread"_s,
+                                u"2 verified"_s};
+  const auto width = [](const QString& text) {
+    return static_cast<int>(text.size());
+  };
+  const auto sep = u" · "_s;
+  EXPECT_EQ(EMailFitSegments(segments, sep, 100, width),
+            u"49 messages · 26 unread · 2 verified"_s);
+  EXPECT_EQ(EMailFitSegments(segments, sep, 30, width),
+            u"49 messages · 26 unread"_s);
+  EXPECT_EQ(EMailFitSegments(segments, sep, 3, width), u"49 messages"_s)
+      << "the first stays, whatever the room";
+  EXPECT_TRUE(EMailFitSegments({}, sep, 10, width).isEmpty());
+}
+
+TEST(EMailViewLayoutTest, FolderCountsAreShortened) {
+  const auto previous = QLocale();
+  QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+  EXPECT_EQ(EMailCompactCount(0), QString());
+  EXPECT_EQ(EMailCompactCount(-1), QString());
+  EXPECT_EQ(EMailCompactCount(1044), QString("1,044"));
+  EXPECT_EQ(EMailCompactCount(9999), QString("9,999"));
+  EXPECT_EQ(EMailCompactCount(32910), QString("32k"));
+  EXPECT_EQ(EMailCompactCount(448196), QString("448k"));
+  EXPECT_EQ(EMailCompactCount(1234567), QString("1.2M"));
+  QLocale::setDefault(previous);
+}

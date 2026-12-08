@@ -37,6 +37,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QSettings>
+#include <QTextDocument>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
@@ -132,6 +133,13 @@ inline auto EMailRule(QWidget* parent,
 /// A label that says something about the thing above it rather than being it.
 ///
 /// Colour only, so it is safe to call again from a re-apply path.
+/// A tooltip showing @p text as it is. Qt guesses rich text from the first
+/// line, so a sender or subject opening with "<b>" would otherwise be HTML.
+inline auto EMailPlainTip(const QString& text) -> QString {
+  return text.isEmpty() ? QString()
+                        : Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
+}
+
 inline void EMailMakeMuted(QLabel* label) {
   gf::ui::SetLabelColor(label, gf::ui::MutedColor(label));
 }
@@ -355,7 +363,7 @@ inline void EMailRepaintTree(QTreeWidget* tree) {
 /// Separate from EMailPolishTree because this is the half a theme change runs
 /// again, and it must not touch the font -- the font it would scale has been
 /// scaled already.
-inline void EMailPaintTreeHeader(QTreeWidget* tree) {
+inline void EMailPaintTreeHeader(QTreeView* tree) {
   auto* header = tree->header();
   const auto muted = gf::ui::MutedColor(tree);
 
@@ -372,7 +380,7 @@ inline void EMailPaintTreeHeader(QTreeWidget* tree) {
 /// that is already a bordered surface, so a sunken box around them draws the
 /// same edge twice a few pixels apart, and that doubled edge is most of what
 /// makes these pages read as a stack of boxes.
-inline void EMailPolishTree(QTreeWidget* tree) {
+inline void EMailPolishTree(QTreeView* tree) {
   tree->setFrameShape(QFrame::NoFrame);
   tree->setIndentation(14);
 

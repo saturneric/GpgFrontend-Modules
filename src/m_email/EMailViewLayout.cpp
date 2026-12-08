@@ -29,6 +29,7 @@
 #include "EMailViewLayout.h"
 
 #include <QCoreApplication>
+#include <QLocale>
 #include <algorithm>
 
 #include "EMailModel.h"
@@ -182,6 +183,37 @@ auto EMailSecurityStatus(EMailBadgeState badge, bool encrypted)
       u":/icons/email.png"_s};
 }
 
+auto EMailRowCheckFor(const EMailVerificationResult& result) -> EMailRowCheck {
+  using S = EMailRowCheck::State;
+  if (result.state != EMailVerifyState::kVERIFIED) return {S::kERROR, {}};
+
+  // Who signed, as the first signature names it: its UID when the key is
+  // known, else the key itself.
+  QString signer;
+  QString key;
+  for (const auto& signature : result.signatures) {
+    if (signer.isEmpty()) signer = signature.uid;
+    if (key.isEmpty()) key = signature.fingerprint;
+  }
+
+  switch (result.overall) {
+    case EMailBadgeState::kSIGNED_GOOD:
+      return {S::kGOOD, signer.isEmpty() ? key : signer};
+    case EMailBadgeState::kSIGNED_UNKNOWN_KEY:
+      return {S::kKEY_MISSING, key};
+    case EMailBadgeState::kSIGNED_BAD:
+      return {S::kBAD, signer};
+    case EMailBadgeState::kSIGNED_ERROR:
+      return {S::kERROR, {}};
+    case EMailBadgeState::kSIGNED_UNVERIFIED:
+    case EMailBadgeState::kNOT_PROTECTED:
+    case EMailBadgeState::kENCRYPTED_ONLY:
+      return {S::kUNKNOWN, {}};
+    default:
+      return {S::kCAVEAT, EMailSecurityStatus(result.overall, false).text};
+  }
+}
+
 auto EMailAttachmentTargets(int count, const QList<int>& selected_rows,
                             bool list_visible) -> QList<int> {
   if (count == 1) return {0};
@@ -239,4 +271,49 @@ auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
     for (const auto& fpr : usable) add_once(pick.ambiguous_offer, fpr);
   }
   return pick;
+}
+
+auto EMailMailboxListModeFor(int list_width, EMailMailboxListMode current)
+    -> EMailMailboxListMode {
+  const auto threshold = current == EMailMailboxListMode::kTABLE
+                             ? kEMailMailboxTableKeepWidth
+                             : kEMailMailboxTableWidth;
+  return list_width >= threshold ? EMailMailboxListMode::kTABLE
+                                 : EMailMailboxListMode::kTWO_LINE;
+}
+
+auto EMailMailboxCardPlaceFor(int area_width, EMailMailboxCardPlace current)
+    -> EMailMailboxCardPlace {
+  const auto threshold = current == EMailMailboxCardPlace::kRIGHT
+                             ? kEMailMailboxCardRightKeepWidth
+                             : kEMailMailboxCardRightWidth;
+  return area_width >= threshold ? EMailMailboxCardPlace::kRIGHT
+                                 : EMailMailboxCardPlace::kBELOW;
+}
+
+auto EMailMailboxFoldersFit(int page_width, bool currently_shown) -> bool {
+  return page_width >= (currently_shown ? kEMailMailboxFoldersKeepWidth
+                                        : kEMailMailboxFoldersWidth);
+}
+
+auto EMailFitSegments(const QStringList& segments, const QString& separator,
+                      int room,
+                      const std::function<int(const QString&)>& measure)
+    -> QString {
+  auto shown = segments;
+  while (shown.size() > 1 && measure(shown.join(separator)) > room) {
+    shown.removeLast();
+  }
+  return shown.join(separator);
+}
+
+auto EMailCompactCount(int count) -> QString {
+  if (count <= 0) return {};
+  const QLocale locale;
+  if (count < 10000) return locale.toString(count);
+  if (count < 1000000) {
+    return QStringLiteral("%1k").arg(locale.toString(count / 1000));
+  }
+  return QStringLiteral("%1M").arg(
+      locale.toString(static_cast<double>(count) / 1e6, 'f', 1));
 }

@@ -33,6 +33,7 @@
 #include <QStringList>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <utility>
 
 /**
@@ -47,6 +48,8 @@
  */
 
 enum class EMailBadgeState : uint8_t;
+struct EMailRowCheck;
+struct EMailVerificationResult;
 
 /// The smallest useful details window, and what it opens at when nothing has
 /// been remembered. Below the minimum its lists are narrower than their own
@@ -215,6 +218,15 @@ auto EMailSecurityStatus(EMailBadgeState badge, bool encrypted)
     -> EMailStatusLabel;
 
 /**
+ * @brief What the Mailbox's list says about a message once it was verified.
+ *
+ * The same verdict the badge gives, in the list's few words: a good
+ * signature names its signer, an unknown key its ID, and every other outcome
+ * that is not plainly bad is a caveat worded as the badge words it.
+ */
+auto EMailRowCheckFor(const EMailVerificationResult& result) -> EMailRowCheck;
+
+/**
  * @brief The rows a Save, Open or Remove acts on.
  *
  * A single attachment is the target whether or not the list is open. With
@@ -283,3 +295,57 @@ struct EMailKeyPick {
  */
 auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
     -> EMailKeyPick;
+
+// ---------------------------------------------------------------- Mailbox
+
+/// How the Mailbox lists messages: two lines a message, or a column table.
+enum class EMailMailboxListMode : uint8_t { kTWO_LINE, kTABLE };
+
+/// Where the Mailbox shows the selected message's card.
+enum class EMailMailboxCardPlace : uint8_t { kRIGHT, kBELOW };
+
+/// The list is a table only from this width on, and stays one down to the
+/// next: its columns need the room, two lines never do.
+constexpr int kEMailMailboxTableWidth = 640;
+constexpr int kEMailMailboxTableKeepWidth = 580;
+/// The card sits beside the list from this width of the two together.
+constexpr int kEMailMailboxCardRightWidth = 680;
+constexpr int kEMailMailboxCardRightKeepWidth = 620;
+/// The folder list is shown from this width of the whole Mailbox.
+constexpr int kEMailMailboxFoldersWidth = 620;
+constexpr int kEMailMailboxFoldersKeepWidth = 560;
+
+/**
+ * @brief The list's layout for the width it has, when the user left it to
+ *        the Mailbox. Hysteresis: dragging a splitter across the threshold
+ *        does not flip it back and forth.
+ */
+auto EMailMailboxListModeFor(int list_width, EMailMailboxListMode current)
+    -> EMailMailboxListMode;
+
+/// Where the card goes for the width the list and the card share.
+auto EMailMailboxCardPlaceFor(int area_width, EMailMailboxCardPlace current)
+    -> EMailMailboxCardPlace;
+
+/// Whether the folder list fits beside the messages in @p page_width.
+auto EMailMailboxFoldersFit(int page_width, bool currently_shown) -> bool;
+
+/**
+ * @brief As many of @p segments as fit in @p room, joined by @p separator.
+ *
+ * The first always stays, cut or not; the rest go from the end, so a narrow
+ * strip loses the least important count first rather than showing half of
+ * one ("2 v").
+ *
+ * @param measure the width a text would take
+ */
+auto EMailFitSegments(const QStringList& segments, const QString& separator,
+                      int room,
+                      const std::function<int(const QString&)>& measure)
+    -> QString;
+
+/**
+ * @brief A count short enough for the folder list: "1,044", "33k", "448k",
+ *        "1.2M". Exact up to 9,999; nothing for 0 or less.
+ */
+auto EMailCompactCount(int count) -> QString;
