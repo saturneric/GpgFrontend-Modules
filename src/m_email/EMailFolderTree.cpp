@@ -30,9 +30,11 @@
 
 #include <GFModule.h>
 
+#include <QApplication>
 #include <QHeaderView>
 #include <QMenu>
 #include <QScopedValueRollback>
+#include <QTimer>
 #include <QTreeWidgetItemIterator>
 
 #include "EMailMailboxDelegates.h"
@@ -49,6 +51,8 @@ constexpr auto kExpandedSetting = "mailbox/expanded";
 /// A folder item's path; a saved search item's index.
 constexpr int kFolderPathRole = Qt::UserRole + 1;
 constexpr int kSavedSearchRole = Qt::UserRole + 2;
+/// How long the arrow keys rest on a folder before it is opened.
+constexpr int kKeyboardChooseDelayMs = 250;
 
 auto StoredExpanded() -> QVariantMap {
   return EMailViewSetting(kExpandedSetting, {}).toMap();
@@ -68,9 +72,22 @@ EMailFolderTree::EMailFolderTree(QWidget* parent) : QTreeWidget(parent) {
   header()->setSectionResizeMode(0, QHeaderView::Stretch);
   header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 
+  // A click opens the folder at once; the arrow keys wait for a pause, so
+  // passing over folders does not list each of them.
+  choose_timer_ = new QTimer(this);
+  choose_timer_->setSingleShot(true);
+  choose_timer_->setInterval(kKeyboardChooseDelayMs);
+  connect(choose_timer_, &QTimer::timeout, this,
+          [this]() { item_chosen(currentItem()); });
   connect(this, &QTreeWidget::currentItemChanged, this,
           [this](QTreeWidgetItem* item) {
-            if (!rebuilding_) item_chosen(item);
+            if (rebuilding_) return;
+            if (QApplication::mouseButtons() != Qt::NoButton) {
+              choose_timer_->stop();
+              item_chosen(item);
+              return;
+            }
+            choose_timer_->start();
           });
   connect(this, &QTreeWidget::customContextMenuRequested, this,
           &EMailFolderTree::context_menu);
@@ -98,6 +115,7 @@ void EMailFolderTree::SetFolders(const QString& account_id,
 }
 
 void EMailFolderTree::rebuild() {
+  choose_timer_->stop();
   const QScopedValueRollback guard(rebuilding_, true);
   const QSignalBlocker blocker(this);
   clear();
@@ -198,6 +216,7 @@ void EMailFolderTree::SetCounts(
 }
 
 void EMailFolderTree::SetCurrentFolder(const QString& path) {
+  choose_timer_->stop();
   current_ = path;
   const QScopedValueRollback guard(rebuilding_, true);
   const QSignalBlocker blocker(this);
@@ -244,13 +263,26 @@ void EMailFolderTree::item_chosen(QTreeWidgetItem* item) {
 void EMailFolderTree::context_menu(const QPoint& pos) {
   auto* item = itemAt(pos);
   if (item == nullptr) return;
-  const auto search = item->data(0, kSavedSearchRole);
-  if (!search.isValid()) return;
   QMenu menu(this);
-  connect(menu.addAction(tr("Remove Saved Search")), &QAction::triggered, this,
-          [this, index = search.toInt()]() {
-            emit SignalRemoveSavedSearch(index);
-          });
+  if (const auto search = item->data(0, kSavedSearchRole); search.isValid()) {
+    connect(menu.addAction(tr("Remove Saved Search")), &QAction::triggered,
+            this, [this, index = search.toInt()]() {
+              emit SignalRemoveSavedSearch(index);
+            });
+  } else {
+    if ((item->flags() & Qt::ItemIsSelectable) == 0) return;
+    const auto path = item->data(0, kFolderPathRole).toString();
+    if (path.isEmpty()) return;
+    auto* read = menu.addAction(tr("Mark All as Read"));
+    // Unknown counts as possibly unread: the server has the last word.
+    read->setEnabled(!unseen_ || unseen_(path) != 0);
+    connect(read, &QAction::triggered, this,
+            [this, path]() { emit SignalMarkFolderRead(path); });
+    connect(
+        menu.addAction(QIcon(":/icons/search.png"), tr("Search This Folder")),
+        &QAction::triggered, this,
+        [this, path]() { emit SignalSearchFolder(path); });
+  }
   menu.exec(viewport()->mapToGlobal(pos));
 }
 

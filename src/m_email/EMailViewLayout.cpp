@@ -317,3 +317,48 @@ auto EMailCompactCount(int count) -> QString {
   return QStringLiteral("%1M").arg(
       locale.toString(static_cast<double>(count) / 1e6, 'f', 1));
 }
+
+auto EMailBatchToggleTarget(const QList<bool>& states) -> bool {
+  return std::any_of(states.begin(), states.end(), [](bool on) { return !on; });
+}
+
+auto EMailNextUnread(const QList<bool>& unread, int current) -> int {
+  const auto count = static_cast<int>(unread.size());
+  if (count == 0) return -1;
+  const int start = current < 0 || current >= count ? -1 : current;
+  for (int step = 1; step <= count; ++step) {
+    const int at = (start + step) % count;
+    if (at == start) break;
+    if (unread.at(at)) return at;
+  }
+  return -1;
+}
+
+auto EMailIsNewSince(const EMailVisitMark& mark, quint32 uid_validity,
+                     quint64 uid) -> bool {
+  return mark.uid_validity != 0 && mark.uid_validity == uid_validity &&
+         uid > mark.uid;
+}
+
+auto EMailVisitAfter(const EMailVisitMark& mark, quint32 uid_validity,
+                     quint64 highest) -> EMailVisitMark {
+  if (uid_validity == 0 || highest == 0) return mark;
+  if (mark.uid_validity != uid_validity) return {uid_validity, highest};
+  return {uid_validity, qMax(mark.uid, highest)};
+}
+
+auto EMailEncodeVisitMark(const EMailVisitMark& mark) -> QString {
+  if (mark.uid_validity == 0) return {};
+  return QStringLiteral("%1:%2").arg(mark.uid_validity).arg(mark.uid);
+}
+
+auto EMailDecodeVisitMark(const QString& stored) -> EMailVisitMark {
+  const auto parts = stored.split(u':');
+  if (parts.size() != 2) return {};
+  bool validity_ok = false;
+  bool uid_ok = false;
+  const auto validity = parts.at(0).toUInt(&validity_ok);
+  const auto uid = parts.at(1).toULongLong(&uid_ok);
+  if (!validity_ok || !uid_ok || validity == 0) return {};
+  return {validity, uid};
+}

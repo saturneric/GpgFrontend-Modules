@@ -153,6 +153,21 @@ TEST(EMailMessageModelTest, AThreadSortsByItsNewestMessage) {
   EXPECT_EQ(UidAt(proxy, 2), 5U);
 }
 
+// Messages sent at the same moment (a mailing) list newest first, by the
+// order the server received them in, like the rest of the list.
+TEST(EMailMessageModelTest, TheSameDateSortsByArrival) {
+  EMailMessageModel model;
+  model.SetRows(
+      {Message(7, "<a@x>", "A", Day(1)), Message(8, "<b@x>", "B", Day(1)),
+       Message(9, "<c@x>", "C", Day(1))},
+      false);
+  EMailMessageFilterProxy proxy;
+  proxy.setSourceModel(&model);
+  proxy.sort(EMailMessageModel::kDATE, Qt::DescendingOrder);
+  EXPECT_EQ(UidAt(proxy, 0), 9U);
+  EXPECT_EQ(UidAt(proxy, 2), 7U);
+}
+
 TEST(EMailMessageModelTest, SubjectsSortWithoutTheirReplyPrefixes) {
   auto a = Message(1, "<a@x>", "Re: banana", Day(1));
   auto b = Message(2, "<b@x>", "apple", Day(2));
@@ -395,4 +410,31 @@ TEST(EMailMessageModelTest, ADimmedPageAndAnOpenTabAreRoles) {
   EXPECT_FALSE(model.IndexOf(2).data(EMailMessageModel::kInTabRole).toBool());
   EXPECT_TRUE(model.IndexOf(1).data(EMailMessageModel::kInTabRole).toBool());
   EXPECT_FALSE(model.IndexOf(99).isValid());
+}
+
+TEST(EMailMessageModelTest, NewMailIsARoleAndACount) {
+  EMailMessageModel model;
+  EMailMessageListing listing;
+  listing.rows = Conversation();
+  listing.fresh = {1, 99};
+  model.SetListing(listing);
+  EXPECT_TRUE(model.IndexOf(1).data(EMailMessageModel::kNewRole).toBool());
+  EXPECT_FALSE(model.IndexOf(2).data(EMailMessageModel::kNewRole).toBool());
+  EXPECT_EQ(model.NewCount(), 1) << "a UID not listed is not counted";
+}
+
+TEST(EMailMessageModelTest, TheFilterTakesWhatTheChecksFound) {
+  auto rows = Conversation();
+  for (auto& row : rows) row.protection = EMailListedProtection::kENCRYPTED;
+  EMailMessageModel model;
+  model.SetRows(rows, false);
+  EMailMessageFilterProxy proxy;
+  proxy.setSourceModel(&model);
+  proxy.SetQuery(EMailSearchQuery::Parse("can:decrypt"));
+  EXPECT_EQ(proxy.VisibleCount(), 0) << "nothing checked yet";
+
+  model.SetCheck(rows.at(1).uid, {EMailRowCheck::State::kCAN_DECRYPT, {}});
+  model.SetCheck(rows.at(0).uid, {EMailRowCheck::State::kNO_SECRET, {}});
+  EXPECT_EQ(proxy.VisibleCount(), 1) << "a row joins once it is checked";
+  EXPECT_EQ(model.ToDecryptCount(), rows.at(1).seen ? 0 : 1);
 }

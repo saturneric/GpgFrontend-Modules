@@ -349,3 +349,48 @@ auto EMailFitSegments(const QStringList& segments, const QString& separator,
  *        "1.2M". Exact up to 9,999; nothing for 0 or less.
  */
 auto EMailCompactCount(int count) -> QString;
+
+/**
+ * @brief What a toggle of several messages sets: on for all of them when any
+ *        one is off, off only when every one is on.
+ *
+ * Mark as Read on a mix of read and unread mail reads them all, as the
+ * menu says, whichever row the selection started on.
+ *
+ * @param states the flag as each selected message has it
+ */
+auto EMailBatchToggleTarget(const QList<bool>& states) -> bool;
+
+/**
+ * @brief The next unread message after @p current in the list's order,
+ *        going round to the top; -1 when there is none but @p current.
+ *
+ * @param unread whether each row, top to bottom as shown, is unread
+ * @param current the row selected, or -1 to start from the top
+ */
+auto EMailNextUnread(const QList<bool>& unread, int current) -> int;
+
+/**
+ * @brief How far the user had read a folder: the highest UID listed when
+ *        they last left it, under the folder's UIDVALIDITY. Kept on this
+ *        device only; the server is never told.
+ */
+struct EMailVisitMark {
+  quint32 uid_validity{0};  ///< 0: never visited
+  quint64 uid{0};
+};
+
+/// Whether the message @p uid came in after @p mark. Nothing is new on a
+/// first visit, nor after the folder was re-created.
+auto EMailIsNewSince(const EMailVisitMark& mark, quint32 uid_validity,
+                     quint64 uid) -> bool;
+
+/// The mark after a visit that listed up to @p highest. It never moves
+/// back; a re-created folder starts again.
+auto EMailVisitAfter(const EMailVisitMark& mark, quint32 uid_validity,
+                     quint64 highest) -> EMailVisitMark;
+
+/// "validity:uid", as the setting stores a mark.
+auto EMailEncodeVisitMark(const EMailVisitMark& mark) -> QString;
+/// Reads one back; anything else is no mark.
+auto EMailDecodeVisitMark(const QString& stored) -> EMailVisitMark;

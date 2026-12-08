@@ -288,6 +288,7 @@ void EMailMailboxDelegate::paint_status(QPainter* painter,
 
   painter->save();
   painter->setRenderHint(QPainter::Antialiasing);
+  paint_new_bar(painter, option, index);
   if (index.data(Model::kUnreadRole).toBool()) {
     painter->setPen(Qt::NoPen);
     painter->setBrush(option.palette.color(selected ? QPalette::HighlightedText
@@ -309,6 +310,21 @@ void EMailMailboxDelegate::paint_status(QPainter* painter,
     mark(u":/icons/reply.png"_s);
   }
   painter->restore();
+}
+
+void EMailMailboxDelegate::paint_new_bar(QPainter* painter,
+                                         const QStyleOptionViewItem& option,
+                                         const QModelIndex& index) const {
+  if (!index.data(Model::kNewRole).toBool()) return;
+  // A bar at the row's leading edge: mail that came in since the last visit.
+  const auto selected = (option.state & QStyle::State_Selected) != 0;
+  const QRect bar(option.rect.left() + 1, option.rect.top() + 3, 3,
+                  option.rect.height() - 6);
+  painter->setPen(Qt::NoPen);
+  painter->setBrush(option.palette.color(selected ? QPalette::HighlightedText
+                                                  : QPalette::Highlight));
+  painter->drawRoundedRect(
+      QRectF(QStyle::visualRect(option.direction, option.rect, bar)), 1.5, 1.5);
 }
 
 auto EMailMailboxDelegate::paint_marks(QPainter* painter,
@@ -392,6 +408,7 @@ void EMailMailboxDelegate::paint_two_line(QPainter* painter,
 
   painter->save();
   painter->setRenderHint(QPainter::Antialiasing);
+  paint_new_bar(painter, option, index);
   if (unread) {
     const auto dot = visual(QRect(rect.left(), first.center().y() - 3, 7, 7));
     painter->setPen(Qt::NoPen);

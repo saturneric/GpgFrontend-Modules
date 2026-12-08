@@ -106,6 +106,9 @@ class EMailMailboxDelegate : public QStyledItemDelegate {
                     const QModelIndex& index) const;
   void paint_two_line(QPainter* painter, const QStyleOptionViewItem& option,
                       const QModelIndex& index) const;
+  /// The bar at the leading edge of a row that came in since the last visit.
+  void paint_new_bar(QPainter* painter, const QStyleOptionViewItem& option,
+                     const QModelIndex& index) const;
   /// Draws the row's marks right-aligned before @p right; returns where they
   /// begin.
   auto paint_marks(QPainter* painter, const QStyleOptionViewItem& option,

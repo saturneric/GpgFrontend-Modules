@@ -122,11 +122,15 @@ void EMailMessageModel::SetListing(EMailMessageListing listing) {
   recipients_ = listing.recipients;
   folder_names_ = std::move(listing.folder_names);
   checks_ = std::move(listing.checks);
+  fresh_ = std::move(listing.fresh);
   by_uid_.clear();
   by_uid_.reserve(rows_.size());
   for (int i = 0; i < rows_.size(); ++i) by_uid_.insert(rows_.at(i).uid, i);
   for (auto it = checks_.begin(); it != checks_.end();) {
     it = by_uid_.contains(it.key()) ? std::next(it) : checks_.erase(it);
+  }
+  for (auto it = fresh_.begin(); it != fresh_.end();) {
+    it = by_uid_.contains(*it) ? std::next(it) : fresh_.erase(it);
   }
   rebuild_tree();
   endResetModel();
@@ -218,6 +222,16 @@ auto EMailMessageModel::UnreadCount() const -> int {
   return static_cast<int>(
       std::count_if(rows_.cbegin(), rows_.cend(),
                     [](const EMailMessageSummary& row) { return !row.seen; }));
+}
+
+auto EMailMessageModel::ToDecryptCount() const -> int {
+  int count = 0;
+  for (auto it = checks_.cbegin(); it != checks_.cend(); ++it) {
+    if (it.value().state != EMailRowCheck::State::kCAN_DECRYPT) continue;
+    const auto row = by_uid_.constFind(it.key());
+    if (row != by_uid_.constEnd() && !rows_.at(row.value()).seen) ++count;
+  }
+  return count;
 }
 
 auto EMailMessageModel::VerifiedCount() const -> int {
@@ -431,6 +445,8 @@ auto EMailMessageModel::data(const QModelIndex& index, int role) const
       return !summary->structure.attachments.isEmpty();
     case kInTabRole:
       return in_tab_.contains(summary->uid);
+    case kNewRole:
+      return fresh_.contains(summary->uid);
     default:
       return {};
   }
@@ -596,6 +612,20 @@ EMailMessageFilterProxy::EMailMessageFilterProxy(QObject* parent)
   setRecursiveFilteringEnabled(true);
 }
 
+auto EMailMessageFilterProxy::lessThan(const QModelIndex& left,
+                                       const QModelIndex& right) const -> bool {
+  const auto a = left.data(sortRole());
+  const auto b = right.data(sortRole());
+  if (QVariant::compare(a, b) != QPartialOrdering::Equivalent) {
+    return QSortFilterProxyModel::lessThan(left, right);
+  }
+  // A batch sent at once (a newsletter, a mailing) carries one date. Kept in
+  // the order it was listed in, the newest page would read from its oldest
+  // message down.
+  return left.data(EMailMessageModel::kUidRole).toULongLong() <
+         right.data(EMailMessageModel::kUidRole).toULongLong();
+}
+
 void EMailMessageFilterProxy::SetQuery(const EMailSearchQuery& query) {
   beginFilterChange();
   query_ = query;
@@ -623,5 +653,7 @@ auto EMailMessageFilterProxy::filterAcceptsRow(
   auto* model = qobject_cast<EMailMessageModel*>(sourceModel());
   if (model == nullptr) return true;
   const auto* row = model->Row(model->index(source_row, 0, source_parent));
-  return row != nullptr && query_.Matches(*row);
+  if (row == nullptr || !query_.Matches(*row)) return false;
+  // What the checks have found so far; more rows join as they are checked.
+  return !query_.NeedsChecks() || query_.MatchesCheck(model->Check(row->uid));
 }

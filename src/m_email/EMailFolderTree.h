@@ -35,6 +35,7 @@
 #include "EMailImapWorker.h"
 
 class QMenu;
+class QTimer;
 
 /// A saved search as the folder list shows it.
 struct EMailFolderTreeSearch {
@@ -76,6 +77,10 @@ class EMailFolderTree : public QTreeWidget {
   void SignalFolderChosen(const QString& path);
   void SignalSavedSearchChosen(int index);
   void SignalRemoveSavedSearch(int index);
+  /// The user asked to mark every message in @p path read.
+  void SignalMarkFolderRead(const QString& path);
+  /// The user asked to search @p path.
+  void SignalSearchFolder(const QString& path);
 
  protected:
   void changeEvent(QEvent* event) override;
@@ -95,4 +100,6 @@ class EMailFolderTree : public QTreeWidget {
   /// The folders left expanded, by path.
   QSet<QString> expanded_;
   bool rebuilding_{false};
+  /// Opens the folder the keyboard has rested on.
+  QTimer* choose_timer_{};
 };

@@ -519,3 +519,62 @@ TEST(EMailViewLayoutTest, FolderCountsAreShortened) {
   EXPECT_EQ(EMailCompactCount(1234567), QString("1.2M"));
   QLocale::setDefault(previous);
 }
+
+TEST(EMailViewLayoutTest, AMixedSelectionIsToggledOnForAll) {
+  EXPECT_TRUE(EMailBatchToggleTarget({true, false, true}))
+      << "one unread among read ones: Mark as Read reads them all";
+  EXPECT_TRUE(EMailBatchToggleTarget({false}));
+  EXPECT_FALSE(EMailBatchToggleTarget({true, true}));
+  EXPECT_FALSE(EMailBatchToggleTarget({}))
+      << "nothing selected: nothing to turn on";
+}
+
+TEST(EMailViewLayoutTest, NextUnreadGoesDownThenRoundToTheTop) {
+  const QList<bool> rows = {false, true, false, true, false};
+  EXPECT_EQ(EMailNextUnread(rows, -1), 1) << "from nowhere: the first";
+  EXPECT_EQ(EMailNextUnread(rows, 1), 3);
+  EXPECT_EQ(EMailNextUnread(rows, 3), 1) << "past the last: round to the top";
+  EXPECT_EQ(EMailNextUnread(rows, 4), 1);
+  EXPECT_EQ(EMailNextUnread({false, true, false}, 1), -1)
+      << "the only unread one is the current one";
+  EXPECT_EQ(EMailNextUnread({false, false}, 0), -1);
+  EXPECT_EQ(EMailNextUnread({}, -1), -1);
+  EXPECT_EQ(EMailNextUnread(rows, 99), 1) << "a stale row starts at the top";
+}
+
+TEST(EMailViewLayoutTest, OnlyMailAfterTheLastVisitIsNew) {
+  const EMailVisitMark never;
+  EXPECT_FALSE(EMailIsNewSince(never, 7, 100)) << "a first visit marks nothing";
+
+  const EMailVisitMark mark{7, 40};
+  EXPECT_TRUE(EMailIsNewSince(mark, 7, 41));
+  EXPECT_FALSE(EMailIsNewSince(mark, 7, 40));
+  EXPECT_FALSE(EMailIsNewSince(mark, 8, 41))
+      << "a re-created folder: its UIDs say nothing about the old ones";
+}
+
+TEST(EMailViewLayoutTest, AVisitMarkOnlyMovesForward) {
+  const EMailVisitMark mark{7, 40};
+  const auto later = EMailVisitAfter(mark, 7, 55);
+  EXPECT_EQ(later.uid_validity, 7U);
+  EXPECT_EQ(later.uid, 55U);
+  EXPECT_EQ(EMailVisitAfter(mark, 7, 12).uid, 40U)
+      << "an older page leaves the mark where it was";
+  const auto recreated = EMailVisitAfter(mark, 9, 3);
+  EXPECT_EQ(recreated.uid_validity, 9U);
+  EXPECT_EQ(recreated.uid, 3U);
+  EXPECT_EQ(EMailVisitAfter(mark, 0, 99).uid, 40U) << "unknown validity";
+  EXPECT_EQ(EMailVisitAfter(mark, 7, 0).uid, 40U) << "an empty listing";
+}
+
+TEST(EMailViewLayoutTest, AVisitMarkIsStoredAsText) {
+  const EMailVisitMark mark{4294967295U, 12345678901ULL};
+  const auto back = EMailDecodeVisitMark(EMailEncodeVisitMark(mark));
+  EXPECT_EQ(back.uid_validity, mark.uid_validity);
+  EXPECT_EQ(back.uid, mark.uid);
+  EXPECT_TRUE(EMailEncodeVisitMark({}).isEmpty());
+  for (const auto* bad : {"", "7", "x:1", "7:y", "0:5", "1:2:3"}) {
+    EXPECT_EQ(EMailDecodeVisitMark(QString::fromLatin1(bad)).uid_validity, 0U)
+        << bad;
+  }
+}

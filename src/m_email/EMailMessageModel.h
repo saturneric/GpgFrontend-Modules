@@ -48,6 +48,8 @@ struct EMailMessageListing {
   QHash<QString, QString> folder_names;
   /// What is known about the rows, by uid; replaces every earlier check.
   QHash<quint64, EMailRowCheck> checks;
+  /// The rows that came in since the folder was last visited.
+  QSet<quint64> fresh;
 };
 
 /**
@@ -93,6 +95,8 @@ class EMailMessageModel : public QAbstractItemModel {
   static constexpr int kAttachmentRole = Qt::UserRole + 9;
   /// The message is open in a tab of its own.
   static constexpr int kInTabRole = Qt::UserRole + 10;
+  /// The message came in since the folder was last visited.
+  static constexpr int kNewRole = Qt::UserRole + 11;
 
   explicit EMailMessageModel(QObject* parent = nullptr);
 
@@ -135,6 +139,12 @@ class EMailMessageModel : public QAbstractItemModel {
   [[nodiscard]] auto UnreadCount() const -> int;
   /// Rows whose signature was found good.
   [[nodiscard]] auto VerifiedCount() const -> int;
+  /// Unread rows the checks found can be decrypted here: what is waiting.
+  [[nodiscard]] auto ToDecryptCount() const -> int;
+  /// Rows that came in since the last visit.
+  [[nodiscard]] auto NewCount() const -> int {
+    return static_cast<int>(fresh_.size());
+  }
 
   // QAbstractItemModel
   [[nodiscard]] auto index(int row, int column, const QModelIndex& parent) const
@@ -184,6 +194,7 @@ class EMailMessageModel : public QAbstractItemModel {
 
   QHash<quint64, EMailRowCheck> checks_;
   QSet<quint64> in_tab_;
+  QSet<quint64> fresh_;
   QHash<QString, QString> folder_names_;
   bool dimmed_{false};
   bool threaded_{false};
@@ -211,6 +222,9 @@ class EMailMessageFilterProxy : public QSortFilterProxyModel {
   [[nodiscard]] auto filterAcceptsRow(int source_row,
                                       const QModelIndex& source_parent) const
       -> bool override;
+  /// Equal keys go by UID, the order the server received them in.
+  [[nodiscard]] auto lessThan(const QModelIndex& left,
+                              const QModelIndex& right) const -> bool override;
 
  private:
   [[nodiscard]] auto count_under(const QModelIndex& parent) const -> int;
