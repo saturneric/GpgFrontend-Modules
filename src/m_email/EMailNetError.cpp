@@ -459,6 +459,18 @@ auto MailCancelledError() -> MailError {
   return out;
 }
 
+auto MailFolderChangedError() -> MailError {
+  MailError out;
+  out.category = MailErrorCategory::kFOLDER;
+  out.title = QCoreApplication::translate("EMailTransport",
+                                          "This folder changed on the server");
+  out.detail = QCoreApplication::translate(
+      "EMailTransport",
+      "It was re-created after its list was read, so this message may now be "
+      "another one. The list is read again.");
+  return out;
+}
+
 auto MailConnectionLostError(const MailError& cause) -> MailError {
   MailError out;
   out.category = MailErrorCategory::kCONNECT;

@@ -202,3 +202,12 @@ auto MailConnectionLostError(const MailError& cause) -> MailError;
  * already on the wire is NOT this: see MailStage::kSUBMIT_FINAL.
  */
 auto MailCancelledError() -> MailError;
+
+/**
+ * @brief The folder was re-created on the server since its list was read.
+ *
+ * Its UIDVALIDITY changed, so a UID from that list may name another message
+ * now; nothing was read or written. Category kFOLDER, which tells the
+ * Mailbox to list the folder again.
+ */
+auto MailFolderChangedError() -> MailError;

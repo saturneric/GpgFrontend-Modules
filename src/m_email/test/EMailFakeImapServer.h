@@ -39,8 +39,11 @@
 #include <QTcpSocket>
 #include <algorithm>
 
+#include "EMailFakeSmtpServer.h"
+
 /**
- * @brief A cleartext IMAP server that speaks just enough to be browsed.
+ * @brief An IMAP server (cleartext, or implicit TLS on request) that speaks
+ * just enough to be browsed.
  *
  * Not a mail server: it answers the handful of commands this application
  * actually sends, and records every one of them so a test can assert on what
@@ -177,6 +180,13 @@ class FakeImapServer : public QTcpServer {
   /// will not describe.
   QSet<QString> refuse_status;
 
+  /// Messages a listing describes without their UID, as a broken server
+  /// might: nothing can be asked about them afterwards.
+  QSet<int> without_uid;
+
+  /// Messages whose ENVELOPE has no date (NIL): mail sent without a Date.
+  QSet<int> undated;
+
   /// Each message's RFC822.SIZE, by UID; 120 when not named.
   QHash<int, qint64> sizes;
 
@@ -189,8 +199,30 @@ class FakeImapServer : public QTcpServer {
   /// CAPABILITY names UIDPLUS: the server can expunge one message by UID.
   bool uidplus = false;
 
+  /// CAPABILITY names MOVE (RFC 6851).
+  bool move = false;
+
+  /// LIST also names "Trash" and "Archive", advertised as \Trash and
+  /// \Archive.
+  bool list_trash = false;
+
+  /// A FETCH naming a message number past the last one is answered BAD, as
+  /// Dovecot and Gmail do; by default such numbers are served anyway.
+  bool strict_ranges = false;
+
+  /// Message numbers the next NOOP reports as expunged, then forgets: another
+  /// client removed them, and this connection is told only now.
+  QList<int> expunge_on_noop;
+
   /// The UID an APPEND is answered with in APPENDUID; 0 answers without one.
   int append_uid = 2;
+
+  /// Served over implicit TLS with FakeSmtpServer's certificate.
+  bool use_tls = false;
+
+  /// A fetch of a whole message is answered with BYE and a clean close, as
+  /// Dovecot does when the open mailbox was deleted by another client.
+  bool bye_on_body_fetch = false;
 
   /// Raw message returned for a fetch of the whole body.
   QByteArray message_body =
@@ -203,12 +235,28 @@ class FakeImapServer : public QTcpServer {
 
  protected:
   void incomingConnection(qintptr descriptor) override {
-    auto* socket = new QTcpSocket(this);
+    if (!use_tls) {
+      auto* socket = new QTcpSocket(this);
+      socket->setSocketDescriptor(descriptor);
+      connect(socket, &QTcpSocket::readyRead, this,
+              [this, socket]() { handle(socket); });
+      greet(socket);
+      return;
+    }
+
+    auto* socket = new QSslSocket(this);
     socket->setSocketDescriptor(descriptor);
-    connect(socket, &QTcpSocket::readyRead, this,
+    const auto certs =
+        QSslCertificate::fromData(FakeSmtpServer::CertificatePem(), QSsl::Pem);
+    socket->setLocalCertificate(certs.isEmpty() ? QSslCertificate()
+                                                : certs.first());
+    socket->setPrivateKey(QSslKey(FakeSmtpServer::PrivateKeyPem(), QSsl::Rsa));
+    socket->setPeerVerifyMode(QSslSocket::VerifyNone);
+    connect(socket, &QSslSocket::encrypted, this,
+            [this, socket]() { greet(socket); });
+    connect(socket, &QSslSocket::readyRead, this,
             [this, socket]() { handle(socket); });
-    socket->write("* OK [CAPABILITY " + capabilities() + "] fake ready\r\n");
-    socket->flush();
+    socket->startServerEncryption();
   }
 
  private:
@@ -219,8 +267,26 @@ class FakeImapServer : public QTcpServer {
   qint64 literal_remaining_ = 0;
   QString literal_tag_;
 
+  /// Whether a FETCH by message number names one past the last message.
+  auto names_past_the_end(const QString& line) const -> bool {
+    int exists = 1;
+    for (const auto uid : search_uids) exists = std::max(exists, uid);
+    for (const auto number : FetchNumbersFor(line)) {
+      if (number > exists) return true;
+    }
+    return false;
+  }
+
+  void greet(QTcpSocket* socket) {
+    socket->write("* OK [CAPABILITY " + capabilities() + "] fake ready\r\n");
+    socket->flush();
+  }
+
   auto capabilities() const -> QByteArray {
-    return uidplus ? "IMAP4rev1 SPECIAL-USE UIDPLUS" : "IMAP4rev1 SPECIAL-USE";
+    QByteArray out = "IMAP4rev1 SPECIAL-USE";
+    if (uidplus) out += " UIDPLUS";
+    if (move) out += " MOVE";
+    return out;
   }
 
   void handle(QTcpSocket* socket) {
@@ -286,6 +352,10 @@ class FakeImapServer : public QTcpServer {
         }
         if (list_drafts) {
           out += "* LIST (\\HasNoChildren \\Drafts) \"/\" \"Drafts\"\r\n";
+        }
+        if (list_trash) {
+          out += "* LIST (\\HasNoChildren \\Trash) \"/\" \"Trash\"\r\n";
+          out += "* LIST (\\HasNoChildren \\Archive) \"/\" \"Archive\"\r\n";
         }
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "STATUS" && !line.contains("\"No Such") &&
@@ -357,7 +427,12 @@ class FakeImapServer : public QTcpServer {
           named = rest.mid(open_paren + 1, close_paren - open_paren - 1)
                       .split(' ', Qt::SkipEmptyParts);
         }
-        for (const auto uid : FetchNumbersFor("t FETCH " + set)) {
+        // "1:*" reaches the last message there is.
+        int last = 1;
+        for (const auto uid : search_uids) last = std::max(last, uid);
+        auto store_set = set;
+        store_set.replace('*', QString::number(last));
+        for (const auto uid : FetchNumbersFor("t FETCH " + store_set)) {
           auto& current = flags[uid];
           if (mode.startsWith('+')) {
             for (const auto& flag : named) {
@@ -417,12 +492,22 @@ class FakeImapServer : public QTcpServer {
                      .toUtf8();
           out += data;
           out += ")\r\n";
+        } else if (whole_body && bye_on_body_fetch) {
+          socket->write("* BYE Mailbox was deleted under us\r\n");
+          socket->flush();
+          socket->disconnectFromHost();
+          return;
         } else if (whole_body) {
           out += QString("* 1 FETCH (UID 1 BODY[] {%1}\r\n")
                      .arg(message_body.size())
                      .toUtf8();
           out += message_body;
           out += ")\r\n";
+        } else if (strict_ranges && !line.contains(" UID FETCH ") &&
+                   names_past_the_end(line)) {
+          socket->write((tag + " BAD invalid message number\r\n").toUtf8());
+          socket->flush();
+          continue;
         } else {
           // One untagged FETCH per message the request covers. Answering only
           // for message 1 would make every multi-message fetch look like it
@@ -453,16 +538,23 @@ class FakeImapServer : public QTcpServer {
                     ? QString()
                     : line.mid(named_from + 15, named_to - named_from - 15);
 
-            out += QString("* %1 FETCH (UID %1 RFC822.SIZE %3 FLAGS (%2) ")
+            const auto uid_item = without_uid.contains(number)
+                                      ? QString()
+                                      : QString("UID %1 ").arg(number);
+            out += QString("* %1 FETCH (%4RFC822.SIZE %3 FLAGS (%2) ")
                        .arg(number)
                        .arg(flags.value(number).join(' '))
                        .arg(sizes.value(number, 120))
+                       .arg(uid_item)
                        .toUtf8();
             out +=
                 // Deliberately an RFC 2047 encoded-word, and a display name
                 // that is one too: this is what real mail looks like, and
                 // showing it raw is a bug a plain-ASCII fixture cannot catch.
-                "ENVELOPE (\"Mon, 1 Jan 2026 00:00:00 +0000\" "
+                (undated.contains(number)
+                     ? QByteArray("ENVELOPE (NIL ")
+                     : QByteArray(
+                           "ENVELOPE (\"Mon, 1 Jan 2026 00:00:00 +0000\" ")) +
                 "\"=?utf-8?Q?Caf=C3=A9_r=C3=A9sum=C3=A9?=\" "
                 "((\"=?utf-8?Q?Bj=C3=B6rn?=\" NIL \"someone\" "
                 "\"example.org\")) "
@@ -485,6 +577,12 @@ class FakeImapServer : public QTcpServer {
             out += ")\r\n";
           }
         }
+        out += (tag + " OK done\r\n").toUtf8();
+      } else if (verb == "NOOP") {
+        for (const auto number : expunge_on_noop) {
+          out += "* " + QByteArray::number(number) + " EXPUNGE\r\n";
+        }
+        expunge_on_noop.clear();
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "LOGOUT") {
         out += "* BYE\r\n";

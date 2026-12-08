@@ -54,6 +54,8 @@ struct EMailFolderInfo {
   bool is_sent{false};  ///< advertised \Sent via RFC 6154 SPECIAL-USE
   bool is_inbox{false};
   bool is_drafts{false};  ///< advertised \Drafts via SPECIAL-USE
+  bool is_trash{false};   ///< advertised \Trash via SPECIAL-USE
+  bool is_archive{false};  ///< advertised \Archive via SPECIAL-USE
 };
 Q_DECLARE_METATYPE(EMailFolderInfo)
 
@@ -283,18 +285,20 @@ Q_DECLARE_METATYPE(MailSentSaveOutcome)
  *
  * Four behaviours here are invariants rather than options, and must stay that
  * way: listing and fetching open folders read-only, fetches use PEEK, nothing
- * about a mailbox is persisted, and nothing is ever deleted, moved or
- * expunged.
+ * about a mailbox is persisted, and nothing is deleted, moved or expunged
+ * but what the writes below name.
  *
  * These operations write, each scoped to what the user asked for and
  * nothing more: SaveToSentFolder files a copy of a message just sent;
  * SetFlags changes \Seen, \Flagged or \Answered on the messages named;
  * SaveDraft puts a draft in the Drafts folder; and SaveDraft and RemoveDraft
  * delete ONE draft, the one the caller's own tab saved earlier, by its UID
- * and only under the UIDVALIDITY it was saved under. That one deletion is the
- * exception to "nothing is ever deleted": it is expunged with UID EXPUNGE
- * (RFC 4315), which removes that message alone, and never with EXPUNGE or
- * CLOSE, which would remove every message anyone had marked \Deleted. All of
+ * and only under the UIDVALIDITY it was saved under; MoveMessages moves the
+ * messages the user named to Trash or Archive. Those are the exceptions to
+ * "nothing is deleted": what leaves a folder is expunged with UID EXPUNGE
+ * (RFC 4315), which removes those messages alone, or moved with UID MOVE
+ * (RFC 6851), and never with EXPUNGE or CLOSE, which would remove every
+ * message anyone had marked \Deleted. All of
  * them open their folder read-write on a handle that is never cached, so
  * whatever reads next opens its own, read-only, as it always did.
  */
@@ -351,7 +355,10 @@ class EMailImapWorker : public QObject {
   void FolderStatus(quint64 seq, const QString& folder);
 
   /// Fetch one complete message, byte-exact and without setting \Seen.
-  void FetchMessage(quint64 seq, const QString& folder, quint64 uid);
+  /// A nonzero @p uid_validity is the one @p uid was read under: when the
+  /// folder has been re-created since, nothing is fetched (see FolderChanged).
+  void FetchMessage(quint64 seq, const QString& folder, quint64 uid,
+                    quint32 uid_validity = 0);
 
   /**
    * @brief Fetch at most @p length octets of one part, from @p offset.
@@ -361,10 +368,12 @@ class EMailImapWorker : public QObject {
    * names its transfer encoding, then its body, and the range counts across
    * both. Empty @p section is the whole message, header first -- whose head
    * is how a header is read without the body. @p length is capped at
-   * kMailMaxPartFetch. Emits SignalPartFetched or SignalFailed.
+   * kMailMaxPartFetch. @p uid_validity as for FetchMessage. Emits
+   * SignalPartFetched or SignalFailed.
    */
   void FetchPart(quint64 seq, const QString& folder, quint64 uid,
-                 const QString& section, qint64 offset, qint64 length);
+                 const QString& section, qint64 offset, qint64 length,
+                 quint32 uid_validity = 0);
 
   /**
    * @brief Look for @p message_id in the account's Sent folder.
@@ -414,6 +423,18 @@ class EMailImapWorker : public QObject {
                 EMailFlag flag, bool on, quint32 uid_validity = 0);
 
   /**
+   * @brief Marks every message in @p folder read, in one STORE of 1:*.
+   *
+   * \Seen and nothing else, as SetFlags writes it; for a folder the user
+   * has caught up with. When @p uid_validity is not 0 and the folder's is
+   * another, nothing is changed.
+   *
+   * Emits SignalFlagsSet, naming no UIDs, or SignalFailed.
+   */
+  void MarkFolderSeen(quint64 seq, const QString& folder,
+                      quint32 uid_validity = 0);
+
+  /**
    * @brief Puts @p eml in the account's Drafts folder, \Draft and \Seen.
    *
    * When @p replace_uid is set, the draft saved before it under that UID in
@@ -434,6 +455,22 @@ class EMailImapWorker : public QObject {
    */
   void RemoveDraft(quint64 seq, const QString& folder, quint64 uid,
                    quint32 uid_validity);
+
+  /**
+   * @brief Moves @p uids of @p folder to @p target, as the server's MOVE
+   *        does, or by COPY, \Deleted and UID EXPUNGE of exactly those
+   *        messages.
+   *
+   * For the account's own Trash or Archive. A server with neither MOVE nor
+   * UIDPLUS is not asked: expunging there would remove every message anyone
+   * has marked \Deleted. When @p uid_validity is not 0 and the folder's is
+   * another, nothing is moved.
+   *
+   * Emits SignalMoved, naming the UIDs moved, or SignalFailed.
+   */
+  void MoveMessages(quint64 seq, const QString& folder,
+                    const QList<quint64>& uids, const QString& target,
+                    quint32 uid_validity);
 
   /// Close the session and release every vmime object, on this thread.
   void Disconnect();
@@ -489,6 +526,9 @@ class EMailImapWorker : public QObject {
   void SignalFailed(quint64 seq, const MailError& error);
   void SignalDraftSaved(quint64 seq, const EMailDraftSaved& saved);
   void SignalDraftRemoved(quint64 seq, EMailDraftSaved::Replaced how);
+  /// The messages moved to @p target; none when the folder had changed.
+  void SignalMoved(quint64 seq, const QString& folder,
+                   const QList<quint64>& uids, const QString& target);
 
  public:
   /// The token that stops whatever is running. Held by the controller, set
@@ -496,13 +536,19 @@ class EMailImapWorker : public QObject {
   [[nodiscard]] auto Token() const -> EMailCancelTokenPtr { return token_; }
 
  private:
+  /// SetFlags and MarkFolderSeen: @p uids, or every message when
+  /// @p whole_folder.
+  void write_flags(quint64 seq, const QString& folder_path,
+                   const QList<quint64>& uids, bool whole_folder,
+                   EMailFlag flag, bool on, quint32 uid_validity);
   /**
    * @brief Open a folder so it can be written to, once.
    *
    * The deliberate exception to the read-only rule below, and scoped to it:
-   * called only by SaveToSentFolder and SetFlags, never cached, and the folder
-   * it returns is closed -- without expunging -- as soon as the write is done.
-   * Nothing else in this class may use it.
+   * called only to APPEND (SaveToSentFolder, SaveDraft), never cached, and
+   * the folder it returns is closed -- without expunging -- as soon as the
+   * write is done. Flags, moves and deletions are written on the store's own
+   * connection instead, which costs no login. Nothing else may use it.
    *
    * Releases the cached read-only folder first -- vmime refuses to open a path
    * that another live folder object already holds.
@@ -547,6 +593,10 @@ class EMailImapWorker : public QObject {
    */
   void fail(quint64 seq, MailError error);
 
+  /// What @p e means at @p stage, told apart from a stop the user asked for.
+  [[nodiscard]] auto classify(const vmime::exception& e, MailStage stage) const
+      -> MailError;
+
   /// Whether the connection is unusable after a request failed with @p error.
   [[nodiscard]] auto connection_gone(const MailError& error) const -> bool;
 
@@ -561,6 +611,10 @@ class EMailImapWorker : public QObject {
    * @return the folder path, or empty when it could not be determined
    */
   auto ResolveSentFolder() -> QString;
+
+  /// Lists every folder once per connection, for the Sent and Drafts lookups.
+  /// False when there is no connection or the LIST failed.
+  auto fill_folder_cache() -> bool;
 
   struct Impl;
   Impl* impl_;

@@ -50,6 +50,7 @@
 #include <openssl/x509v3.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QThread>
@@ -57,6 +58,8 @@
 #include <chrono>
 #include <optional>
 #include <thread>
+#include <vmime/net/imap/IMAPUtils.hpp>
+#include <vmime/word.hpp>
 
 #include "EMailFakeImapServer.h"
 #include "EMailFakeSmtpServer.h"
@@ -483,6 +486,162 @@ TEST_F(EMailImapNetTest, AListingReportsTheFolderStateItWasReadUnder) {
   EXPECT_EQ(page_.validators.uid_validity, 1U);
 }
 
+// Another client expunged mail after the previous page was read, so the cursor
+// names a message number past the last one. Real servers refuse such a range;
+// the page is the newest that still exists, not a failure.
+TEST_F(EMailImapNetTest, AStaleCursorPastTheEndListsWhatIsLeft) {
+  server_.search_uids = {1, 2, 3};
+  server_.strict_ranges = true;
+
+  worker_.ListMessages(2, "INBOX", 10, 50, 0);
+
+  EXPECT_EQ(page_.rows.size(), 3);
+  EXPECT_TRUE(last_error_.title.isEmpty()) << last_error_.title.toStdString();
+}
+
+// Another client expunged the newest message while this connection had the
+// folder selected. The next page is built from the count after the expunge,
+// not from the one this connection saw when it selected the folder.
+TEST_F(EMailImapNetTest, AnExpungeByAnotherClientIsSeenBeforeTheNextPage) {
+  server_.search_uids = {1, 2, 3};
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+  ASSERT_EQ(page_.rows.size(), 3);
+
+  server_.search_uids = {1, 2};
+  server_.expunge_on_noop = {3};
+  server_.strict_ranges = true;
+  worker_.ListMessages(3, "INBOX", 0, 50, 0);
+
+  EXPECT_EQ(page_.rows.size(), 2);
+  EXPECT_TRUE(last_error_.title.isEmpty()) << last_error_.title.toStdString();
+}
+
+// A row read before the folder was re-created names a UID that may belong to
+// another message now: its body is not fetched under the old envelope.
+TEST_F(EMailImapNetTest, AFetchFromARecreatedFolderReadsNothing) {
+  QByteArray fetched;
+  QObject::connect(
+      &worker_, &EMailImapWorker::SignalMessageFetched, &worker_,
+      [&fetched](quint64, const QByteArray& raw) { fetched = raw; });
+
+  worker_.FetchMessage(2, "INBOX", 1, 99);
+
+  EXPECT_TRUE(fetched.isEmpty());
+  EXPECT_EQ(last_error_.category, MailErrorCategory::kFOLDER);
+
+  worker_.FetchMessage(3, "INBOX", 1, 1);
+  EXPECT_FALSE(fetched.isEmpty()) << last_error_.title.toStdString();
+}
+
+// A server that says BYE and closes the TLS session cleanly (Dovecot, when
+// the open mailbox is deleted by another client) is not waited on until the
+// read times out: the request fails at once, with the link reported lost.
+TEST(EMailImapTlsNetTest, AByeAndCloseIsNotWaitedOn) {
+  FakeImapServer server;
+  server.use_tls = true;
+  server.bye_on_body_fetch = true;
+  ASSERT_TRUE(server.listen(QHostAddress::LocalHost, 0));
+  ServerThread<FakeImapServer> running(&server);
+
+  auto account = ImapAccount(server.serverPort());
+  account.imap.tls = MailTlsMode::kIMPLICIT;
+  account.imap.pinned_cert_sha256 = FakeSmtpServer::Fingerprint();
+
+  EMailImapWorker worker;
+  MailError error;
+  bool connected = false;
+  QObject::connect(&worker, &EMailImapWorker::SignalFailed, &worker,
+                   [&error](quint64, const MailError& e) { error = e; });
+  QObject::connect(&worker, &EMailImapWorker::SignalConnected, &worker,
+                   [&connected](quint64) { connected = true; });
+  worker.Connect(1, account, EMailSecret::CopyFrom("password"));
+  ASSERT_TRUE(connected) << error.title.toStdString();
+
+  QElapsedTimer timer;
+  timer.start();
+  worker.FetchMessage(2, "INBOX", 1, 0);
+
+  EXPECT_TRUE(error.connection_lost) << error.title.toStdString();
+  EXPECT_LT(timer.elapsed(), 10000);
+  worker.Disconnect();
+}
+
+// Mail sent without a Date header has no date in the list, not 1970.
+TEST_F(EMailImapNetTest, AMessageWithoutADateIsListedWithout) {
+  server_.search_uids = {1, 2};
+  server_.undated = {2};
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  ASSERT_EQ(page_.rows.size(), 2) << last_error_.title.toStdString();
+  for (const auto& row : page_.rows) {
+    EXPECT_EQ(row.date.isValid(), row.uid == 1) << row.uid;
+  }
+}
+
+// A message the server lists without its UID cannot be opened or written
+// to: it is left out, and the rest of the page is listed.
+TEST_F(EMailImapNetTest, AMessageListedWithoutItsUidIsLeftOut) {
+  server_.search_uids = {1, 2, 3};
+  server_.without_uid = {2};
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  QList<quint64> uids;
+  for (const auto& row : page_.rows) uids.append(row.uid);
+  EXPECT_EQ(uids, (QList<quint64>{3, 1})) << last_error_.title.toStdString();
+}
+
+// Every message that cannot be read costs a new login. A page the server
+// describes badly throughout costs a few, not one per message.
+TEST_F(EMailImapNetTest, APageThatCannotBeReadCostsAFewLogins) {
+  server_.search_uids.clear();
+  for (int uid = 1; uid <= 20; ++uid) {
+    server_.search_uids.append(uid);
+    server_.unreadable_listing.insert(uid);
+  }
+  server_.ResetCommands();
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  EXPECT_EQ(page_.rows.size(), 20) << last_error_.title.toStdString();
+  int logins = 0;
+  for (const auto& command : server_.Commands()) {
+    if (command.contains(" LOGIN ")) ++logins;
+  }
+  EXPECT_GE(logins, 2) << "the reopen after the failed page is a login";
+  EXPECT_LE(logins, 6);
+}
+
+// A server that accepts the connection and then says nothing (a hung TLS
+// handshake, a greeting that never comes) is let go of the moment the user
+// stops: closing the Mailbox or switching accounts waits on this worker.
+TEST(EMailImapSilentServerTest, AStopEndsAConnectThatHearsNothing) {
+  for (const auto tls : {MailTlsMode::kIMPLICIT, MailTlsMode::kNONE}) {
+    QTcpServer silent;
+    ASSERT_TRUE(silent.listen(QHostAddress::LocalHost, 0));
+    auto account = ImapAccount(silent.serverPort());
+    account.imap.tls = tls;
+
+    EMailImapWorker worker;
+    MailError error;
+    QObject::connect(&worker, &EMailImapWorker::SignalFailed, &worker,
+                     [&error](quint64, const MailError& e) { error = e; });
+    std::thread stopper([&worker]() {
+      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      worker.Token()->CancelAll();
+    });
+
+    QElapsedTimer timer;
+    timer.start();
+    worker.Connect(1, account, EMailSecret::CopyFrom("password"));
+    const auto elapsed = timer.elapsed();
+    stopper.join();
+
+    EXPECT_EQ(error.category, MailErrorCategory::kCANCELLED)
+        << error.title.toStdString();
+    EXPECT_LT(elapsed, 2000)
+        << (tls == MailTlsMode::kNONE ? "cleartext" : "tls");
+  }
+}
+
 // The comparison that decides whether cached rows may be shown as current.
 TEST_F(EMailImapNetTest, AnUnchangedFolderVouchesForItsCachedListing) {
   worker_.ListMessages(2, "INBOX", 0, 50, 0);
@@ -769,24 +928,42 @@ TEST_F(EMailImapNetTest, AFlagWriteNeverExpunges) {
   }
 }
 
-// The writable handle is never inherited: the next listing opens its own, read
-// only, and sees what the write left behind.
-TEST_F(EMailImapNetTest, TheNextListingExaminesAgain) {
+// A write is made on the store's connection: the folder being read stays
+// open, read only, for the next listing, which sees what the write left
+// behind without a login of its own.
+TEST_F(EMailImapNetTest, TheNextListingKeepsItsReadOnlyFolder) {
   worker_.ListMessages(2, "INBOX", 0, 50, 0);
   worker_.SetFlags(3, "INBOX", {1}, EMailFlag::kSEEN, true);
 
   server_.ResetCommands();
   worker_.ListMessages(4, "INBOX", 0, 50, 0);
 
-  bool examined = false;
   for (const auto& command : server_.Commands()) {
     const auto verb = command.section(' ', 1, 1).toUpper();
-    if (verb == "EXAMINE") examined = true;
-    EXPECT_NE(verb, "SELECT") << "a listing reused the writable folder";
+    EXPECT_NE(verb, "SELECT") << "a listing used a writable folder";
+    EXPECT_NE(verb, "LOGIN") << "a listing opened the folder again";
   }
-  EXPECT_TRUE(examined);
   ASSERT_FALSE(page_.rows.isEmpty());
   EXPECT_TRUE(page_.rows.front().seen);
+}
+
+// Counting the folder being read lets the server report what other
+// connections changed first: a flag write is made on one of those, and
+// Dovecot answers STATUS on the selected folder from what this one has seen.
+TEST_F(EMailImapNetTest, CountingTheFolderBeingReadCatchesUpFirst) {
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+  server_.ResetCommands();
+
+  worker_.FolderStatus(3, "INBOX");
+
+  QStringList verbs;
+  for (const auto& command : server_.Commands()) {
+    verbs.append(command.section(' ', 1, 1).toUpper());
+  }
+  const auto noop = verbs.indexOf("NOOP");
+  ASSERT_GE(noop, 0) << verbs.join(' ').toStdString();
+  EXPECT_LT(noop, verbs.indexOf("STATUS")) << verbs.join(' ').toStdString();
+  EXPECT_TRUE(validators_.known);
 }
 
 // Nothing to change opens nothing.
@@ -1144,6 +1321,22 @@ TEST_F(EMailDraftNetTest, ADraftIsAppendedToDraftsAsItIs) {
   EXPECT_TRUE(ExpungingCommands(server_.Commands()).isEmpty());
 }
 
+// A Sent folder set by hand used to skip the one LIST the Drafts lookup
+// relied on, so such an account could not save a draft at all.
+TEST_F(EMailDraftNetTest, ASentFolderSetByHandStillFindsDrafts) {
+  worker_.Disconnect();
+  connected_ = false;
+  auto account = ImapAccount(server_.serverPort());
+  account.sent_folder_override = "Sent Mail";
+  worker_.Connect(9, account, EMailSecret::CopyFrom("password"));
+  ASSERT_TRUE(connected_) << last_error_.title.toStdString();
+
+  worker_.SaveDraft(10, DraftEml(), "draft-1@example.org", {}, 0, 0);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->folder, "Drafts");
+}
+
 TEST_F(EMailDraftNetTest, WithoutAppendUidTheDraftIsFoundByItsMessageId) {
   server_.append_uid = 0;
   server_.search_uids = {7};
@@ -1457,6 +1650,20 @@ TEST_F(EMailImapNetTest, AListingReadsTheStructureAndTheThread) {
   EXPECT_TRUE(asked_structure);
 }
 
+// A Content-Type the sender got wrong reaches the client empty (Dovecot sends
+// "" ""): it is text/plain, not an attachment (RFC 2045, 5.2).
+TEST_F(EMailImapNetTest, AnUnreadableContentTypeIsPlainText) {
+  server_.body_structures.insert(
+      1, R"(("" "" NIL NIL NIL "7bit" 9 NIL NIL NIL NIL))");
+  worker_.ListMessages(2, "INBOX", 0, 50, 0);
+
+  ASSERT_EQ(page_.rows.size(), 1);
+  const auto& row = page_.rows.first();
+  EXPECT_TRUE(row.structure.attachments.isEmpty());
+  ASSERT_FALSE(row.parts.isEmpty());
+  EXPECT_EQ(row.parts.first().mime_type, QString("text/plain"));
+}
+
 // One part, a bounded range of it, read-only and without marking it read.
 TEST_F(EMailImapNetTest, OnePartIsFetchedWithoutTheRestOfTheMessage) {
   server_.body_structures.insert(1, kSignedStructure);
@@ -1510,6 +1717,19 @@ TEST_F(EMailImapNetTest, ADraftsFolderIsRecognisedBySpecialUse) {
 }
 
 // --- what may be put inside an IMAP quoted string ---------------------------
+
+// A folder name beyond the BMP goes back to the server as the surrogate pair
+// it was listed with; a replacement character named a folder that did not
+// exist, so "📬 Emoji" could be listed but never opened.
+TEST(EMailImapQuotingTest, AFolderNameBeyondTheBmpRoundTrips) {
+  const vmime::word name("\xF0\x9F\x93\xAC Emoji", vmime::charsets::UTF_8);
+  const auto encoded = vmime::net::imap::IMAPUtils::toModifiedUTF7('.', name);
+  EXPECT_EQ(encoded, "&2D3c7A- Emoji");
+  EXPECT_EQ(
+      vmime::net::imap::IMAPUtils::fromModifiedUTF7(encoded).getConvertedText(
+          vmime::charsets::UTF_8),
+      "\xF0\x9F\x93\xAC Emoji");
+}
 
 TEST(EMailImapQuotingTest, OrdinaryTextPassesThrough) {
   const auto quoted = ImapQuotable("invoice");
