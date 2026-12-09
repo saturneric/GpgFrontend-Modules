@@ -138,6 +138,7 @@ class EMailToggleSwitch : public QAbstractButton {
   [[nodiscard]] auto sizeHint() const -> QSize override;
 
  protected:
+  void checkStateSet() override;
   void paintEvent(QPaintEvent* event) override;
   void enterEvent(QEnterEvent* event) override;
   void leaveEvent(QEvent* event) override;
