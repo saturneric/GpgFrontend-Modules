@@ -191,4 +191,8 @@ class NotePersistence {
   quint64 captured_gen_ = 0;
 };
 
+/// Wait, handling events, until @p ready or @p limit_ms have passed. Asleep
+/// between events, never spinning: work finishing elsewhere wakes it.
+void WaitUntil(const std::function<bool()>& ready, qint64 limit_ms);
+
 }  // namespace gf::notes

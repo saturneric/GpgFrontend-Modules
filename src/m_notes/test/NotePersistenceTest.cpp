@@ -28,6 +28,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QElapsedTimer>
+#include <QTimer>
+#include <ctime>
+
 #include "NotePersistence.h"
 
 using namespace gf::notes;
@@ -298,4 +302,25 @@ TEST(NotePersistenceTest, ALostEditorKeepsASavedFileNewerThanTheSnapshot) {
   h.p.Lost(2);
   EXPECT_FALSE(h.p.HasUnsavedWork()) << "the file holds more than the snapshot";
   EXPECT_EQ(h.p.EditGen(), 4U);
+}
+
+TEST(NotePersistenceTest, WaitingSleepsUntilTheWorkIsDone) {
+  bool done = false;
+  QTimer::singleShot(300, [&done] { done = true; });
+  QElapsedTimer wall;
+  wall.start();
+  const auto cpu_before = std::clock();
+  WaitUntil([&done] { return done; }, 5000);
+  const auto cpu_ms = (std::clock() - cpu_before) * 1000 / CLOCKS_PER_SEC;
+  EXPECT_TRUE(done);
+  EXPECT_GE(wall.elapsed(), 250);
+  EXPECT_LT(cpu_ms, wall.elapsed() / 2) << "it spun instead of sleeping";
+}
+
+TEST(NotePersistenceTest, WaitingGivesUpAtTheLimit) {
+  QElapsedTimer wall;
+  wall.start();
+  WaitUntil([] { return false; }, 300);
+  EXPECT_GE(wall.elapsed(), 300);
+  EXPECT_LT(wall.elapsed(), 2000);
 }

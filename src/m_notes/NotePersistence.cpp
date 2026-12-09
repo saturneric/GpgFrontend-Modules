@@ -28,6 +28,9 @@
 
 #include "NotePersistence.h"
 
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QTimer>
 #include <algorithm>
 
 namespace gf::notes {
@@ -166,6 +169,18 @@ auto NotePersistence::CaptureDue(qint64 now) const -> bool {
   if (uncaptured_since_ < 0 || edit_gen_ <= captured_gen_) return false;
   return now - last_edit_ >= kCaptureDebounceMs ||
          now - uncaptured_since_ >= kCaptureMaxLatencyMs;
+}
+
+void WaitUntil(const std::function<bool()>& ready, qint64 limit_ms) {
+  if (ready()) return;
+  // Wakes the wait at least this often, for the deadline; anything that
+  // finishes the work posts an event, which wakes it sooner.
+  QTimer wake;
+  wake.start(100);
+  const QDeadlineTimer deadline(limit_ms);
+  while (!ready() && !deadline.hasExpired()) {
+    QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+  }
 }
 
 }  // namespace gf::notes

@@ -178,6 +178,7 @@ NotePageView::~NotePageView() {
   // Nothing in flight may finish into a page that is gone, nor ask the user
   // anything about a view that is going.
   closing_ = true;
+  if (tick_ != nullptr) tick_->stop();
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
   // Revisions belong to this tab; what was saved is a copy.
@@ -1542,6 +1543,8 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
 }
 
 void NotePageView::autosave_tick() {
+  // A wait while the view goes handles events, this timer's among them.
+  if (closing_) return;
   bridge_.Expire(Now());
   // The Key ToolBox has no event for its checks; a look every few seconds,
   // while there is a snapshot they could differ from.
@@ -1659,10 +1662,7 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
 }
 
 void NotePageView::wait_until(const std::function<bool()>& ready) {
-  const auto deadline = Now() + kWaitLimitMs;
-  while (!ready() && Now() < deadline) {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-  }
+  WaitUntil(ready, kWaitLimitMs);
 }
 
 auto NotePageView::ask_and_close() -> bool {
