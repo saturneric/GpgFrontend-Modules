@@ -30,10 +30,10 @@
 
 #include <GFSDKBuffer.h>
 
+#include <GFSDKBuffer.hpp>
 #include <QMetaType>
 #include <memory>
 #include <string>
-#include <vector>
 
 /**
  * @brief A password, held somewhere it can actually be erased.
@@ -47,9 +47,10 @@
  * declined to wipe for exactly that reason, while every other site went on
  * doing it.
  *
- * std::vector<char> has no sharing, so overwriting it overwrites the only
- * copy. The buffer is wiped on destruction and on every early exit, and the
- * type is move-only so a copy cannot be made by accident.
+ * The bytes live in an SDK buffer, which has no sharing and wipes itself on
+ * release, so erasing it erases the only copy. It is released on destruction
+ * and by Wipe(), and the type is move-only so a copy cannot be made by
+ * accident.
  *
  * What this does NOT claim: vmime's authenticator interface hands back a
  * std::string by value, and vmime then builds further copies of its own while
@@ -59,13 +60,9 @@
 class EMailSecret {
  public:
   EMailSecret() = default;
-  ~EMailSecret() { Wipe(); }
 
-  /// Takes the bytes out of an SDK buffer, then wipes and releases it.
-  ///
-  /// A buffer rather than a char*: the SDK hands secrets back as GFBufferRef
-  /// now, and a buffer wipes itself on release, so the secret never sits in
-  /// an ordinary allocation on the way here.
+  /// Takes over an SDK buffer the caller owns. It is released, and so wiped,
+  /// with this secret.
   static auto AdoptBuffer(GFSDKContext* ctx, GFBufferRef source)
       -> std::shared_ptr<EMailSecret>;
 
@@ -77,50 +74,28 @@ class EMailSecret {
   EMailSecret(const EMailSecret&) = delete;
   auto operator=(const EMailSecret&) -> EMailSecret& = delete;
 
-  EMailSecret(EMailSecret&& other) noexcept : bytes_(std::move(other.bytes_)) {
-    other.bytes_.clear();
-  }
+  /// Moving hands the buffer over and leaves this secret empty; assigning
+  /// over a secret releases, and so wipes, what it held.
+  EMailSecret(EMailSecret&&) noexcept = default;
+  auto operator=(EMailSecret&&) noexcept -> EMailSecret& = default;
 
-  auto operator=(EMailSecret&& other) noexcept -> EMailSecret& {
-    if (this != &other) {
-      Wipe();
-      bytes_ = std::move(other.bytes_);
-      other.bytes_.clear();
-    }
-    return *this;
-  }
-
-  [[nodiscard]] auto IsEmpty() const -> bool { return bytes_.empty(); }
-  [[nodiscard]] auto Size() const -> size_t { return bytes_.size(); }
+  [[nodiscard]] auto IsEmpty() const -> bool { return Size() == 0; }
+  [[nodiscard]] auto Size() const -> size_t { return buf_ ? buf_.Size() : 0; }
 
   /// A copy for a third-party API that will not take anything else. The copy
   /// is the caller's problem and cannot be wiped by this class.
-  [[nodiscard]] auto StdStringCopy() const -> std::string {
-    return std::string(bytes_.data(), bytes_.size());
-  }
+  [[nodiscard]] auto StdStringCopy() const -> std::string;
 
-  /// A NUL-terminated copy in the SDK's SECURE allocator, for a GFSDK call
-  /// that takes ownership of what it is given.
-  ///
-  /// This exists so a secret can reach the SDK without being rendered into a
-  /// QString on the way: QSecStrDup(QString) builds an unwiped QByteArray
-  /// temporary, which is one more copy of the password than there needs to be
-  /// and one that nothing can erase.
-  ///
-  /// @return a buffer the callee must free, or nullptr if it could not be
-  ///   allocated. Never free it yourself once it has been handed over.
-  [[nodiscard]] auto ToSecureCString() const -> char*;
-
-  /// The raw bytes, borrowed, for handing straight into a wipeable SDK
-  /// buffer. Deliberately not a QString or QByteArray: both are implicitly
-  /// shared and neither can be erased afterwards.
-  [[nodiscard]] auto Data() const -> const char* { return bytes_.data(); }
+  /// The buffer, borrowed, for handing straight into an SDK call. Deliberately
+  /// not a QString or QByteArray: both are implicitly shared and neither can
+  /// be erased afterwards. NULL for a secret that holds nothing.
+  [[nodiscard]] auto View() const -> GFBufferView { return buf_.View(); }
 
   /// Overwrites the buffer and releases it. Safe to call more than once.
   void Wipe();
 
  private:
-  std::vector<char> bytes_;
+  GFBuf buf_{static_cast<GFSDKContext*>(nullptr)};
 };
 
 /// Shared so it can cross a queued connection without duplicating the secret:

@@ -138,9 +138,9 @@ TEST(EMailSecretTest, TheLastHolderReleasingErasesTheBytes) {
 }
 
 TEST(EMailSecretTest, AdoptingABufferTakesTheBytesAndReleasesIt) {
-  // The SDK hands a secret back as a buffer now, not a secure char*. A buffer
-  // wipes itself on release, so the bytes exist in one place afterwards and
-  // that place is the vector this class can erase.
+  // The SDK hands a secret back as a buffer now, not a secure char*. The
+  // secret keeps that buffer rather than copying out of it, so the bytes
+  // exist in one place and that place wipes itself on release.
   const char* text = "from-the-sdk";
   const auto length = std::strlen(text);
 
@@ -172,33 +172,25 @@ TEST(EMailSecretTest, ASecretIsNotCopyable) {
 
 // --- reaching the SDK without a QString on the way --------------------------
 
-TEST(EMailSecretTest, ASecureCStringCarriesTheSecretVerbatim) {
-  // The route a stored password takes now. It used to go out as
-  // QSecStrDup(QString), which builds an unwiped QByteArray temporary on the
-  // way -- one more copy of the password than there needs to be, and one
-  // nothing can erase.
+TEST(EMailSecretTest, TheViewCarriesTheSecretVerbatim) {
+  // The route a stored password takes now: the secret's own buffer, borrowed
+  // by the SDK call. It used to go out as QSecStrDup(QString), which builds
+  // an unwiped QByteArray temporary on the way -- one more copy of the
+  // password than there needs to be, and one nothing can erase.
   auto secret = EMailSecret::CopyFrom(u"correct-horse"_s);
 
-  auto* buffer = secret->ToSecureCString();
-  ASSERT_NE(buffer, nullptr);
-
-  EXPECT_EQ(std::strlen(buffer), secret->Size());
-  EXPECT_STREQ(buffer, "correct-horse");
-
-  // NUL-terminated one past the secret, so a C API can read it as a string.
-  EXPECT_EQ(buffer[secret->Size()], '\0');
-
-  GFMemFree(GFModuleSdkContext(), GF_ARENA_SECURE, buffer);
+  auto* ctx = GFModuleSdkContext();
+  const auto view = secret->View();
+  ASSERT_NE(view, nullptr);
+  ASSERT_EQ(GFBufferSize(ctx, view), secret->Size());
+  EXPECT_EQ(
+      std::memcmp(GFBufferData(ctx, view), "correct-horse", secret->Size()), 0);
 }
 
-TEST(EMailSecretTest, AnEmptySecretStillProducesAUsableString) {
-  auto secret = EMailSecret::CopyFrom(QString());
-
-  auto* buffer = secret->ToSecureCString();
-  ASSERT_NE(buffer, nullptr);
-  EXPECT_STREQ(buffer, "");
-
-  GFMemFree(GFModuleSdkContext(), GF_ARENA_SECURE, buffer);
+TEST(EMailSecretTest, AWipedSecretHasNoView) {
+  auto secret = EMailSecret::CopyFrom(u"correct-horse"_s);
+  secret->Wipe();
+  EXPECT_EQ(secret->View(), nullptr);
 }
 
 TEST(EMailSecretTest, NonAsciiSurvivesTheRoundTrip) {
@@ -206,11 +198,7 @@ TEST(EMailSecretTest, NonAsciiSurvivesTheRoundTrip) {
   const QString typed = QString::fromUtf8("pa\xC3\x9Fwort-\xE9\x94\xAE");
   auto secret = EMailSecret::CopyFrom(typed);
 
-  auto* buffer = secret->ToSecureCString();
-  ASSERT_NE(buffer, nullptr);
-  EXPECT_EQ(QString::fromUtf8(buffer), typed);
-
-  GFMemFree(GFModuleSdkContext(), GF_ARENA_SECURE, buffer);
+  EXPECT_EQ(QString::fromStdString(secret->StdStringCopy()), typed);
 }
 
 }  // namespace
