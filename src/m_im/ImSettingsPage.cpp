@@ -64,30 +64,18 @@ auto MonospaceFont(const QWidget* widget) -> QFont {
 constexpr auto kPhraseKey = "book_phrase";
 
 /// How long a copied phrase stays on the clipboard.
-constexpr int kClipboardClearMs = 60 * 1000;
+constexpr int64_t kClipboardClearSeconds = 60;
 
-/// Copy @p secret, marked for clipboard managers and history to leave out,
-/// and take it off the clipboard again after a while unless something else
-/// was copied meanwhile. Only its hash waits for that, not the phrase.
+/// Copy @p secret as the Host copies one: marked as sensitive where the
+/// platform has such a mark, and taken off the clipboard again after a while,
+/// or at quit, unless something else was copied meanwhile.
 void CopySecret(const QString& secret) {
   if (secret.isEmpty()) return;
-  auto* data = new QMimeData();
-  data->setText(secret);
-  data->setData(QStringLiteral("x-kde-passwordManagerHint"), "secret");
-  data->setData(
-      QStringLiteral("application/x-qt-windows-mime;value="
-                     "\"ExcludeClipboardContentFromMonitorProcessing\""),
-      QByteArray(4, '\0'));
-  QApplication::clipboard()->setMimeData(data);
-  const auto copied =
-      QCryptographicHash::hash(secret.toUtf8(), QCryptographicHash::Sha256);
-  QTimer::singleShot(kClipboardClearMs, qApp, [copied] {
-    auto* clipboard = QApplication::clipboard();
-    if (QCryptographicHash::hash(clipboard->text().toUtf8(),
-                                 QCryptographicHash::Sha256) == copied) {
-      clipboard->clear();
-    }
-  });
+  auto* ctx = GFModuleSdkContext();
+  auto utf8 = secret.toUtf8();
+  const gf::sdk::Bytes text(ctx, utf8);
+  gf::sdk::WipeIfDetached(utf8);
+  GFUICopySensitiveText(ctx, text, kClipboardClearSeconds);
 }
 
 /// What the phrase box shows: the phrase, or one dot per character.
