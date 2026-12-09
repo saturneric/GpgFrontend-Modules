@@ -44,6 +44,7 @@
 #include <array>
 #include <cctype>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "GFModuleTr.h"
@@ -1198,17 +1199,18 @@ auto ClassifyOpenPGPStructure(const EMailPart& root,
 
 namespace {
 
+/// The last look, or nullopt when @p source cannot be read to take it.
 auto CheckBeforeLeaving(const QByteArray& source,
                         const QStringList& compose_bcc, bool answers_encrypted)
-    -> EMailExportCheck {
+    -> std::optional<EMailExportCheck> {
   EMailExportCheck check;
 
   vmime::shared_ptr<vmime::message> parsed;
-  if (!CheckIfEMLMessage(source, parsed)) return check;
+  if (!CheckIfEMLMessage(source, parsed)) return std::nullopt;
 
   EMailPart root;
   QList<EMailSignatureRegion> regions;
-  if (ParseMimeTree(parsed, source, root, regions) != 0) return check;
+  if (ParseMimeTree(parsed, source, root, regions) != 0) return std::nullopt;
 
   EMailMetaData meta;
   GetEMLMetaData(parsed, meta);
@@ -1232,12 +1234,43 @@ auto CheckBeforeLeaving(const QByteArray& source,
 }  // namespace
 
 auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
-  return CheckBeforeLeaving(source, {}, false);
+  return CheckBeforeLeaving(source, {}, false).value_or(EMailExportCheck{});
 }
 
 auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt,
                      bool answers_encrypted) -> EMailExportCheck {
-  return CheckBeforeLeaving(eml, blind_rcpt, answers_encrypted);
+  if (auto check = CheckBeforeLeaving(eml, blind_rcpt, answers_encrypted)) {
+    return *check;
+  }
+  // Unlike a file, a sent message cannot be taken back: one that could not
+  // be looked at is asked about, not let through as if nothing was found.
+  EMailExportCheck check;
+  check.risks.append(QString("%1 - %2").arg(
+      GTrC::tr("Not checked"),
+      GTrC::tr("This message could not be read back to check it "
+               "before sending: it is larger or has more parts than "
+               "this program reads. Whether it is encrypted, and "
+               "whether it reveals blind recipients, was not "
+               "checked.")));
+  check.needs_confirmation = true;
+  return check;
+}
+
+auto IsWhollyEncrypted(const QByteArray& eml) -> bool {
+  vmime::shared_ptr<vmime::message> parsed;
+  if (!CheckIfEMLMessage(eml, parsed)) return false;
+  EMailPart root;
+  QList<EMailSignatureRegion> regions;
+  if (ParseMimeTree(parsed, eml, root, regions) != 0) return false;
+
+  if (root.content_type == "multipart/encrypted") {
+    return FindEncryptedCiphertextPart(root) != nullptr;
+  }
+  if (root.is_multipart) return false;
+  const auto text = root.data.trimmed();
+  return text.startsWith("-----BEGIN PGP MESSAGE-----") &&
+         text.endsWith("-----END PGP MESSAGE-----") &&
+         text.count("-----BEGIN PGP MESSAGE-----") == 1;
 }
 
 namespace {

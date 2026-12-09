@@ -2612,6 +2612,7 @@ void EMailMailboxView::open_decrypted() {
   origin.account_id = ref.account_id;
   origin.where = where_text(ref.folder);
   origin.arrived_encrypted = true;
+  origin.decrypted_from = ref;
   origin.verification = std::exchange(decrypted_verification_, {});
 
   // One tab per message, as Open in a Tab keeps it: decrypting the same
@@ -3026,10 +3027,10 @@ void EMailMailboxView::derive_from_shown(int mode) {
     return;
   }
   const bool encrypted = !readable;
-  // Encrypted: the text is in a tab it was decrypted to, if one is open.
+  // Encrypted: the text is in a tab it was decrypted to, if one is open. That
+  // tab holds this very message, not one that merely shares its Message-ID.
   if (encrypted) {
-    const auto tabs =
-        EMailTabRegistry::Instance()->TabsWith(ref.account_id, row->message_id);
+    const auto tabs = EMailTabRegistry::Instance()->TabsFor(ref);
     for (auto* tab : tabs) {
       const auto* view = qobject_cast<EMailPageView*>(tab);
       const auto* message = view != nullptr ? view->ReadableMessage() : nullptr;
@@ -3096,19 +3097,18 @@ void EMailMailboxView::send_shown_draft() {
       return;
   }
 
-  // What it answers, when a tab knows: sending it marks that one answered,
-  // and an answer to encrypted mail is looked at as the tab's Send would.
+  // What it answers, when a tab holding this very draft knows: sending it
+  // marks that one answered, and an answer to encrypted mail is looked at as
+  // the tab's Send would. A draft that answers encrypted mail was saved here
+  // only encrypted, so with no tab open it goes out as it was saved.
   EMailMailboxRef answered;
   bool answers_encrypted = false;
-  const auto* row = session_->Row(shown_uid_);
-  if (row != nullptr) {
-    auto* registry = EMailTabRegistry::Instance();
-    for (auto* tab : registry->TabsWith(ref.account_id, row->message_id)) {
-      const auto origin = registry->OriginOf(tab);
-      if (!origin) continue;
-      answers_encrypted = answers_encrypted || origin->answers_encrypted;
-      if (origin->reply_to.IsValid()) answered = origin->reply_to;
-    }
+  auto* registry = EMailTabRegistry::Instance();
+  for (auto* tab : registry->TabsFor(ref)) {
+    const auto* view = qobject_cast<const EMailPageView*>(tab);
+    if (view != nullptr && view->KeepsEncrypted()) answers_encrypted = true;
+    const auto origin = registry->OriginOf(tab);
+    if (origin && origin->reply_to.IsValid()) answered = origin->reply_to;
   }
 
   // The same last look the tab's Send gives, at the bytes that would go out.

@@ -162,15 +162,41 @@ TEST_F(EMailTabRegistryTest, EveryTabWithAMessageIsFound) {
   EMailTabOrigin decrypted;
   decrypted.message_id = "<m4@example.org>";
   decrypted.account_id = "acct";
+  decrypted.decrypted_from = InboxMessage(4).message;
   registry_->Expect(decrypted);
   QObject plain;
   ASSERT_TRUE(registry_->Claim(&plain, "m4@example.org"));
 
-  EXPECT_EQ(registry_->TabsWith("acct", "m4@example.org"),
-            (QList<QObject*>{&received, &plain}));
-  EXPECT_TRUE(registry_->TabsWith("other", "<m4@example.org>").isEmpty());
-  EXPECT_TRUE(registry_->TabsWith("acct", "<m5@example.org>").isEmpty());
-  EXPECT_TRUE(registry_->TabsWith("acct", QString()).isEmpty());
+  const auto at = InboxMessage(4).message;
+  EXPECT_EQ(registry_->TabsFor(at), (QList<QObject*>{&received, &plain}));
+  auto other = at;
+  other.account_id = "other";
+  EXPECT_TRUE(registry_->TabsFor(other).isEmpty());
+  EXPECT_TRUE(registry_->TabsFor(InboxMessage(5).message).isEmpty());
+  EXPECT_TRUE(registry_->TabsFor({}).isEmpty());
+}
+
+// Another message that says it has the same Message-ID, in the same account,
+// is not the one a tab holds: the sender chose the ID.
+TEST_F(EMailTabRegistryTest, ASharedMessageIdFindsNoOtherTab) {
+  auto mallory = InboxMessage(4);
+  mallory.decrypted_from = mallory.message;
+  mallory.message = {};
+  registry_->Expect(mallory);
+  QObject decrypted;
+  ASSERT_TRUE(registry_->Claim(&decrypted, "<m4@example.org>"));
+
+  // Alice's message, listed with the very same Message-ID at UID 5.
+  EXPECT_TRUE(registry_->TabsFor(InboxMessage(5).message).isEmpty());
+  // Nor the same UID under another UIDVALIDITY, or in another folder.
+  auto renumbered = InboxMessage(4).message;
+  renumbered.uid_validity = 8;
+  EXPECT_TRUE(registry_->TabsFor(renumbered).isEmpty());
+  auto archived = InboxMessage(4).message;
+  archived.folder = "Archive";
+  EXPECT_TRUE(registry_->TabsFor(archived).isEmpty());
+  EXPECT_EQ(registry_->TabsFor(InboxMessage(4).message),
+            QList<QObject*>{&decrypted});
 }
 
 TEST_F(EMailTabRegistryTest, AReadingTabIsFoundUntilItCloses) {

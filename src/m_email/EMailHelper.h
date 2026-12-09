@@ -697,7 +697,9 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck;
  * @brief The same last look, for a frozen message about to be submitted.
  *
  * Sending used to skip it, so a message that would have been stopped on its
- * way to a file went out over SMTP without a word.
+ * way to a file went out over SMTP without a word. Unlike the export check,
+ * a message this code cannot read is not let through: it comes back as a
+ * risk that asks first, as nothing about it could be checked.
  *
  * @param eml the exact bytes about to be submitted
  * @param blind_rcpt the blind recipients in the envelope
@@ -705,6 +707,17 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck;
  */
 auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt,
                      bool answers_encrypted = false) -> EMailExportCheck;
+
+/**
+ * @brief Whether @p eml is encrypted as a whole: PGP/MIME, or a single part
+ *        that is nothing but an armored ciphertext.
+ *
+ * Stricter than the send check, which is satisfied by a ciphertext anywhere:
+ * this is asked before text that has to stay private is kept somewhere it is
+ * not sent from, so a message that is only partly encrypted, or cannot be
+ * read to tell, is not.
+ */
+auto IsWhollyEncrypted(const QByteArray& eml) -> bool;
 
 /**
  * @brief Which kind of new message to derive from an existing one.

@@ -1678,6 +1678,11 @@ auto EMailPageView::ReadableMessage() const -> const EMailMetaData* {
   return &message_;
 }
 
+auto EMailPageView::KeepsEncrypted() const -> bool {
+  return seen_encrypted_ || (origin_ && (origin_->answers_encrypted ||
+                                         origin_->arrived_encrypted));
+}
+
 void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,
                       const std::optional<EMailTabOrigin>& compose, bool quote,
                       QWidget* parent) {
@@ -3157,9 +3162,8 @@ void EMailPageView::slot_send_message() {
   }
 
   // The same last look a save gets, at exactly the bytes that would go out.
-  if (!EMailConfirmSend(
-          this, CheckBeforeSend(message.eml, message.blind_rcpt,
-                                origin_ && origin_->answers_encrypted))) {
+  if (!EMailConfirmSend(this, CheckBeforeSend(message.eml, message.blind_rcpt,
+                                              KeepsEncrypted()))) {
     return;
   }
 
@@ -3912,6 +3916,18 @@ void EMailPageView::slot_save_draft() {
   if (eml.isEmpty()) {
     QMessageBox::warning(this, tr("Draft Not Saved"),
                          tr("The message could not be assembled."));
+    return;
+  }
+  // A draft is kept on the server as it is. What answers encrypted mail, or
+  // was encrypted itself, goes there only encrypted, as it would be sent.
+  if (KeepsEncrypted() && !IsWhollyEncrypted(eml)) {
+    eml.fill('\0');
+    QMessageBox::warning(
+        this, tr("Draft Not Saved"),
+        tr("This message answers or forwards encrypted mail, or was "
+           "encrypted itself, and is not encrypted now. A draft is kept on "
+           "the mail server as it is, so it was not saved there. Encrypt it "
+           "first (Operations menu), or save it to a file."));
     return;
   }
   const auto message_id = MailExtractMessageId(eml);

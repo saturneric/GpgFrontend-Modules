@@ -233,6 +233,11 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// still encrypted.
   [[nodiscard]] auto ReadableMessage() const -> const EMailMetaData*;
 
+  /// Whether what this tab holds has to stay encrypted when it leaves: it
+  /// answers or forwards encrypted mail, or the tab has held an encrypted
+  /// message, a draft decrypted to be edited among them.
+  [[nodiscard]] auto KeepsEncrypted() const -> bool;
+
   /// Whether this view is locked against modifying its document.
 
   /**

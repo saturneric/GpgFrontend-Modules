@@ -181,15 +181,14 @@ auto EMailTabRegistry::Kept(const QObject* tab) const -> bool {
   return false;
 }
 
-auto EMailTabRegistry::TabsWith(const QString& account_id,
-                                const QString& message_id) const
+auto EMailTabRegistry::TabsFor(const EMailMailboxRef& message) const
     -> QList<QObject*> {
   QList<QObject*> tabs;
-  const auto id = BareMessageId(message_id);
-  if (id.isEmpty()) return tabs;
+  if (!message.IsValid()) return tabs;
   for (const auto& entry : entries_) {
-    if (entry.tab.isNull() || entry.origin.account_id != account_id) continue;
-    if (BareMessageId(entry.origin.message_id) == id) {
+    if (entry.tab.isNull()) continue;
+    if (entry.origin.message == message ||
+        entry.origin.decrypted_from == message) {
       tabs.append(entry.tab.data());
     }
   }

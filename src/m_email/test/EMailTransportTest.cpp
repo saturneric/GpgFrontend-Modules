@@ -520,6 +520,100 @@ TEST(EMailOutgoingTest, AnUnencryptedAnswerToEncryptedMailAsksFirst) {
   EXPECT_FALSE(CheckBeforeSend(plain, {}).needs_confirmation);
 }
 
+// What decides whether a draft that has to stay private may be kept on the
+// server: the message as a whole is a ciphertext, nothing less.
+TEST(EMailOutgoingTest, OnlyAWhollyEncryptedDraftMayBeKeptOnTheServer) {
+  const QByteArray pgp_mime =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/encrypted; "
+      "protocol=\"application/pgp-encrypted\"; boundary=\"b\"\r\n"
+      "\r\n"
+      "--b\r\n"
+      "Content-Type: application/pgp-encrypted\r\n"
+      "\r\n"
+      "Version: 1\r\n"
+      "--b\r\n"
+      "Content-Type: application/octet-stream\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n"
+      "--b--\r\n";
+  const QByteArray inline_encrypted =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n";
+  const QByteArray plain =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "> the secret plan\r\n";
+  // A quoted ciphertext under plain text is not a ciphertext.
+  const QByteArray quoting =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "> the secret plan\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n";
+  // An encrypted part beside a plain one.
+  const QByteArray mixed =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/mixed; boundary=\"m\"\r\n"
+      "\r\n"
+      "--m\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "> the secret plan\r\n"
+      "--m\r\n"
+      "Content-Type: application/pgp-encrypted\r\n"
+      "\r\n"
+      "-----BEGIN PGP MESSAGE-----\r\n"
+      "-----END PGP MESSAGE-----\r\n"
+      "--m--\r\n";
+
+  EXPECT_TRUE(IsWhollyEncrypted(pgp_mime));
+  EXPECT_TRUE(IsWhollyEncrypted(inline_encrypted));
+  EXPECT_FALSE(IsWhollyEncrypted(plain));
+  EXPECT_FALSE(IsWhollyEncrypted(quoting));
+  EXPECT_FALSE(IsWhollyEncrypted(mixed));
+  EXPECT_FALSE(IsWhollyEncrypted({}));
+  EXPECT_FALSE(IsWhollyEncrypted("not a message at all"));
+}
+
+// A message too large or with too many parts to be read back is not sent as
+// if the check had found nothing: it was never looked at.
+TEST(EMailOutgoingTest, AMessageThatCannotBeCheckedAsksFirst) {
+  QByteArray many =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/mixed; boundary=\"b\"\r\n"
+      "\r\n";
+  for (int i = 0; i < 100; ++i) {
+    many += "--b\r\nContent-Type: text/plain\r\n\r\npart\r\n";
+  }
+  many += "--b--\r\n";
+
+  for (const bool answers_encrypted : {false, true}) {
+    const auto check = CheckBeforeSend(many, {}, answers_encrypted);
+    EXPECT_TRUE(check.needs_confirmation);
+    ASSERT_EQ(check.risks.size(), 1);
+    EXPECT_TRUE(check.risks.first().contains("Not checked"));
+  }
+  EXPECT_TRUE(CheckBeforeSend("not a message at all", {}).needs_confirmation);
+  // Saving to a file is not held up by it.
+  EXPECT_FALSE(CheckBeforeExport(many).needs_confirmation);
+}
+
 TEST(EMailOutgoingTest, ADraftGoesOutAsItIsWithANewDateAndOneMessageId) {
   const QByteArray body =
       "--s\r\n"
