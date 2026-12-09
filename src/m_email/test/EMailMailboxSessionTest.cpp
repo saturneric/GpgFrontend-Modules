@@ -1089,6 +1089,643 @@ TEST_F(EMailMailboxSessionTest, AServerThatCannotMoveIsNotAsked) {
   EXPECT_EQ(CountVerb(commands, "EXPUNGE"), 0);
 }
 
+// ------------------------------------------------- deleting and folders
+
+namespace {
+
+/// The commands whose verb (after UID) is @p verb.
+auto WithVerb(const QStringList& commands, const QString& verb) -> QStringList {
+  QStringList out;
+  for (const auto& command : commands) {
+    auto word = command.section(' ', 1, 1).toUpper();
+    if (word == "UID") word = command.section(' ', 2, 2).toUpper();
+    if (word == verb) out.append(command);
+  }
+  return out;
+}
+
+}  // namespace
+
+class EMailMailboxManageTest : public EMailMailboxSessionTest {
+ protected:
+  /// Opens the account at its Trash, holding messages 1 to 3.
+  void OpenTrash() {
+    server_.search_uids = {1, 2, 3};
+    server_.uidplus = true;
+    server_.move = true;
+    server_.list_trash = true;
+    Open();
+    session_->SelectFolder("Trash");
+    ASSERT_TRUE(WaitFor([this] {
+      return session_->Folder() == "Trash" && !session_->Busy() &&
+             session_->Rows().size() == 3 && !session_->Provisional();
+    }));
+    server_.ResetCommands();
+  }
+
+  /// Waits for the folders to be listed again after a folder change.
+  auto FolderEdit(const std::function<bool()>& ask) -> QString {
+    QString note;
+    MailError error;
+    bool answered = false;
+    QObject scope;
+    QObject::connect(session_.get(), &EMailMailboxSession::SignalFolderEdited,
+                     &scope, [&](const QString& text) {
+                       note = text;
+                       answered = true;
+                     });
+    QObject::connect(session_.get(),
+                     &EMailMailboxSession::SignalFolderEditFailed, &scope,
+                     [&](const MailError& e) {
+                       error = e;
+                       answered = true;
+                     });
+    EXPECT_TRUE(ask());
+    EXPECT_TRUE(WaitFor([&answered] { return answered; }));
+    EXPECT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+    return note.isEmpty() ? QStringLiteral("failed: ") + error.detail : note;
+  }
+
+  [[nodiscard]] auto HasFolder(const QString& path) const -> bool {
+    for (const auto& folder : session_->Folders()) {
+      if (folder.path == path) return true;
+    }
+    return false;
+  }
+};
+
+TEST(EMailUidSetChunksTest, EachPartFitsAndTogetherTheyAreAll) {
+  EXPECT_TRUE(EMailUidSetChunks({}).isEmpty());
+  EXPECT_TRUE(EMailUidSetChunks({0}).isEmpty());
+  // Runs stay whole: "1:1000" is short however many it names.
+  QList<quint64> run;
+  for (quint64 uid = 1; uid <= 1000; ++uid) run.append(uid);
+  ASSERT_EQ(EMailUidSetChunks(run, 10).size(), 1);
+
+  QList<quint64> scattered;
+  for (quint64 uid = 1; uid < 6000; uid += 2) scattered.append(uid);
+  const auto parts = EMailUidSetChunks(scattered, 100);
+  ASSERT_GT(parts.size(), 1);
+  QList<quint64> joined;
+  for (const auto& part : parts) {
+    EXPECT_LE(EMailUidSetText(part).size(), 100U);
+    joined += part;
+  }
+  EXPECT_EQ(joined, scattered);
+}
+
+TEST(EMailUidSetTextTest, SortsFoldsRunsAndDropsZero) {
+  EXPECT_EQ(EMailUidSetText({}), "");
+  EXPECT_EQ(EMailUidSetText({0}), "");
+  EXPECT_EQ(EMailUidSetText({7}), "7");
+  EXPECT_EQ(EMailUidSetText({3, 1, 2, 2, 7, 0, 9, 8}), "1:3,7:9");
+  EXPECT_EQ(EMailUidSetText({10, 5}), "5,10");
+}
+
+TEST(EMailFolderNameTest, RefusesWhatWouldMakeAnotherFolder) {
+  EXPECT_TRUE(EMailFolderNameProblem("Projects").isEmpty());
+  EXPECT_TRUE(EMailFolderNameProblem("Rechnungen 2026", u'.').isEmpty());
+  EXPECT_FALSE(EMailFolderNameProblem("  ").isEmpty());
+  EXPECT_FALSE(EMailFolderNameProblem("a/b").isEmpty());
+  EXPECT_FALSE(EMailFolderNameProblem("a.b", u'.').isEmpty());
+  EXPECT_FALSE(EMailFolderNameProblem("a\nb").isEmpty());
+  EXPECT_FALSE(EMailFolderNameProblem("all*").isEmpty());
+}
+
+TEST(EMailCheckFolderNameTest, AnswersAsTheNameIsTyped) {
+  using S = EMailFolderNameStatus;
+  const QStringList folders{"INBOX", "Archive", "Archive/2025", "Projects"};
+  const auto status = [&folders](const QString& name, const QString& parent,
+                                 const QString& original = {}) {
+    return EMailCheckFolderName(name, parent, folders, original).first;
+  };
+
+  EXPECT_EQ(status("", {}), S::kEMPTY);
+  EXPECT_EQ(status("   ", {}), S::kEMPTY);
+  EXPECT_EQ(status("a/b", {}), S::kINVALID);
+  EXPECT_FALSE(EMailCheckFolderName("a*", {}, folders).second.isEmpty())
+      << "an invalid name says why";
+  EXPECT_EQ(status("Projects", {}), S::kALREADY_EXISTS);
+  EXPECT_EQ(status(" Projects ", {}), S::kALREADY_EXISTS) << "trimmed";
+  EXPECT_EQ(status("2025", "Archive"), S::kALREADY_EXISTS);
+  EXPECT_EQ(status("Projects", "Archive"), S::kOK) << "another parent";
+  EXPECT_EQ(status("inbox", {}), S::kALREADY_EXISTS) << "INBOX in any case";
+  EXPECT_EQ(status("inbox", "Archive"), S::kOK);
+  EXPECT_EQ(status("2026", "Archive"), S::kOK);
+  // The server's separator, when known, is refused as it is typed.
+  EXPECT_EQ(EMailCheckFolderName("v2.2", {}, folders, {}, u'.').first,
+            S::kINVALID);
+  EXPECT_EQ(status("v2.2", {}), S::kOK) << "unknown separator";
+
+  // Renaming.
+  EXPECT_EQ(status("Projects", {}, "Projects"), S::kUNCHANGED);
+  EXPECT_EQ(status("projects", {}, "Projects"), S::kOK) << "re-cased";
+  EXPECT_EQ(status("Archive", {}, "Projects"), S::kALREADY_EXISTS);
+  EXPECT_EQ(status("2024", "Archive", "Archive/2025"), S::kOK);
+}
+
+TEST(EMailFolderLockedTest, TheInboxAndSpecialFoldersStay) {
+  EMailFolderInfo folder;
+  folder.path = "Projects";
+  EXPECT_TRUE(EMailFolderLockedReason(folder).isEmpty());
+  folder.path = "inbox";
+  EXPECT_FALSE(EMailFolderLockedReason(folder).isEmpty());
+  folder.path = "Trash";
+  folder.is_trash = true;
+  EXPECT_FALSE(EMailFolderLockedReason(folder).isEmpty());
+}
+
+TEST_F(EMailMailboxManageTest, DeletingFromTheTrashExpungesThoseAlone) {
+  OpenTrash();
+  ASSERT_TRUE(session_->CanDeleteForever());
+
+  int deleted = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleted, &scope,
+                   [&deleted](int count, const QString&) { deleted = count; });
+  ASSERT_TRUE(session_->DeleteMessages({1, 3}));
+  EXPECT_EQ(session_->Row(1), nullptr) << "gone from the list at once";
+  EXPECT_EQ(session_->Rows().size(), 1);
+  // One at a time.
+  EXPECT_FALSE(session_->DeleteMessages({2}));
+  ASSERT_TRUE(WaitFor([&deleted] { return deleted == 2; }));
+  Settle();
+
+  const auto commands = server_.Commands();
+  EXPECT_EQ(commands.filter("UID STORE 1,3 +FLAGS.SILENT (\\Deleted)").size(),
+            1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(commands.filter("UID EXPUNGE 1,3").size(), 1);
+  // Never the CLOSE or plain EXPUNGE that would take others with them.
+  EXPECT_EQ(commands.filter(QRegularExpression(" EXPUNGE$")).size(), 0);
+  EXPECT_EQ(CountVerb(commands, "CLOSE"), 0);
+}
+
+TEST_F(EMailMailboxManageTest, NothingIsDeletedOutsideTheTrash) {
+  server_.search_uids = {1, 2, 3};
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Provisional(); }));
+  EXPECT_FALSE(session_->CanDeleteForever());
+  EXPECT_FALSE(session_->DeleteMessages({1}));
+  EXPECT_EQ(session_->Rows().size(), 3);
+  Settle();
+  EXPECT_EQ(CountVerb(server_.Commands(), "EXPUNGE"), 0);
+}
+
+TEST_F(EMailMailboxManageTest, TheWorkerRefusesToDeleteOutsideTheTrash) {
+  // Whatever the session lets through: the worker asks the server which
+  // folder is the Trash, and deletes nowhere else.
+  OpenTrash();
+  EMailImapWorker worker;
+  MailError failed;
+  bool deleted = false;
+  QObject::connect(&worker, &EMailImapWorker::SignalFailed,
+                   [&failed](quint64, const MailError& e) { failed = e; });
+  QObject::connect(&worker, &EMailImapWorker::SignalDeleted,
+                   [&deleted]() { deleted = true; });
+  worker.Connect(1, Account(), EMailSecret::CopyFrom("password"));
+  server_.ResetCommands();
+  worker.DeleteMessages(2, "INBOX", {1}, 1);
+  worker.DeleteMessages(3, "Trash", {1}, 0);
+  worker.Disconnect();
+  EXPECT_FALSE(deleted);
+  EXPECT_TRUE(failed.IsError());
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_EQ(CountVerb(server_.Commands(), "EXPUNGE"), 0);
+}
+
+TEST_F(EMailMailboxManageTest, WithoutUidplusNothingIsDeleted) {
+  OpenTrash();
+  server_.uidplus = false;
+  // The capability is read when connecting.
+  session_->Reconnect(Account(), EMailSecret::CopyFrom("password"));
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && session_->Connected() &&
+           session_->CanDeleteForever();
+  }));
+  server_.ResetCommands();
+
+  bool failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleteFailed,
+                   &scope, [&failed](const MailError&) { failed = true; });
+  ASSERT_TRUE(session_->DeleteMessages({2}));
+  ASSERT_TRUE(WaitFor([&failed] { return failed; }));
+  // Listed again: it is still there.
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(2) != nullptr; }));
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_EQ(CountVerb(server_.Commands(), "EXPUNGE"), 0);
+}
+
+TEST_F(EMailMailboxManageTest, ARecreatedTrashDeletesNothing) {
+  OpenTrash();
+  server_.uid_validity = 2;
+
+  int deleted = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleted, &scope,
+                   [&deleted](int count, const QString&) { deleted = count; });
+  ASSERT_TRUE(session_->DeleteMessages({2}));
+  ASSERT_TRUE(WaitFor([&deleted] { return deleted == 0; }));
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_EQ(CountVerb(server_.Commands(), "EXPUNGE"), 0);
+}
+
+TEST_F(EMailMailboxManageTest, AFailedExpungeTakesTheMarkOffAgain) {
+  OpenTrash();
+  server_.refuse_expunge = true;
+
+  bool failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleteFailed,
+                   &scope, [&failed](const MailError&) { failed = true; });
+  ASSERT_TRUE(session_->DeleteMessages({2}));
+  ASSERT_TRUE(WaitFor([&failed] { return failed; }));
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(2) != nullptr; }));
+
+  const auto stores = WithVerb(server_.Commands(), "STORE");
+  ASSERT_EQ(stores.size(), 2) << stores.join("\n").toStdString();
+  EXPECT_TRUE(stores.at(0).contains("+FLAGS.SILENT (\\Deleted)"));
+  EXPECT_TRUE(stores.at(1).contains("-FLAGS.SILENT (\\Deleted)"));
+  EXPECT_FALSE(server_.flags.value(2).contains("\\Deleted"));
+}
+
+TEST_F(EMailMailboxManageTest, EmptyingTheTrashDeletesOnlyWhatWasCounted) {
+  OpenTrash();
+  session_->SelectFolder("INBOX");
+  ASSERT_TRUE(WaitFor([this] { return !session_->Busy(); }));
+
+  int counted = -1;
+  int deleted = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalReadyToEmpty,
+                   &scope, [&counted](const QString& folder, int count) {
+                     EXPECT_EQ(folder, "Trash");
+                     counted = count;
+                   });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleted, &scope,
+                   [&deleted](int count, const QString&) { deleted = count; });
+  server_.ResetCommands();
+  ASSERT_TRUE(session_->CountTrashForEmptying());
+  ASSERT_TRUE(WaitFor([&counted] { return counted == 3; }));
+  // Counted on the connection already logged in, not on a folder opened
+  // for it: that cost a login, and reopening the Inbox afterwards another.
+  EXPECT_TRUE(WithVerb(server_.Commands(), "LOGIN").isEmpty())
+      << server_.Commands().join("\n").toStdString();
+
+  // Mail arrives while the question is on screen.
+  server_.search_uids = {1, 2, 3, 4};
+  server_.ResetCommands();
+  ASSERT_TRUE(session_->EmptyCounted());
+  ASSERT_TRUE(WaitFor([&deleted] { return deleted == 3; }));
+  const auto commands = server_.Commands();
+  EXPECT_EQ(commands.filter("UID EXPUNGE 1:3").size(), 1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(commands.filter(QRegularExpression(" EXPUNGE$")).size(), 0);
+  // What was counted is spent.
+  EXPECT_FALSE(session_->EmptyCounted());
+}
+
+// Battle test: counting what emptying the Trash would delete cost a login
+// (a folder opened for it), and emptying the Trash shown left the rest of
+// its page off the list: "1-1 of 71" over one row, without the mail that
+// arrived while the question was on screen.
+TEST_F(EMailMailboxManageTest, EmptyingTheTrashShownListsWhatIsLeft) {
+  QList<int> many;
+  for (int uid = 1; uid <= 60; ++uid) many.append(uid);
+  server_.search_uids = many;
+  server_.uidplus = true;
+  server_.move = true;
+  server_.list_trash = true;
+  Open();
+  session_->SelectFolder("Trash");
+  ASSERT_TRUE(WaitFor([this] {
+    return session_->Folder() == "Trash" && !session_->Busy() &&
+           !session_->Rows().isEmpty() && !session_->Provisional();
+  }));
+  const auto shown = session_->Rows().size();
+  ASSERT_LT(shown, 60);
+  server_.ResetCommands();
+
+  int counted = -1;
+  int deleted = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalReadyToEmpty,
+                   &scope,
+                   [&counted](const QString&, int count) { counted = count; });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleted, &scope,
+                   [&deleted](int count, const QString&) { deleted = count; });
+  ASSERT_TRUE(session_->CountTrashForEmptying());
+  ASSERT_TRUE(WaitFor([&counted] { return counted == 60; }));
+  EXPECT_TRUE(WithVerb(server_.Commands(), "LOGIN").isEmpty())
+      << server_.Commands().join("\n").toStdString();
+
+  // What the server holds once the 60 are gone: two that arrived since
+  // (the fake numbers its messages from 1).
+  server_.search_uids = {1, 2};
+  ASSERT_TRUE(session_->EmptyCounted());
+  ASSERT_TRUE(WaitFor([&deleted] { return deleted == 60; }));
+  ASSERT_TRUE(WaitFor(
+      [this] { return !session_->Busy() && session_->Rows().size() == 2; }));
+  EXPECT_EQ(session_->Total(), 2);
+}
+
+// Battle test: a Trash of thousands of scattered UIDs (mail deleted here
+// and there over months) made one UID STORE line longer than the server
+// takes (Dovecot: 64 KiB), and nothing was deleted.
+TEST_F(EMailMailboxManageTest, EmptyingAScatteredTrashGoesInParts) {
+  OpenTrash();
+  QList<int> scattered;
+  for (int uid = 1; uid < 6000; uid += 2) scattered.append(uid);
+  server_.search_uids = scattered;
+  server_.max_line = 8192;
+
+  int counted = -1;
+  int deleted = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalReadyToEmpty,
+                   &scope,
+                   [&counted](const QString&, int count) { counted = count; });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleted, &scope,
+                   [&deleted](int count, const QString&) { deleted = count; });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalDeleteFailed,
+                   &scope, [](const MailError& e) {
+                     ADD_FAILURE() << e.title.toStdString() << " "
+                                   << e.protocol_detail.toStdString();
+                   });
+  ASSERT_TRUE(session_->CountTrashForEmptying());
+  ASSERT_TRUE(WaitFor([&counted] { return counted == 3000; }));
+  server_.ResetCommands();
+  ASSERT_TRUE(session_->EmptyCounted());
+  ASSERT_TRUE(WaitFor([&deleted] { return deleted == 3000; }));
+  const auto expunges = server_.Commands().filter(" UID EXPUNGE ");
+  EXPECT_GT(expunges.size(), 1);
+  for (const auto& line : server_.Commands()) EXPECT_LE(line.size(), 8192);
+}
+
+TEST_F(EMailMailboxManageTest, ACancelledEmptyingDeletesNothing) {
+  OpenTrash();
+  int counted = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalReadyToEmpty,
+                   &scope,
+                   [&counted](const QString&, int count) { counted = count; });
+  ASSERT_TRUE(session_->CountTrashForEmptying());
+  ASSERT_TRUE(WaitFor([&counted] { return counted == 3; }));
+  session_->CancelEmpty();
+  EXPECT_FALSE(session_->EmptyCounted());
+  Settle();
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_EQ(session_->Rows().size(), 3);
+}
+
+TEST_F(EMailMailboxManageTest, AMessageMovesToAnyFolder) {
+  server_.search_uids = {1, 2};
+  server_.move = true;
+  server_.extra_folders = {"Projects"};
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("Projects"); }));
+  server_.ResetCommands();
+
+  int moved = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  ASSERT_TRUE(session_->MoveMessages({1}, "Projects"));
+  ASSERT_TRUE(WaitFor([&moved] { return moved == 1; }));
+  EXPECT_EQ(WithVerb(server_.Commands(), "MOVE").size(), 1);
+}
+
+// Battle test: another mail program deleted the folder the messages were
+// moved to. The server's TRYCREATE is told as that, not as a failed search,
+// and the folders are listed again so the gone one leaves the list.
+// Battle test: a server with neither MOVE nor UIDPLUS. Nothing is copied or
+// marked, and the reason names the server, as it stands alone after
+// "Nothing was moved:".
+TEST_F(EMailMailboxManageTest, WithoutMoveOrUidplusNothingIsMoved) {
+  server_.search_uids = {1, 2};
+  server_.extra_folders = {"Projects"};
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("Projects"); }));
+  server_.ResetCommands();
+
+  MailError failure;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failure](const MailError& e) { failure = e; });
+  ASSERT_TRUE(session_->MoveMessages({1}, "Projects"));
+  ASSERT_TRUE(WaitFor([&failure] { return failure.IsError(); }));
+  EXPECT_TRUE(EMailWhyRefused(failure).startsWith("The server"))
+      << EMailWhyRefused(failure).toStdString();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 2; }));
+  EXPECT_EQ(CountVerb(server_.Commands(), "COPY"), 0);
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_EQ(CountVerb(server_.Commands(), "EXPUNGE"), 0);
+}
+
+// Battle test: without SPECIAL-USE a folder named "Trash" is only a name.
+// Nothing in it is deleted for good, and it is never emptied.
+TEST_F(EMailMailboxManageTest, ATrashKnownOnlyByNameIsNeverEmptied) {
+  server_.search_uids = {1, 2};
+  server_.uidplus = true;
+  server_.extra_folders = {"Trash"};
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("Trash"); }));
+  session_->SelectFolder("Trash");
+  ASSERT_TRUE(WaitFor([this] {
+    return session_->Folder() == "Trash" && !session_->Busy() &&
+           !session_->Provisional();
+  }));
+  server_.ResetCommands();
+  EXPECT_FALSE(session_->CanDeleteForever());
+  EXPECT_FALSE(session_->DeleteMessages({1}));
+  EXPECT_FALSE(session_->CountTrashForEmptying());
+  Settle();
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+  EXPECT_EQ(CountVerb(server_.Commands(), "EXPUNGE"), 0);
+}
+
+TEST_F(EMailMailboxManageTest, AMoveToAFolderGoneSaysSoAndListsFoldersAgain) {
+  server_.search_uids = {1, 2};
+  server_.move = true;
+  server_.extra_folders = {"Projects"};
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("Projects"); }));
+  server_.missing_mailboxes = {"Projects"};
+  server_.extra_folders.clear();
+  server_.ResetCommands();
+
+  MailError failure;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failure](const MailError& e) { failure = e; });
+  ASSERT_TRUE(session_->MoveMessages({1}, "Projects"));
+  ASSERT_TRUE(WaitFor([&failure] { return failure.IsError(); }));
+  EXPECT_TRUE(failure.folder_missing);
+  EXPECT_EQ(failure.title, QString("The messages could not be moved"));
+  EXPECT_FALSE(failure.detail.isEmpty());
+  EXPECT_TRUE(failure.protocol_detail.contains("TRYCREATE"))
+      << failure.protocol_detail.toStdString();
+
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && !HasFolder("Projects") &&
+           session_->Rows().size() == 2;
+  }));
+  EXPECT_FALSE(WithVerb(server_.Commands(), "LIST").isEmpty());
+}
+
+TEST(EMailReasonTextTest, OneLineOfSentences) {
+  MailError error;
+  error.title = "The folder could not be renamed";
+  EXPECT_EQ(EMailReasonText(error),
+            QString("The folder could not be renamed."));
+  error.detail = "A folder with this name is already there.";
+  EXPECT_EQ(EMailReasonText(error),
+            QString("The folder could not be renamed. A folder with this name "
+                    "is already there."));
+  error.title = "The folder was not renamed.";
+  EXPECT_EQ(EMailReasonText(error),
+            QString("The folder was not renamed. A folder with this name is "
+                    "already there."));
+}
+
+TEST(EMailReasonTextTest, ARefusalSaysWhyALostLinkSaysWhatHappened) {
+  MailError refused;
+  refused.category = MailErrorCategory::kFOLDER;
+  refused.title = "The messages could not be moved";
+  refused.detail = "The folder is no longer on the server.";
+  EXPECT_EQ(EMailWhyRefused(refused), refused.detail);
+  refused.detail.clear();
+  EXPECT_EQ(EMailWhyRefused(refused), refused.title);
+  const auto lost = MailConnectionLostError(MailError{});
+  EXPECT_EQ(EMailWhyRefused(lost), lost.title);
+}
+
+TEST_F(EMailMailboxManageTest, AFolderIsCreatedRenamedAndDeleted) {
+  server_.extra_folders = {"Projects"};
+  server_.messages_in.insert("Projects", 0);
+  server_.messages_in.insert("Old", 0);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("Projects"); }));
+
+  const auto created =
+      FolderEdit([this] { return session_->CreateFolder({}, "Old"); });
+  EXPECT_TRUE(created.startsWith("Created")) << created.toStdString();
+  EXPECT_TRUE(HasFolder("Old"));
+
+  // The folder being read keeps being read under its new name.
+  session_->SelectFolder("Old");
+  ASSERT_TRUE(WaitFor(
+      [this] { return session_->Folder() == "Old" && !session_->Busy(); }));
+  EMailMailboxCache::Of("test").PutVisitMark("Old", "9:3");
+  // The view follows the rename the server made, not the one it asked for:
+  // an answer dropped by an account switch leaves nothing behind to follow.
+  QStringList followed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFolderRenamed,
+                   &scope, [&followed](const QString& from, const QString& to) {
+                     followed = {from, to};
+                   });
+  const auto renamed =
+      FolderEdit([this] { return session_->RenameFolder("Old", "Kept"); });
+  EXPECT_EQ(renamed, QString("Renamed Old to Kept."));
+  EXPECT_EQ(followed, QStringList({"Old", "Kept"}));
+  // How far it was read goes with it.
+  EXPECT_EQ(EMailMailboxCache::Of("test").VisitMark("Kept"), QString("9:3"));
+  EXPECT_TRUE(EMailMailboxCache::Of("test").VisitMark("Old").isEmpty());
+  EXPECT_TRUE(HasFolder("Kept"));
+  EXPECT_FALSE(HasFolder("Old"));
+  EXPECT_EQ(session_->Folder(), "Kept");
+
+  server_.messages_in.insert("Kept", 0);
+  const auto deleted =
+      FolderEdit([this] { return session_->DeleteFolder("Kept"); });
+  EXPECT_TRUE(deleted.startsWith("Deleted")) << deleted.toStdString();
+  EXPECT_TRUE(EMailMailboxCache::Of("test").VisitMark("Kept").isEmpty());
+  EXPECT_FALSE(HasFolder("Kept"));
+  EXPECT_EQ(session_->Folder(), "INBOX") << "back to the Inbox";
+}
+
+// Battle test: a folder named with '\', '~' or "+-" was listed under a
+// mangled name (vmime decoded modified UTF-7 as standard UTF-7), so it could
+// be created but never opened.
+TEST_F(EMailMailboxManageTest, AFolderNamedWithBackslashOrPlusOpens) {
+  server_.extra_folders = {"x+-y ~z"};
+  server_.messages_in.insert("x+-y ~z", 0);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("x+-y ~z"); }));
+  // The dialogs refuse the server's separator as the name is typed.
+  EXPECT_EQ(session_->Folders().value(0).separator, QChar(u'/'));
+
+  const QString name = R"(a\b C++)";
+  const auto created =
+      FolderEdit([this, name] { return session_->CreateFolder({}, name); });
+  EXPECT_TRUE(created.startsWith("Created")) << created.toStdString();
+  ASSERT_TRUE(HasFolder(name));
+
+  bool failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFailed, &scope,
+                   [&failed](const MailError&) { failed = true; });
+  server_.ResetCommands();
+  session_->SelectFolder(name);
+  ASSERT_TRUE(WaitFor([this, name] {
+    return session_->Folder() == name && !session_->Busy();
+  }));
+  EXPECT_FALSE(failed);
+  bool named = false;
+  for (const auto& line : server_.Commands()) {
+    if (line.contains(R"("a\\b C++")")) named = true;
+  }
+  EXPECT_TRUE(named) << server_.Commands().join('\n').toStdString();
+}
+
+// Battle test: another client created the folder after it was listed. The
+// refusal is shown and the folders are listed again, so the taken name
+// appears.
+TEST_F(EMailMailboxManageTest, ANameTakenSinceListingIsRefusedAndShown) {
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("INBOX"); }));
+  server_.extra_folders = {"Taken"};
+
+  const auto created =
+      FolderEdit([this] { return session_->CreateFolder({}, "Taken"); });
+  EXPECT_TRUE(created.startsWith("failed")) << created.toStdString();
+  EXPECT_TRUE(WaitFor([this] { return HasFolder("Taken"); }));
+  EXPECT_EQ(WithVerb(server_.Commands(), "CREATE").size(), 0);
+}
+
+TEST_F(EMailMailboxManageTest, OnlyAnEmptyOrdinaryFolderIsDeleted) {
+  server_.list_trash = true;
+  server_.extra_folders = {"Full", "Parent", "Parent/Child"};
+  server_.messages_in.insert("Full", 4);
+  server_.messages_in.insert("Parent", 0);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return HasFolder("Full"); }));
+  server_.ResetCommands();
+
+  for (const auto* path : {"Full", "Parent", "Trash", "INBOX"}) {
+    const auto note = FolderEdit([this, path] {
+      return session_->DeleteFolder(QString::fromUtf8(path));
+    });
+    EXPECT_TRUE(note.startsWith("failed")) << path;
+  }
+  EXPECT_EQ(CountVerb(server_.Commands(), "DELETE"), 0)
+      << server_.Commands().join("\n").toStdString();
+  EXPECT_TRUE(HasFolder("Full"));
+  EXPECT_TRUE(HasFolder("Parent"));
+}
+
+TEST_F(EMailMailboxManageTest, TheInboxIsNotRenamed) {
+  Open();
+  const auto note =
+      FolderEdit([this] { return session_->RenameFolder("INBOX", "Other"); });
+  EXPECT_TRUE(note.startsWith("failed")) << note.toStdString();
+  EXPECT_EQ(CountVerb(server_.Commands(), "RENAME"), 0);
+}
+
 TEST_F(EMailMailboxSessionTest, TheServersTrashAndArchiveAreKnown) {
   server_.list_trash = true;
   Open();

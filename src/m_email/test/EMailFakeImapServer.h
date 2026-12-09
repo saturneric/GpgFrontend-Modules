@@ -202,6 +202,25 @@ class FakeImapServer : public QTcpServer {
   /// CAPABILITY names MOVE (RFC 6851).
   bool move = false;
 
+  /// More folders LIST names, without attributes. CREATE, RENAME and DELETE
+  /// change this list, so a test can list again and see what they did.
+  QStringList extra_folders;
+
+  /// What STATUS says a mailbox holds, by name; when not named, the largest
+  /// of search_uids.
+  QHash<QString, int> messages_in;
+
+  /// Every UID EXPUNGE is answered NO.
+  bool refuse_expunge = false;
+
+  /// A command line longer than this is answered BAD, as Dovecot does past
+  /// imap_max_line_length; 0: any length.
+  int max_line = 0;
+
+  /// MOVE or COPY to one of these is answered NO [TRYCREATE]: the folder
+  /// is not there (another client deleted it).
+  QStringList missing_mailboxes;
+
   /// LIST also names "Trash" and "Archive", advertised as \Trash and
   /// \Archive.
   bool list_trash = false;
@@ -336,7 +355,9 @@ class FakeImapServer : public QTcpServer {
 
       QByteArray out;
 
-      if (refuse_after_append && appended && verb != "LOGOUT") {
+      if (max_line > 0 && line.size() > max_line) {
+        out += (tag + " BAD Command line too long\r\n").toUtf8();
+      } else if (refuse_after_append && appended && verb != "LOGOUT") {
         out += (tag + " NO refused\r\n").toUtf8();
       } else if (verb == "CAPABILITY") {
         out += "* CAPABILITY " + capabilities() + "\r\n";
@@ -357,6 +378,9 @@ class FakeImapServer : public QTcpServer {
           out += "* LIST (\\HasNoChildren \\Trash) \"/\" \"Trash\"\r\n";
           out += "* LIST (\\HasNoChildren \\Archive) \"/\" \"Archive\"\r\n";
         }
+        for (const auto& extra : extra_folders) {
+          out += ("* LIST () \"/\" \"" + extra + "\"\r\n").toUtf8();
+        }
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "STATUS" && !line.contains("\"No Such") &&
                  !refuse_status.contains(line.section('"', 1, 1))) {
@@ -368,6 +392,7 @@ class FakeImapServer : public QTcpServer {
         const auto mailbox = line.section(' ', 2, 2).startsWith('"')
                                  ? line.section('"', 1, 1)
                                  : line.section(' ', 2, 2);
+        exists = messages_in.value(mailbox, exists);
         out += ("* STATUS \"" + mailbox.toUtf8() + "\" (MESSAGES " +
                 QByteArray::number(exists) + " UNSEEN " +
                 QByteArray::number(unseen.value(mailbox, 0)) + " UIDNEXT " +
@@ -413,6 +438,10 @@ class FakeImapServer : public QTcpServer {
         socket->write("+ ready for literal\r\n");
         socket->flush();
         continue;
+      } else if ((verb == "MOVE" || verb == "COPY") &&
+                 missing_mailboxes.contains(
+                     line.section(' ', -1).remove('"'))) {
+        out += (tag + " NO [TRYCREATE] Mailbox doesn't exist\r\n").toUtf8();
       } else if (verb == "STORE" && refuse_store) {
         out += (tag + " NO [CANNOT] read-only for you\r\n").toUtf8();
       } else if (verb == "STORE") {
@@ -575,6 +604,33 @@ class FakeImapServer : public QTcpServer {
               out += header_fields;
             }
             out += ")\r\n";
+          }
+        }
+        out += (tag + " OK done\r\n").toUtf8();
+      } else if (verb == "EXPUNGE" && refuse_expunge) {
+        out += (tag + " NO [CANNOT] not now\r\n").toUtf8();
+      } else if (verb == "CREATE" || verb == "DELETE" || verb == "RENAME") {
+        // Each name quoted, or an atom when it needs no quoting.
+        QStringList names;
+        static const QRegularExpression kName(
+            R"re("((?:[^"\\]|\\.)*)"|(\S+))re");
+        auto it = kName.globalMatch(line.section(' ', 2));
+        while (it.hasNext()) {
+          const auto match = it.next();
+          names.append(match.captured(1).isNull() ? match.captured(2)
+                                                  : match.captured(1));
+        }
+        const auto first = names.value(0);
+        const auto second = names.value(1);
+        if (verb == "CREATE") extra_folders.append(first);
+        if (verb == "DELETE") extra_folders.removeAll(first);
+        if (verb == "RENAME") {
+          for (auto& extra : extra_folders) {
+            if (extra == first) {
+              extra = second;
+            } else if (extra.startsWith(first + "/")) {
+              extra = second + extra.mid(first.size());
+            }
           }
         }
         out += (tag + " OK done\r\n").toUtf8();
