@@ -108,6 +108,25 @@ struct Payload {
   ProtectionConfig config;
   QString bundle;
   int channel = 0;
+
+  Payload() = default;
+  Payload(const Payload&) = default;
+  Payload(Payload&&) = default;
+  auto operator=(const Payload&) -> Payload& = default;
+  auto operator=(Payload&&) -> Payload& = default;
+  // The snapshot is the note in the clear. What only it still holds is
+  // overwritten when it goes; what the tab shares with it, the tab wipes.
+  ~Payload() {
+    gf::sdk::WipeIfDetached(note.markdown);
+    // Walked only when the container is this payload's alone: walking a
+    // shared one would copy it first, and wipe nothing.
+    if (note.assets.isDetached()) {
+      for (auto& a : note.assets) gf::sdk::WipeIfDetached(a);
+    }
+    if (note.preserved.isDetached()) {
+      for (auto& e : note.preserved) gf::sdk::WipeIfDetached(e.data);
+    }
+  }
 };
 
 auto DecryptFailure(uint32_t error) -> QString {
@@ -778,7 +797,13 @@ void NotePageView::report_crypto(int operation, const CryptoResult& result,
 
 auto NotePageView::opened(const QByteArray& zip) -> QString {
   QString why;
-  const auto entries = ZipRead(zip, Budgets{}, &why);
+  auto entries = ZipRead(zip, Budgets{}, &why);
+  // The unpacked note: what the opened note shares stays with it, the rest
+  // (info.json as it was read, say) is overwritten on every way out.
+  const auto wipe = qScopeGuard([&entries]() {
+    if (!entries.has_value()) return;
+    for (auto& e : *entries) gf::sdk::WipeIfDetached(e.data);
+  });
   const auto note = entries.has_value() ? ReadPack(*entries, Budgets{}, &why)
                                         : std::optional<Note>{};
   if (!note.has_value()) {
@@ -916,9 +941,14 @@ void NotePageView::on_ready() {
   post_ui();
   // A restarted page gets back what it last handed over, not the file: even
   // when that was empty, the user having deleted everything.
-  const auto body = have_last_markdown_ ? last_markdown_
-                                        : QString::fromUtf8(note_.markdown.mid(
-                                              front_matter_.toUtf8().size()));
+  // Read through a view: a slice of the note would be one more copy of it.
+  const auto body =
+      have_last_markdown_
+          ? last_markdown_
+          : QString::fromUtf8(
+                QByteArrayView(note_.markdown)
+                    .sliced(std::min<qsizetype>(front_matter_.toUtf8().size(),
+                                                note_.markdown.size())));
   editor_.Post(bridge_.Request(u"load"_s, {{u"markdown"_s, body}}, Now()));
   last_markdown_ = body;
   have_last_markdown_ = true;
@@ -1304,6 +1334,7 @@ void NotePageView::finish_snapshot(const QJsonObject& reply) {
 auto NotePageView::build_snapshot(const QJsonObject& reply)
     -> std::optional<Snapshot> {
   const auto markdown = reply.value(u"markdown"_s).toString();
+  gf::sdk::WipeIfDetached(last_markdown_);
   last_markdown_ = markdown;
   have_last_markdown_ = true;
   QStringList referenced;
@@ -1316,7 +1347,19 @@ auto NotePageView::build_snapshot(const QJsonObject& reply)
 
   auto payload = std::make_shared<Payload>();
   payload->note = note_;
-  payload->note.markdown = front_matter_.toUtf8() + markdown.toUtf8();
+  {
+    // Put together in one buffer of its own: the halves, converted on the
+    // way, are overwritten rather than left behind.
+    auto front = front_matter_.toUtf8();
+    auto body = markdown.toUtf8();
+    QByteArray whole;
+    whole.reserve(front.size() + body.size());
+    whole.append(QByteArrayView(front));
+    whole.append(QByteArrayView(body));
+    gf::sdk::WipeIfDetached(front);
+    gf::sdk::WipeIfDetached(body);
+    payload->note.markdown = std::move(whole);
+  }
   QStringList kept_managed;
   for (const auto& m : managed_) {
     (referenced.contains(m) ? kept_managed : payload->drop) << m;
@@ -1354,14 +1397,21 @@ void NotePageView::run_job(const Job& job) {
           ReadNoteFile(source, kMaxFileBytes, &cipher, &why) &&
           WriteNoteFile(target, EncryptedPackage::FromCiphertext(cipher), &why);
     } else if (payload != nullptr) {
-      const auto entries =
-          WritePack(payload->note, payload->bundle, payload->drop);
+      auto entries = WritePack(payload->note, payload->bundle, payload->drop);
+      // What was packed is the note in the clear: overwritten on every way
+      // out, where the snapshot does not share it.
+      const auto wipe_entries = qScopeGuard([&entries]() {
+        for (auto& e : entries) gf::sdk::WipeIfDetached(e.data);
+      });
       if (const auto over = CheckBudgets(entries, Budgets{});
           over.has_value()) {
         why = *over;
       } else if (auto zip = ZipWrite(entries); !zip.has_value()) {
         why = u"the note could not be packed"_s;
       } else {
+        // The pack too, whether it was saved or refused.
+        const auto wipe_zip =
+            qScopeGuard([&zip]() { gf::sdk::WipeIfDetached(*zip); });
         // The pack must read back as what was written, under the same
         // budgets, or it is not saved.
         QString read_why;
@@ -1396,7 +1446,6 @@ void NotePageView::run_job(const Job& job) {
             gf::sdk::WipeIfDetached(
                 crypto->data);  // the ciphertext is on disk, or not wanted
           }
-          gf::sdk::WipeIfDetached(*zip);
         }
       }
     }
