@@ -1151,8 +1151,11 @@ auto NotePageView::choose_destination(bool save_as, bool encrypted) -> QString {
                         ? destination.endsWith(suffix, Qt::CaseInsensitive)
                         : IsPlainPath(destination);
   if (save_as || destination.isEmpty() || !fits) {
-    const auto dir =
-        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    // The user's default folder, as the other modules' save dialogs use.
+    auto dir = gf::sdk::UserFilePath(GFModuleSdkContext());
+    if (dir.isEmpty()) {
+      dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
     // Windows appends the filter's extension itself, and takes ".gpg" alone
     // for the extension of a name already ending in ".textpack.gpg".
 #ifdef Q_OS_WIN
