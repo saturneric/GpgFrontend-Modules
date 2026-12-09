@@ -712,116 +712,6 @@ auto DoSearchKey(const gf::cmd::CommandContext& /*ctx*/,
 
 }  // namespace
 
-auto OnRequestGetPublicKeyByFingerprint(const GFEvent& event) -> GFEventResult {
-  if (event.Str("fingerprint").isEmpty())
-    return GFEventResult::Bad("fingerprint is empty");
-
-  QString fingerprint = event.Str("fingerprint");
-  FLOG_DEBUG("try to get key info of fingerprint: %1", fingerprint);
-
-  const auto route = KeyServerList::SyncRoute();
-  const auto server = route.url;
-
-  FetchKey(
-      route, fingerprint, true,
-      [event, server](const QString& key) {
-        event.Answer().Ok({{"key_data", key}, {"key_server", server}});
-      },
-      [event, server](const QString& error, const QString& data) {
-        event.Answer().Fail(error,
-                            {{"reply_data", data}, {"key_server", server}});
-      });
-  return GFEventResult::Deferred();
-}
-
-auto OnRequestGetPublicKeyByKeyId(const GFEvent& event) -> GFEventResult {
-  if (event.Str("key_id").isEmpty())
-    return GFEventResult::Bad("key_id is empty");
-
-  QString key_id = event.Str("key_id");
-  FLOG_DEBUG("try to get key info of key id: %1", key_id);
-
-  const auto route = KeyServerList::SyncRoute();
-  const auto server = route.url;
-
-  FetchKey(
-      route, key_id, false,
-      [event, server](const QString& key) {
-        event.Answer().Ok({{"key_data", key}, {"key_server", server}});
-      },
-      [event, server](const QString& error, const QString& data) {
-        event.Answer().Fail(error,
-                            {{"reply_data", data}, {"key_server", server}});
-      });
-
-  return GFEventResult::Deferred();
-}
-
-auto OnRequestUploadPublicKey(const GFEvent& event) -> GFEventResult {
-  if (event.Str("key_text").isEmpty())
-    return GFEventResult::Bad("key_text is empty");
-
-  QByteArray key_text = event.Str("key_text").toLatin1();
-  FLOG_DEBUG("uploading a public key of %1 bytes", key_text.size());
-
-  const auto route = KeyServerList::SyncRoute();
-  const auto server = route.url;
-
-  if (!route.vks) {
-    // No widget to ask through here, and the callers of this event already
-    // confirm that publishing is permanent. Report the protocol so the
-    // caller can say what actually happened rather than promise a
-    // verification mail that is never coming.
-    auto* pks = new PKSInterface();
-    QObject::connect(
-        pks, &PKSInterface::SignalKeyServerKeyUploadResult,
-        QThread::currentThread(),
-        [event, server](QNetworkReply::NetworkError error,
-                        const QString& error_string) {
-          if (error != QNetworkReply::NoError) {
-            event.Answer().Fail(error_string,
-                                {{"key_server", server}, {"protocol", "hkp"}});
-            return;
-          }
-
-          event.Answer().Ok({{"key_server", server}, {"protocol", "hkp"}});
-        });
-    QObject::connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, pks,
-                     &PKSInterface::deleteLater);
-
-    pks->UploadKey(server, key_text);
-    return GFEventResult::Deferred();
-  }
-
-  auto* vks = new VKSInterface(server);
-  QObject::connect(
-      vks, &VKSInterface::SignalKeyUploaded, QThread::currentThread(),
-      [event, server](const QString& fpr, const QJsonObject& status,
-                      const QString& token) {
-        event.Answer().Ok(
-            {{"fingerprint", fpr},
-             {"status", QString::fromUtf8(QJsonDocument(status).toJson())},
-             {"token", token},
-             {"key_server", server},
-             {"protocol", "vks"}});
-      });
-  QObject::connect(vks, &VKSInterface::SignalErrorOccurred,
-                   QThread::currentThread(),
-                   [event, server](const QString& error, const QString& data) {
-                     event.Answer().Fail(error, {{"reply_data", data},
-                                                 {"key_server", server},
-                                                 {"protocol", "vks"}});
-                   });
-  // Released on the signals an upload actually sends: it never retrieves a
-  // key, so connecting to that one left every upload task behind.
-  QObject::connect(vks, &VKSInterface::SignalKeyUploaded, vks,
-                   &VKSInterface::deleteLater);
-  QObject::connect(vks, &VKSInterface::SignalErrorOccurred, vks,
-                   &VKSInterface::deleteLater);
-  vks->UploadKey(key_text);
-  return GFEventResult::Deferred();
-}
-
 auto OnRequestSearchPublicKeyByFingerprint(const GFEvent& event)
     -> GFEventResult {
   const auto fingerprint = event.Str("fingerprint").trimmed();
@@ -843,15 +733,11 @@ auto OnUnload() -> void {
 }
 
 // The module's whole framework surface.
-constexpr std::array<GFEventBinding, 5> kEvents = {{
+constexpr std::array<GFEventBinding, 2> kEvents = {{
     // Batches already running stop, rather than act on retired channels.
     {"KEY_DATABASES_RELOADED", &OnKeyDatabasesReloaded},
-    {"REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT",
-     &OnRequestGetPublicKeyByFingerprint},
-    {"REQUEST_GET_PUBLIC_KEY_BY_KEY_ID", &OnRequestGetPublicKeyByKeyId},
     {"REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT",
      &OnRequestSearchPublicKeyByFingerprint},
-    {"REQUEST_UPLOAD_PUBLIC_KEY", &OnRequestUploadPublicKey},
 }};
 
 const std::array<gf::cmd::Binding, 4> kCommands = {
