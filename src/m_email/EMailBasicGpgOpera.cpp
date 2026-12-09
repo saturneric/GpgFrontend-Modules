@@ -923,10 +923,11 @@ auto ValidateSignedStructure(const QByteArray& data,
   // A digest WE compute over the exact bytes the signature covers, so the user
   // can confirm what was signed. It is not the signature's own hash algorithm:
   // that is what micalg declares and what the verify result actually reports.
+  // Shown, never logged: for a signed and encrypted message these bytes are
+  // the plaintext, and a plain digest in the log lets anyone holding it
+  // confirm a guess at them (Elide()).
   auto part_mime_content_hash = QCryptographicHash::hash(
       part_mime_content_text, QCryptographicHash::Sha256);
-  FLOG_DEBUG("mime part of raw content hash: %1",
-             part_mime_content_hash.toHex());
 
   FLOG_DEBUG("mime part of raw content: %1", Elide(part_mime_content_text));
 
