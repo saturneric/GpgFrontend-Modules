@@ -83,6 +83,7 @@
 #include "EMailHelper.h"
 #include "EMailMailboxTask.h"
 #include "EMailMailboxView.h"
+#include "EMailMessageCard.h"
 #include "EMailModule.h"
 #include "EMailSecurityView.h"
 #include "EMailSendDialog.h"
@@ -307,19 +308,6 @@ EMailPageView::EMailPageView(QWidget* parent) : QWidget(parent) {
   });
   connect(this, &EMailPageView::SignalCryptoOperationsChanged, this,
           [this]() { NotifyOpsChanged(); });
-  connect(this, &EMailPageView::SignalCryptoOperationRequested, this,
-          [this](const QString& op) {
-            static const QHash<QString, uint32_t> kOps = {
-                {"encrypt", GF_CRYPTO_OP_ENCRYPT},
-                {"decrypt", GF_CRYPTO_OP_DECRYPT},
-                {"sign", GF_CRYPTO_OP_SIGN},
-                {"verify", GF_CRYPTO_OP_VERIFY},
-                {"encrypt_sign", GF_CRYPTO_OP_ENCRYPT_SIGN},
-                {"decrypt_verify", GF_CRYPTO_OP_DECRYPT_VERIFY},
-            };
-            if (kOps.contains(op)) RequestCrypto(kOps.value(op));
-          });
-
   // Another tab or the send dialog changed what this tab is linked to.
   connect(EMailTabRegistry::Instance(), &EMailTabRegistry::SignalChanged, this,
           [this]() {
@@ -411,11 +399,9 @@ void EMailPageView::build_details_dialog() {
   details_tabs_->addTab(structure_view_, tr("Structure"));
   details_tabs_->addTab(header_view_, tr("Headers"));
 
-  // The security view can ask for the two things it used to only describe.
-  // Asking is all it does: the answer arrives at ApplyVerificationResult()
-  // and repaints everything, whichever of the ways to ask was used.
-  connect(security_view_, &EMailSecurityView::SignalVerifyAgainRequested, this,
-          [this]() { request_verification(); });
+  // The security view can ask for what it used to only describe. Verifying
+  // is the host's Verify, in the Operations menu: its answer arrives at
+  // ApplyVerificationResult() and repaints everything.
   connect(security_view_, &EMailSecurityView::SignalImportMessageKeysRequested,
           this, &EMailPageView::import_message_keys);
 
@@ -1589,38 +1575,12 @@ void EMailPageView::sync_inspection() {
   apply_content_lock();
 }
 
-void EMailPageView::discard_verification() {
-  cached_verification_ = {};
-
-  // Whatever was in flight was about the document as it was. Cleared with the
-  // answer it would have filled, so a request that is now meaningless cannot
-  // leave this page unable to make another one.
-  verification_pending_ = false;
-}
-
-void EMailPageView::request_verification() {
-  if (verification_pending_) return;
-  if (regions_.isEmpty() || last_source_.isEmpty()) return;
-
-  // Asked for through the host, like every other crypto operation this view
-  // offers. There is ONE verification in this application and the host owns
-  // starting it: a second one here, over this view's own copy of the bytes,
-  // is what let the status report and this surface describe the same message
-  // differently.
-  verification_pending_ = true;
-  emit SignalCryptoOperationRequested("verify");
-}
+void EMailPageView::discard_verification() { cached_verification_ = {}; }
 
 void EMailPageView::ApplyVerificationResult(const QByteArray& payload) {
-  // Terminal either way: whatever happens below, this page is free to ask
-  // again afterwards. A request that could never be answered must not leave
-  // the view permanently silent.
-  verification_pending_ = false;
-
   if (payload.isEmpty()) {
     // The request ended without an answer -- refused before it reached the
-    // engine, or cancelled. Nothing to render; what matters is that the page
-    // has been released to ask again, which happened above.
+    // engine, or cancelled. Nothing to render.
     MLogDebug("a verification request ended without a result");
     return;
   }
@@ -1800,22 +1760,18 @@ auto EMailPageView::build_locked_panel() -> QWidget* {
   locked_capability_->setWordWrap(true);
   layout->addWidget(locked_capability_);
 
-  auto* row = new QHBoxLayout();
-  row->addStretch();
-  locked_decrypt_button_ =
-      new QPushButton(QIcon(kEMailIconUnlock), tr("Decrypt"), panel);
-  row->addWidget(locked_decrypt_button_);
-  row->addStretch();
-  layout->addLayout(row);
-
-  connect(locked_decrypt_button_, &QPushButton::clicked, this, [this]() {
-    // Verifying costs nothing extra once the message is open, and a signature
-    // inside the ciphertext is the only kind worth anything here.
-    emit SignalCryptoOperationRequested(
-        security_state_ == EMailSecurityState::kSIGNED_ENCRYPTED
-            ? u"decrypt_verify"_s
-            : u"decrypt"_s);
-  });
+  // Where to open it: the host's Decrypt, which is Ctrl+D (MainWindowUI.cpp,
+  // decrypt_act_), and acts on this tab. The mailbox card's own words, so
+  // the two say it the same way.
+  auto* hint = new QLabel(
+      EMailMessageCard::tr("Press %1 to decrypt it (Operations menu).")
+          .arg(QKeySequence(Qt::CTRL | Qt::Key_D)
+                   .toString(QKeySequence::NativeText)),
+      panel);
+  hint->setAlignment(Qt::AlignCenter);
+  hint->setWordWrap(true);
+  EMailMakeSecondary(hint);
+  layout->addWidget(hint);
 
   return panel;
 }
@@ -1851,8 +1807,6 @@ void EMailPageView::refresh_locked_panel() {
                       : tr("Addressed to %1").arg(named.join(", ")));
 
   refresh_locked_capability(named);
-
-  locked_decrypt_button_->setEnabled(true);
 }
 
 void EMailPageView::refresh_locked_capability(const QStringList& named) {
@@ -2555,11 +2509,10 @@ void EMailPageView::refresh_security_button() {
   const auto& text = status.text;
   const auto& icon = status.icon;
 
-  // Always shown, including on a tab the user is still composing. This is not
-  // only a statement about what the message IS -- it is also where Sign and
-  // Encrypt are reached from, and a new draft is exactly when someone wants
-  // them. An empty draft is honestly "not signed or encrypted", which is what
-  // the kPLAIN branch above already says.
+  // Always shown, including on a tab the user is still composing: it says
+  // what the message IS, and an empty draft is honestly "not signed or
+  // encrypted", which is what the kPLAIN branch above already says. Sign and
+  // Encrypt are the host's, in the Operations menu.
   security_button_->setVisible(true);
 
   security_button_->setIcon(QIcon(icon));
@@ -2629,6 +2582,11 @@ auto EMailPageView::AvailableCryptoOperations() -> QStringList {
 void EMailPageView::rebuild_security_menu() {
   security_menu_->clear();
 
+  // What this message IS, and what can be looked up about it. Every OpenPGP
+  // operation on it is in the host's Operations menu and toolbar, which act
+  // on this tab; a second set of them in here would be a second way to start
+  // each, under rules of its own.
+  //
   // Each of these items is a question -- what signed this, who is it
   // encrypted to -- and answering it by opening a pane and leaving the user to
   // find the row themselves answers a different, easier question.
@@ -2638,49 +2596,20 @@ void EMailPageView::rebuild_security_menu() {
     // the tree, and a rebuild after the scroll throws the row away.
     open_details(section);
   };
-  const auto request = [this](const QString& op) {
-    // Verify goes through the one place that tracks a request in flight, so
-    // that the badge's own menu, the Security tab's button and the toolbar are
-    // all the same single request rather than three ways to start three.
-    if (op == "verify") return request_verification();
-    emit SignalCryptoOperationRequested(op);
-  };
 
-  // Producing a new protected message is a modification; forensic mode
-  // forbids it, exactly as it forbids every other edit in place.
+  // Taking a signature off is a modification; forensic mode forbids it,
+  // exactly as it forbids every other edit in place.
   const bool may_modify = !forensic_;
-
-  const auto add_op = [&](const QString& label, const QString& op) {
-    auto* action = security_menu_->addAction(label);
-    action->setEnabled(may_modify);
-    if (!may_modify) {
-      action->setToolTip(tr("This message is locked for inspection."));
-    }
-    connect(action, &QAction::triggered, this,
-            [request, op]() { request(op); });
-    return action;
-  };
-  const auto add_read = [&](const QString& label, const QString& op) {
-    auto* action = security_menu_->addAction(label);
-    connect(action, &QAction::triggered, this,
-            [request, op]() { request(op); });
-    return action;
-  };
 
   switch (security_state_) {
     case EMailSecurityState::kPLAIN:
-      add_op(tr("Sign..."), "sign");
-      add_op(tr("Encrypt..."), "encrypt");
-      add_op(tr("Encrypt and Sign..."), "encrypt_sign");
       break;
 
     case EMailSecurityState::kSIGNED: {
-      add_read(tr("Verify Signature"), "verify");
       auto* details = security_menu_->addAction(tr("Signature Details..."));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionSignatures); });
       security_menu_->addSeparator();
-      add_op(tr("Sign Again With Another Key..."), "sign");
       auto* remove = security_menu_->addAction(tr("Remove Signature..."));
       remove->setEnabled(may_modify);
       connect(remove, &QAction::triggered, this,
@@ -2689,9 +2618,6 @@ void EMailPageView::rebuild_security_menu() {
     }
 
     case EMailSecurityState::kENCRYPTED: {
-      add_read(tr("Decrypt"), "decrypt");
-      add_read(tr("Decrypt and Verify"), "decrypt_verify");
-      security_menu_->addSeparator();
       auto* details = security_menu_->addAction(tr("Encryption Details..."));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionRecipients); });
@@ -2699,9 +2625,6 @@ void EMailPageView::rebuild_security_menu() {
     }
 
     case EMailSecurityState::kSIGNED_ENCRYPTED: {
-      add_read(tr("Decrypt and Verify"), "decrypt_verify");
-      add_read(tr("Decrypt"), "decrypt");
-      security_menu_->addSeparator();
       auto* details = security_menu_->addAction(tr("Details..."));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionSignatures); });
@@ -2728,12 +2651,13 @@ void EMailPageView::rebuild_security_menu() {
           security_menu_->addAction(tr("What Is Wrong With This Message?"));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionFindings); });
-      security_menu_->addSeparator();
-      add_read(tr("Try to Verify Anyway"), "verify");
-      add_read(tr("Try to Decrypt Anyway"), "decrypt");
       break;
     }
   }
+
+  // Nothing to look up about a plain message: the badge is then only a label.
+  security_button_->setMenu(security_menu_->isEmpty() ? nullptr
+                                                      : security_menu_);
 }
 
 void EMailPageView::slot_remove_protection_layer() {

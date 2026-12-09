@@ -98,11 +98,6 @@ class EMailSecurityView : public QWidget {
   void Clear();
 
  signals:
-  /// The user asked for the signatures to be verified again. Emitted only
-  /// when a verification has already been attempted: before that there is
-  /// nothing to repeat, and the Security tab runs one on its own.
-  void SignalVerifyAgainRequested();
-
   /// The user asked for the OpenPGP key parts carried by this message to be
   /// imported. The view knows one exists but not where it is, so the page
   /// that holds the parsed message does the importing.
@@ -146,9 +141,7 @@ class EMailSecurityView : public QWidget {
   /// Kept because the menu's offers depend on them and SetMessage's arguments
   /// are not otherwise retained.
   EMailSecurityState state_{EMailSecurityState::kPLAIN};
-  EMailVerifyState verify_state_{EMailVerifyState::kNOT_ATTEMPTED};
   bool message_carries_key_{false};
-  bool has_regions_{false};
   QLabel* headline_{};
   QTreeWidget* tree_{};
   /// Shown in the tree's place when the tree would be empty.

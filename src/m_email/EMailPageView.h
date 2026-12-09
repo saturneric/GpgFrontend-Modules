@@ -199,7 +199,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
    * the message actually open -- there is nothing to decrypt in a plain one,
    * and nothing to verify in an unsigned one.
    *
-   * Names are the ones SignalCryptoOperationRequested() uses. An empty list
+   * Names are the six the host routes per tab type: "encrypt", "decrypt",
+   * "sign", "verify", "encrypt_sign" and "decrypt_verify". An empty list
    * means nothing applies, not "no opinion".
    */
   QStringList AvailableCryptoOperations();  // NOLINT
@@ -302,18 +303,6 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
    * tab modified without waiting for a serialization.
    */
   void SignalContentModified();
-
-  /**
-   * @brief Asks the host to run a crypto operation on this tab's document.
-   *
-   * Optional half of the page/view contract. @p operation is one of
-   * "encrypt", "decrypt", "sign", "verify", "encrypt_sign" or
-   * "decrypt_verify" -- the same six the host already routes per tab type.
-   * The view neither performs nor knows how to perform any of them; this only
-   * says which one the user asked for, from inside the message rather than
-   * from the menu bar.
-   */
-  void SignalCryptoOperationRequested(const QString& operation);
 
   /**
    * @brief Emitted when AvailableCryptoOperations() would answer differently.
@@ -504,18 +493,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// Quotes the cached result rather than deriving a second opinion.
   [[nodiscard]] auto security_badge() const -> EMailBadgeState;
 
-  /// Asks the HOST to verify this message. Nothing here performs the
-  /// verification: there is one verification in this application and the host
-  /// owns starting it, so that the status report and this surface can never
-  /// end up describing the same message differently.
-  ///
-  /// Only ever in response to the user asking. Looking at a message is not
-  /// asking for a crypto operation.
-  void request_verification();
-
-  /// Forgets the cached answer, and any request waiting to fill it. For when
-  /// the document or the keyring beneath it has changed and the answer is
-  /// about neither of them any more.
+  /// Forgets the cached answer. For when the document or the keyring beneath
+  /// it has changed and the answer is about neither of them any more.
   void discard_verification();
   /// Chooses between the formatted and plain renderings of the body, and
   /// shows the toggle only when the message actually offers both.
@@ -565,10 +544,6 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// works anything out for itself. Produced by the host, not here. Empty
   /// until a verification the user asked for has come back.
   EMailVerificationResult cached_verification_;
-  /// A request is out and its answer has not arrived. Guards against asking
-  /// twice for one document; cleared on EVERY way the request can end,
-  /// including the ones where no answer ever comes.
-  bool verification_pending_{false};
   QList<EMailRecipientRow> recipient_rows_;
   /// Whether edits have left the inspection views describing an older document
   /// than the one the editor now holds.
@@ -721,7 +696,6 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   QWidget* locked_panel_{};
   QLabel* locked_heading_{};
   QLabel* locked_recipients_{};
-  QPushButton* locked_decrypt_button_{};
   /// Everything that IS the message: the envelope, the actions, the body and
   /// the attachments. The whole of this view -- what is merely KNOWN about the
   /// message lives in a window of its own.

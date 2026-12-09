@@ -291,22 +291,6 @@ void EMailSecurityView::show_row_menu(const QPoint& pos) {
     }
   }
 
-  // Offered whenever there is something to check. Opening this tab no longer
-  // verifies the message behind the user's back -- looking at a message is
-  // not asking for a crypto operation -- so this is where the asking happens,
-  // and a tab that says nothing has verified it yet has to offer the way to.
-  //
-  // The wording follows the state: "again" is a promise that work was already
-  // done, and on a message nothing has checked it would be a lie.
-  QAction* verify_again = nullptr;
-  if (has_regions_) {
-    menu.addSeparator();
-    verify_again =
-        menu.addAction(verify_state_ == EMailVerifyState::kNOT_ATTEMPTED
-                           ? tr("Verify Signatures")
-                           : tr("Verify Again"));
-  }
-
   auto* chosen = menu.exec(tree_->viewport()->mapToGlobal(pos));
   if (chosen == nullptr) return;
 
@@ -319,8 +303,6 @@ void EMailSecurityView::show_row_menu(const QPoint& pos) {
     clipboard->setText(label);
   } else if (import != nullptr && chosen == import) {
     emit SignalImportMessageKeysRequested();
-  } else if (verify_again != nullptr && chosen == verify_again) {
-    emit SignalVerifyAgainRequested();
   }
 }
 
@@ -655,10 +637,8 @@ void EMailSecurityView::SetMessage(
     const QList<EMailRecipientRow>& recipients, const QStringList& addresses,
     const QString& from, int channel, const QList<EMailFinding>& findings,
     EMailVerifyState verify_state, bool message_carries_key) {
-  verify_state_ = verify_state;
   from_ = from;
   message_carries_key_ = message_carries_key;
-  has_regions_ = !regions.isEmpty();
   // Kept because the headline's colour depends on it and these arguments are
   // gone by the time a theme change arrives.
   state_ = state;
