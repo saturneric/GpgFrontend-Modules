@@ -28,4 +28,29 @@
 
 #pragma once
 
+#include <QString>
+#include <functional>
+
 #include "GFModule.h"
+#include "KeyServerList.h"
+
+class QObject;
+
+using KeyCallback = std::function<void(const QString&)>;
+using ErrorCallback = std::function<void(const QString&, const QString&)>;
+
+/**
+ * @brief Fetch one public key over whichever protocol @p route names.
+ *
+ * The two interfaces report in different shapes; normalising them here keeps
+ * every caller free of the question, which is the only reason a server that
+ * speaks just one of them can be used at all.
+ *
+ * @param by_fingerprint VKS has separate endpoints for the two handle kinds;
+ *        HKP does not care.
+ * @param owner when given, owns the request: deleting it aborts the request
+ *        and guarantees neither callback runs.
+ */
+void FetchKey(const KeyServerList::Route& route, const QString& handle,
+              bool by_fingerprint, const KeyCallback& on_key,
+              const ErrorCallback& on_error, QObject* owner = nullptr);

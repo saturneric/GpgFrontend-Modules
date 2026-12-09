@@ -31,8 +31,10 @@
 #include <QRegularExpression>
 
 #include "GFModule.h"
+#include "GFSDK.hpp"
 #include "GFSDKGpg.h"
 #include "KeyServerList.h"
+#include "KeyServerSyncModule.h"
 #include "PKSInterface.h"
 #include "VKSInterface.h"
 
@@ -348,31 +350,27 @@ void SearchKeyDialog::slot_import(int row, int column) {
   if (handle.isEmpty()) handle = keyid_item->text();
   FLOG_DEBUG("importing key with handle %1", handle);
   // Searched by a full fingerprint: that is the key to import, whatever the
-  // server reported on the row.
-  pending_handle_ = searched_fpr_.isEmpty() ? handle : searched_fpr_;
+  // server reported on the row. Held by this request, so a second row picked
+  // before the first answers does not change what the first imports.
+  const auto wanted = searched_fpr_.isEmpty() ? handle : searched_fpr_;
 
-  auto* task = new PKSInterface(this);
-
-  connect(task, &PKSInterface::SignalKeyServerKeyLookupResult, this,
-          &SearchKeyDialog::slot_lookup_finished_pks);
-  connect(task, &PKSInterface::SignalKeyServerKeyLookupResult, task,
-          &PKSInterface::deleteLater);
-
-  // The server the row came from, not whatever the box says now.
-  task->LookupKeyById(searched_server_.isEmpty()
-                          ? ui_->keyServerComboBox->currentText()
-                          : searched_server_,
-                      handle);
+  // The server the row came from, not whatever the box says now. The rows
+  // came from an HKP search, so the key is fetched over HKP as well.
+  const KeyServerList::Route route{searched_server_.isEmpty()
+                                       ? ui_->keyServerComboBox->currentText()
+                                       : searched_server_,
+                                   false};
+  FetchKey(
+      route, handle, false,
+      [this, wanted](const QString& key) { import_key(key.toUtf8(), wanted); },
+      [this](const QString& error, const QString& /*data*/) {
+        slot_set_error_message(error);
+      },
+      this);
 }
 
-void SearchKeyDialog::slot_lookup_finished_pks(
-    QNetworkReply::NetworkError error, const QString& error_string,
-    const QByteArray& key_data) {
-  if (error != QNetworkReply::NoError) {
-    slot_set_error_message(error_string);
-    return;
-  }
-
+void SearchKeyDialog::import_key(const QByteArray& key_data,
+                                 const QString& wanted) {
   FLOG_DEBUG("importing key data of size %1", key_data.size());
 
   auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
@@ -384,7 +382,7 @@ void SearchKeyDialog::slot_lookup_finished_pks(
   // Only the key on the row that was picked. An eight-digit ID is anyone's
   // to choose, so it is never enough to name the key to import.
   if (gf::sdk::ImportKeysMatching(GFModuleSdkContext(), channel, key_data,
-                                  {pending_handle_}) == -2) {
+                                  {wanted}) == -2) {
     slot_set_error_message(
         tr("The key server did not return the key that was picked, or it "
            "can only be named by a short key ID. Nothing was imported."));
