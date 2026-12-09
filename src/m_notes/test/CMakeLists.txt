@@ -9,6 +9,7 @@ add_executable(gf_mod_notes_test
   NoteImageTest.cpp
   NoteBridgeTest.cpp
   NoteFilesTest.cpp
+  NoteCryptoTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../NoteModel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../NoteProtection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../NotePersistence.cpp

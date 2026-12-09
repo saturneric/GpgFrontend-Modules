@@ -130,7 +130,7 @@ struct Payload {
 };
 
 auto DecryptFailure(uint32_t error) -> QString {
-  switch (static_cast<CryptoError>(error)) {
+  switch (CryptoErrorOf(error)) {
     case CryptoError::kBAD_PASSPHRASE:
       return GTrC::tr("That passphrase does not open this note.");
     case CryptoError::kNO_SECKEY:
