@@ -289,7 +289,7 @@ void EMailStructureView::add_part(const EMailPart& part,
   // A multipart has no content of its own; showing a size for it would invite
   // the reader to add numbers that do not add up.
   if (!part.is_multipart && !part.is_protocol_part) {
-    item->setText(kColSize, EMailHumanSize(part.decoded_size));
+    item->setText(kColSize, gf::sdk::HumanSize(part.decoded_size));
     item->setTextAlignment(kColSize, Qt::AlignRight | Qt::AlignVCenter);
     EMailSetCellTone(item, kColSize, EMailTone::kMUTED, this);
   }
@@ -359,7 +359,7 @@ void EMailStructureView::SetTree(const EMailPart& root,
     // that way: only a verify can say what the signature really used.
     lines.append(tr("Signature %1 covers %2 (declared %3)")
                      .arg(region.region_id + 1)
-                     .arg(EMailHumanSize(region.raw_length))
+                     .arg(gf::sdk::HumanSize(region.raw_length))
                      .arg(region.declared_micalg.isEmpty()
                               ? tr("no algorithm")
                               : region.declared_micalg));

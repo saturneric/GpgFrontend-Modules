@@ -48,6 +48,7 @@
 #include "EMailIcons.h"
 #include "GFModule.h"
 #include "GFModuleTheme.h"
+#include "GFSDK.hpp"
 #include "GFSDKUI.h"
 
 /**
@@ -65,15 +66,6 @@
 inline auto EMailAccentColor(QWidget* w, bool positive) -> QColor {
   return gf::ui::ThemeColor(
       w, positive ? GF_UI_COLOR_ACCENT_POSITIVE : GF_UI_COLOR_ACCENT_NEGATIVE);
-}
-
-/// A size written the way the rest of the application writes it.
-///
-/// Pure: it formats into a local buffer and needs no context at all.
-inline auto EMailHumanSize(qint64 bytes) -> QString {
-  std::array<char, 64> text{};
-  const auto written = GFUIHumanSize(bytes, text.data(), text.size());
-  return written < 0 ? QString() : QString::fromUtf8(text.data(), written);
 }
 
 /**

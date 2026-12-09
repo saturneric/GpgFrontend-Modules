@@ -45,19 +45,6 @@ namespace {
 /// import lookup never has to reconstruct it from the shortened display text.
 constexpr int kKeyHandleRole = Qt::UserRole + 1;
 
-/// Shorten a keyserver handle to the conventional long key ID for display.
-///
-/// Where the key ID lives inside the fingerprint depends on the key version: a
-/// v4 fingerprint (SHA-1, 40 hex) ends with it, while a v6 fingerprint
-/// (SHA-256, 64 hex) starts with it (RFC 9580 §5.5.4.3). Blindly taking the
-/// last 16 chars -- as this used to -- turns a v6 fingerprint into a handle no
-/// keyserver can resolve.
-auto ShortenKeyHandle(const QString& handle) -> QString {
-  if (handle.size() == 64) return handle.left(16);
-  if (handle.size() == 40) return handle.right(16);
-  return handle;
-}
-
 /// Render a keyserver timestamp.
 ///
 /// The machine-readable format leaves a field empty to mean the date does not
@@ -298,7 +285,8 @@ void SearchKeyDialog::slot_search_finished_pks(
 
   int row = 0;
   for (const auto& key : keys) {
-    auto* keyid_item = new QTableWidgetItem(ShortenKeyHandle(key.keyid));
+    auto* keyid_item =
+        new QTableWidgetItem(gf::sdk::KeyIdOfFingerprint(key.keyid));
     // Import must look the key up by whatever the server reported -- for a v6
     // key that is the full 64-hex fingerprint, which the cell no longer shows.
     keyid_item->setData(kKeyHandleRole, key.keyid);

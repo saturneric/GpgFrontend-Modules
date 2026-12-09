@@ -1101,11 +1101,11 @@ void EMailAccountSettingsPage::refresh_signing_key() {
     return;
   }
   // A key's fingerprint, or a subkey's followed by "!": only that subkey
-  // signs. The last 16 digits are what a person compares; the whole
-  // fingerprint is in the tooltip.
+  // signs. The key ID is what a person compares; the whole fingerprint is
+  // in the tooltip.
   const bool subkey = signing_key_fpr_.endsWith(u'!');
   const auto fpr = subkey ? signing_key_fpr_.chopped(1) : signing_key_fpr_;
-  const auto short_fpr = fpr.right(16);
+  const auto short_fpr = gf::sdk::KeyIdOfFingerprint(fpr);
   const auto uid = gf::sdk::PrimaryUid(
       GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()),
       signing_key_fpr_);

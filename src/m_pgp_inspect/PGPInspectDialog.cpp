@@ -33,6 +33,7 @@
 #include <GFSDKPgp.h>
 #include <GFSDKUI.h>
 
+#include <GFSDK.hpp>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
@@ -267,14 +268,7 @@ auto MaterialTabTitle(int tag) -> QString {
   }
 }
 
-auto HumanSize(qint64 bytes) -> QString {
-  // A pure helper: it writes into the caller's buffer rather than allocating,
-  // so there is no context and nothing to free. 64 bytes is far more than any
-  // formatted size needs.
-  std::array<char, 64> text{};
-  const auto written = GFUIHumanSize(bytes, text.data(), text.size());
-  return written < 0 ? QString() : QString::fromUtf8(text.data(), written);
-}
+using gf::sdk::HumanSize;
 
 /// Mark a structure row as having a problem: the colour for the eye, and
 /// the parser's own words as its tooltip and accessible description, so the

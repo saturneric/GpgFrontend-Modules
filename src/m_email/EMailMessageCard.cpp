@@ -399,9 +399,9 @@ void EMailMessageCard::ShowRow(const EMailMessageSummary& row,
   date_->setText(row.date.isValid() ? QLocale().toString(row.date.toLocalTime(),
                                                          QLocale::LongFormat)
                                     : tr("No date"));
-  where_->setText(where.isEmpty()
-                      ? EMailHumanSize(row.size)
-                      : u"%1  ·  %2"_s.arg(where, EMailHumanSize(row.size)));
+  where_->setText(where.isEmpty() ? gf::sdk::HumanSize(row.size)
+                                  : u"%1  ·  %2"_s.arg(
+                                        where, gf::sdk::HumanSize(row.size)));
 
   const auto& attachments = row.structure.attachments;
   attachments_heading_->setVisible(!attachments.isEmpty());
@@ -413,7 +413,7 @@ void EMailMessageCard::ShowRow(const EMailMessageSummary& row,
   for (const auto& part : attachments) {
     lines.append(
         u"%1  ·  %2"_s.arg(part.name.isEmpty() ? part.mime_type : part.name,
-                           EMailHumanSize(part.size)));
+                           gf::sdk::HumanSize(part.size)));
   }
   attachments_->setText(lines.join(u"\n"_s));
 

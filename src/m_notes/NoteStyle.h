@@ -29,9 +29,10 @@
 #pragma once
 
 #include <QColor>
-#include <QIcon>
 #include <QToolButton>
 #include <QWidget>
+
+#include "GFModuleWidgets.h"
 
 class QPainter;
 
@@ -67,31 +68,16 @@ class NoteGlyph : public QWidget {
  private:
   Kind kind_;
   bool disc_;
-  QColor color_;
 };
 
 /**
  * @brief The note's status, as the e-mail view shows a message's: a flat
  * button in a slightly smaller font, sized by its full wording and drawing as
  * much of it as fits, which opens a menu of what can be done next.
- *
- * Sized by the full text rather than by what is drawn, so a narrowed tab
- * that is widened again gets the whole wording back.
  */
-class NoteStatusButton : public QToolButton {
+class NoteStatusButton : public gf::ui::ElidingToolButton {
  public:
   explicit NoteStatusButton(QWidget* parent = nullptr);
-
-  /// The wording this button stands for, whatever it ends up drawing.
-  void SetFullText(const QString& text);
-  [[nodiscard]] auto sizeHint() const -> QSize override;
-
- protected:
-  void resizeEvent(QResizeEvent* event) override;
-
- private:
-  void fit();
-  QString full_;
 };
 
 }  // namespace gf::notes

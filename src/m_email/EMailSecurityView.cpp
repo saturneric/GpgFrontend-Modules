@@ -365,11 +365,12 @@ void EMailSecurityView::add_signature_section(
     region_item->setText(kColItem,
                          tr("Signature %1").arg(region.region_id + 1));
     region_item->setText(
-        kColValue, region.nesting_depth == 0
-                       ? tr("covers %1").arg(EMailHumanSize(region.raw_length))
-                       : tr("covers %1, nested %2 deep")
-                             .arg(EMailHumanSize(region.raw_length))
-                             .arg(region.nesting_depth));
+        kColValue,
+        region.nesting_depth == 0
+            ? tr("covers %1").arg(gf::sdk::HumanSize(region.raw_length))
+            : tr("covers %1, nested %2 deep")
+                  .arg(gf::sdk::HumanSize(region.raw_length))
+                  .arg(region.nesting_depth));
 
     // Results are gathered by region id. Position in either list means
     // nothing: a region can produce several signatures, or none at all.

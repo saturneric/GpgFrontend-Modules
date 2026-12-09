@@ -180,11 +180,12 @@ auto DisplayName(const QString& path) -> QString {
   return name;
 }
 
-/// "0x1D70 14AD 87F5 A975", easier to compare by eye than one run.
+/// "1D70 14AD 87F5 A975", easier to compare by eye than one run. A
+/// fingerprint is shortened to its key ID first.
 auto GroupedId(const QString& id) -> QString {
-  const auto tail = id.right(16).toUpper();
+  const auto key_id = gf::sdk::KeyIdOfFingerprint(id).toUpper();
   QStringList parts;
-  for (int i = 0; i < tail.size(); i += 4) parts << tail.mid(i, 4);
+  for (int i = 0; i < key_id.size(); i += 4) parts << key_id.mid(i, 4);
   return parts.join(u' ');
 }
 
@@ -329,7 +330,7 @@ void NotePageView::show_encrypted(const QString& status) {
   const QFileInfo info(path_);
   encrypted_title_->setText(DisplayName(path_));
   encrypted_facts_->setText(QStringList{
-      GTrC::tr("Encrypted note"), QLocale().formattedDataSize(info.size()),
+      GTrC::tr("Encrypted note"), gf::sdk::HumanSize(info.size()),
       GTrC::tr("modified %1")
           .arg(QLocale().toString(info.lastModified(), QLocale::ShortFormat))}
                                 .join(u"  \u00B7  "_s));

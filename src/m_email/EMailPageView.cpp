@@ -91,6 +91,7 @@
 #include "EMailViewLayout.h"
 #include "EMailViewStyle.h"
 #include "GFModule.h"
+#include "GFModuleWidgets.h"
 
 using namespace Qt::StringLiterals;
 
@@ -251,71 +252,11 @@ using gf::ui::Blend;
 using gf::ui::MutedColor;
 using gf::ui::ThemeColor;
 const auto& AccentColor = EMailAccentColor;
-const auto& HumanSize = EMailHumanSize;
+using gf::sdk::HumanSize;
 
-/**
- * @brief A tool button sized by its full text, drawn with as much of it as
- * fits.
- *
- * The two have to be separated. If the size came from what is drawn, then
- * shortening the text would shrink the button, the layout would hand the
- * reclaimed space to whatever else is in the row, and widening the window
- * afterwards would never give it back -- the text would stay shortened for
- * the rest of the session.
- */
-class ElidingToolButton : public QToolButton {
- public:
-  using QToolButton::QToolButton;
-
-  /// Sets the wording this button stands for, whatever it ends up drawing.
-  void SetFullText(const QString& text) {
-    if (full_ == text) return;
-    full_ = text;
-    // Always the whole thing, however little of it is on screen.
-    setToolTip(text);
-    updateGeometry();
-    fit();
-  }
-
-  [[nodiscard]] auto sizeHint() const -> QSize override {
-    auto hint = QToolButton::sizeHint();
-    if (full_.isEmpty()) return hint;
-
-    // Measured from the full wording rather than from what is currently
-    // drawn, which is the whole point of this class.
-    const QFontMetrics metrics(font());
-    hint.setWidth(hint.width() + metrics.horizontalAdvance(full_) -
-                  metrics.horizontalAdvance(text()));
-    return hint;
-  }
-
- protected:
-  void resizeEvent(QResizeEvent* event) override {
-    QToolButton::resizeEvent(event);
-    fit();
-  }
-
- private:
-  void fit() {
-    if (full_.isEmpty()) return;
-
-    // The icon and the spacing around it are not the text's to use, so they
-    // come off the width before anything is measured against it.
-    const int reserved =
-        iconSize().width() +
-        (style()->pixelMetric(QStyle::PM_ToolBarItemSpacing, nullptr, this) *
-         2);
-
-    const QFontMetrics metrics(font());
-    const int available = std::max(0, contentsRect().width() - reserved);
-    const auto elided = metrics.elidedText(full_, Qt::ElideRight, available);
-
-    // Guarded: setText re-runs the layout, which can resize this button again.
-    if (elided != text()) setText(elided);
-  }
-
-  QString full_;
-};
+// Sized by its full text and drawn with as much of it as fits; see
+// GFModuleWidgets.h.
+using gf::ui::ElidingToolButton;
 
 constexpr int kColName = 0;
 constexpr int kColType = 1;
@@ -2625,6 +2566,8 @@ void EMailPageView::refresh_security_button() {
   // The button keeps the whole wording and draws as much of it as it was given
   // room for, so narrowing the window never loses what the message is.
   static_cast<ElidingToolButton*>(security_button_)->SetFullText(text);
+  // Always the whole wording, however little of it is on screen.
+  security_button_->setToolTip(text);
   rebuild_security_menu();
 
   // What this message is has just been (re)decided, and with it what can be
