@@ -1057,6 +1057,7 @@ void NotePageView::encrypt() {
   const auto give_up = [self](const QString& why) {
     if (self.isNull()) return;
     self->encrypting_ = false;
+    self->drop_pending_save();
     self->notice(GTrC::tr("Encryption failed"), true, true, why);
   };
   const auto asked = Commands().Invoke<gf::cmd::host::KeysChecked>(
@@ -1104,6 +1105,7 @@ void NotePageView::encrypt() {
               // The encryption was taken off while this waited: it stays off.
               if (w->removals_ != removals || w->state_ != State::kOPEN) {
                 w->encrypting_ = false;
+                w->drop_pending_save();
                 return;
               }
               auto payload = std::make_shared<Payload>(
@@ -1117,9 +1119,19 @@ void NotePageView::encrypt() {
                                     u"yyyyMMdd-HHmmsszzz"_s) +
                                 QString::fromLatin1(kSuffix);
               w->persistence_.Revise(*s, file);
+              // A Save asked meanwhile writes this one.
+              if (!w->pending_save_.isEmpty()) {
+                w->persistence_.Save(std::exchange(w->pending_save_, {}));
+              }
             });
       });
   if (!asked.Ok()) give_up(GTrC::tr("The Key ToolBox could not be read."));
+}
+
+void NotePageView::drop_pending_save() {
+  if (pending_save_.isEmpty()) return;
+  pending_save_.clear();
+  set_status(GTrC::tr("Not saved"));
 }
 
 void NotePageView::remove_encryption() {
@@ -1613,16 +1625,18 @@ auto NotePageView::SuggestedFileName() const -> QString {
 
 auto NotePageView::SaveRequested(bool save_as) -> bool {
   if (!holds_note()) return false;
-  if (persistence_.SaveInFlight()) return true;
+  if (persistence_.SaveInFlight() || !pending_save_.isEmpty()) return true;
   // Nothing new to write: the text is in the file, in the form wanted.
-  if (!save_as && persistence_.IsClean() && persistence_.WrittenIsCurrent()) {
+  if (!save_as && !encrypting_ && persistence_.IsClean() &&
+      persistence_.WrittenIsCurrent()) {
     return true;
   }
 
   // With an encrypted snapshot, exactly that; without one, the text as a
   // plain TextPack. Never an encryption, and never a passphrase asked for.
   // Either way a file of the other kind is kept: Save As, to a new name.
-  const bool encrypted = persistence_.Revision().exists;
+  // An Encrypt under way is the snapshot: Save writes it once it is made.
+  const bool encrypted = persistence_.Revision().exists || encrypting_;
   if (!encrypted && PlainSaveDropsEncryption(path_, plain_)) {
     // The note's file is encrypted, and nothing encrypts it again unless
     // asked: never a plaintext copy beside it without the user saying so.
@@ -1644,7 +1658,13 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
   clear_notice();
   set_status(GTrC::tr("Saving..."));
   if (encrypted) {
-    persistence_.Save(destination);
+    if (encrypting_ && !persistence_.RevisionPending()) {
+      // Its keys or its text are still being gathered: queued behind it
+      // once it is queued itself.
+      pending_save_ = destination;
+    } else {
+      persistence_.Save(destination);
+    }
     return true;
   }
   QPointer<NotePageView> self(this);
@@ -1763,6 +1783,7 @@ void NotePageView::forget() {
   gf::sdk::WipeIfDetached(last_markdown_);
   have_last_markdown_ = false;
   lost_ = false;
+  pending_save_.clear();
   front_matter_.clear();
   managed_.clear();
 

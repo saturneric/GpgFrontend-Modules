@@ -86,6 +86,34 @@ TEST(NotePersistenceTest, JobsRunInTheOrderAsked) {
   EXPECT_EQ(h.Last().kind, JobKind::kSAVE_PLAIN);
 }
 
+TEST(NotePersistenceTest, AnEncryptRunningIsNotASaveInFlight) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.p.Revise(h.Snap(1), "r1");
+  EXPECT_TRUE(h.p.Busy());
+  EXPECT_TRUE(h.p.RevisionPending());
+  EXPECT_FALSE(h.p.SaveInFlight()) << "a Save asked now must not be dropped";
+
+  // Asked while the Encrypt runs: queued behind it, and writes what it made.
+  h.p.Save("dest");
+  EXPECT_TRUE(h.p.SaveInFlight());
+  h.Finish();  // the revision
+  EXPECT_FALSE(h.p.RevisionPending());
+  ASSERT_EQ(h.Last().kind, JobKind::kSAVE);
+  EXPECT_EQ(h.Last().source, u"r1"_s);
+  h.Finish();
+  EXPECT_FALSE(h.p.SaveInFlight());
+  EXPECT_TRUE(h.p.IsClean());
+}
+
+TEST(NotePersistenceTest, APlainSaveQueuedIsASaveInFlight) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.p.Revise(h.Snap(1), "r1");
+  h.p.SavePlain(h.Snap(1), "a.textpack");
+  EXPECT_TRUE(h.p.SaveInFlight()) << "queued counts as well as running";
+}
+
 TEST(NotePersistenceTest, AFailedSaveChangesNothing) {
   Harness h;
   h.p.Opened(5, false);

@@ -161,8 +161,26 @@ void NotePersistence::Finished(quint64 id, bool ok, const QString& why) {
   pump();
 }
 
+namespace {
+
+auto AnyOf(const std::optional<Job>& running, const QList<Job>& queue,
+           const std::function<bool(JobKind)>& kind) -> bool {
+  if (running.has_value() && kind(running->kind)) return true;
+  return std::any_of(queue.begin(), queue.end(),
+                     [&kind](const Job& j) { return kind(j.kind); });
+}
+
+}  // namespace
+
 auto NotePersistence::SaveInFlight() const -> bool {
-  return running_.has_value() || !queue_.isEmpty();
+  return AnyOf(running_, queue_, [](JobKind k) {
+    return k == JobKind::kSAVE || k == JobKind::kSAVE_PLAIN;
+  });
+}
+
+auto NotePersistence::RevisionPending() const -> bool {
+  return AnyOf(running_, queue_,
+               [](JobKind k) { return k == JobKind::kREVISION; });
 }
 
 auto NotePersistence::CaptureDue(qint64 now) const -> bool {

@@ -167,6 +167,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void encrypt();
   /// Drop the snapshot; the text stays exactly as it is.
   void remove_encryption();
+  /// The Encrypt a Save waited for did not happen: neither does the Save.
+  void drop_pending_save();
   /// Where Save writes: the note's file, or one the user picks.
   auto choose_destination(bool save_as, bool encrypted) -> QString;
   /// Check the snapshot's keys in the Key ToolBox (none, for a passphrase).
@@ -248,6 +250,7 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   QString revision_dir_;                      ///< this tab's revisions
   std::unique_ptr<QLockFile> revision_lock_;  ///< says they are in use
   bool encrypting_ = false;                   ///< an Encrypt is under way
+  QString pending_save_;  ///< Save asked before that Encrypt was queued
 
   QStackedWidget* stack_ = nullptr;
   // Encrypted
