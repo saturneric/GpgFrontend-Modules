@@ -141,6 +141,12 @@ inline auto EMailPlainTip(const QString& text) -> QString {
                         : Qt::convertFromPlainText(text, Qt::WhiteSpaceNormal);
 }
 
+/// @p text as a menu entry shows it. A folder or account name holding "&"
+/// would otherwise lose it, the letter after it taken for a shortcut.
+inline auto EMailMenuText(QString text) -> QString {
+  return text.replace(u'&', QStringLiteral("&&"));
+}
+
 inline void EMailMakeMuted(QLabel* label) {
   gf::ui::SetLabelColor(label, gf::ui::MutedColor(label));
 }

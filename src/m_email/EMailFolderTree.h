@@ -28,12 +28,16 @@
 
 #pragma once
 
+#include <QDialog>
 #include <QSet>
 #include <QTreeWidget>
 #include <functional>
 
 #include "EMailImapWorker.h"
 
+class QDialogButtonBox;
+class QLabel;
+class QLineEdit;
 class QMenu;
 class QTimer;
 
@@ -72,6 +76,9 @@ class EMailFolderTree : public QTreeWidget {
   [[nodiscard]] auto CurrentSavedSearch() const -> int;
   /// The same folders and searches as menu entries.
   void FillMenu(QMenu* menu);
+  /// The folder @p from, and every folder inside it, is called @p to now:
+  /// left expanded as they were.
+  void FollowRename(const QString& from, const QString& to);
 
  signals:
   void SignalFolderChosen(const QString& path);
@@ -81,9 +88,17 @@ class EMailFolderTree : public QTreeWidget {
   void SignalMarkFolderRead(const QString& path);
   /// The user asked to search @p path.
   void SignalSearchFolder(const QString& path);
+  /// The user asked for a new folder inside @p parent; empty: at the top.
+  void SignalNewFolder(const QString& parent);
+  void SignalRenameFolder(const QString& path);
+  void SignalDeleteFolder(const QString& path);
+  /// The user asked to empty @p path, the account's Trash.
+  void SignalEmptyTrash(const QString& path);
 
  protected:
   void changeEvent(QEvent* event) override;
+  /// A right click only opens the menu: the folder being read stays.
+  void mousePressEvent(QMouseEvent* event) override;
 
  private:
   void rebuild();
@@ -91,6 +106,9 @@ class EMailFolderTree : public QTreeWidget {
   void context_menu(const QPoint& pos);
   void remember_expanded();
   void add_to_menu(QMenu* menu, QTreeWidgetItem* item);
+  /// The folder listed at @p path, or nullptr.
+  [[nodiscard]] auto folder_at(const QString& path) const
+      -> const EMailFolderInfo*;
 
   QString account_id_;
   QList<EMailFolderInfo> folders_;
@@ -102,4 +120,61 @@ class EMailFolderTree : public QTreeWidget {
   bool rebuilding_{false};
   /// Opens the folder the keyboard has rested on.
   QTimer* choose_timer_{};
+};
+
+/**
+ * @brief Asks for the name of a new mail folder, or a new name for one.
+ *
+ * Laid out like the File Page's name dialog, so naming a folder looks the
+ * same wherever it is done: a title, where the folder is, the name, and a
+ * line under it saying what is wrong with the name or what will happen. The
+ * button stays off until the name is usable, rather than the server refusing
+ * it afterwards. The server is still asked when the folder is written.
+ */
+class EMailFolderNameDialog : public QDialog {
+  Q_OBJECT
+
+ public:
+  /**
+   * @brief A new folder inside @p parent_path (empty: at the top).
+   *
+   * @param location where it goes, as the user knows it: "Alice › Archive"
+   * @param existing_paths every folder of the account, to refuse a taken name
+   */
+  EMailFolderNameDialog(const QString& parent_path, const QString& location,
+                        const QStringList& existing_paths,
+                        QWidget* parent = nullptr);
+
+  /// A new name for the folder at @p path, now called @p current_name.
+  EMailFolderNameDialog(const QString& path, const QString& current_name,
+                        const QString& location,
+                        const QStringList& existing_paths,
+                        QWidget* parent = nullptr);
+
+  /// The name typed, trimmed.
+  [[nodiscard]] auto Name() const -> QString;
+
+  /// The server's hierarchy separator, refused in the name as it is typed
+  /// (Dovecot's is often "."); null when unknown.
+  void SetSeparator(QChar separator);
+
+ protected:
+  void changeEvent(QEvent* event) override;
+
+ private:
+  void init_ui(const QString& location, const QString& current_name);
+  void update_state();
+  /// The hint muted while it only says what will happen.
+  void apply_hint_tone();
+
+  QString parent_path_;
+  /// The folder being renamed; empty for a new one.
+  QString original_path_;
+  QStringList existing_paths_;
+  QChar separator_;
+  bool hint_is_problem_{false};
+
+  QLabel* hint_label_{};
+  QLineEdit* name_edit_{};
+  QDialogButtonBox* button_box_{};
 };

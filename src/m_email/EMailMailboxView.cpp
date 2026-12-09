@@ -444,13 +444,58 @@ EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
           });
   connect(session_, &EMailMailboxSession::SignalMoved, this,
           [this](int count, const QString& target) {
-            set_status(tr("Moved %n message(s) to %1.", nullptr, count)
+            set_status(tr("Moved %Ln message(s) to %1.", nullptr, count)
                            .arg(folder_name(target)));
           });
   connect(session_, &EMailMailboxSession::SignalMoveFailed, this,
           [this](const MailError& error) {
-            set_status(tr("Nothing was moved: %1").arg(error.title));
+            retake_selection_ = taken_uids_;
+            set_status(tr("Nothing was moved: %1").arg(EMailWhyRefused(error)));
             // The folder is listed again, to show what is still there.
+            held_status_ = status_label_->text();
+          });
+  connect(session_, &EMailMailboxSession::SignalDeleted, this,
+          [this](int count, const QString& folder) {
+            if (count == 0) {
+              set_status(
+                  tr("Nothing was deleted: %1 changed on the server since it "
+                     "was listed.")
+                      .arg(folder_name(folder)));
+              held_status_ = status_label_->text();
+              return;
+            }
+            set_status(tr("Deleted %Ln message(s) for good.", nullptr, count));
+            // Said again once the folder, listed again, is shown.
+            if (busy_) held_status_ = status_label_->text();
+          });
+  connect(
+      session_, &EMailMailboxSession::SignalDeleteFailed, this,
+      [this](const MailError& error) {
+        retake_selection_ = taken_uids_;
+        set_status(tr("Nothing was deleted: %1").arg(EMailWhyRefused(error)));
+        held_status_ = status_label_->text();
+      });
+  connect(session_, &EMailMailboxSession::SignalReadyToEmpty, this,
+          &EMailMailboxView::confirm_empty);
+  connect(session_, &EMailMailboxSession::SignalFolderRenamed, this,
+          &EMailMailboxView::follow_renamed_folder);
+  connect(session_, &EMailMailboxSession::SignalFolderEdited, this,
+          [this](const QString& note) {
+            set_status(note);
+            held_status_ = status_label_->text();
+          });
+  connect(session_, &EMailMailboxSession::SignalFolderEditFailed, this,
+          [this](const MailError& error) {
+            // A lost link leaves open whether the server made the change;
+            // connecting again lists the folders as they are, and the
+            // reconnect advice would be stale by then.
+            set_status(error.connection_lost
+                           ? tr("The connection was lost before the server "
+                                "answered. The folder list shows what the "
+                                "server holds once connected again.")
+                           : EMailReasonText(error));
+            // The folders are listed again after a refusal, or on
+            // connecting again; the reason outlasts that listing.
             held_status_ = status_label_->text();
           });
 
@@ -517,6 +562,14 @@ void EMailMailboxView::build_ui() {
           &EMailMailboxView::mark_folder_read);
   connect(folder_tree_, &EMailFolderTree::SignalSearchFolder, this,
           &EMailMailboxView::search_folder);
+  connect(folder_tree_, &EMailFolderTree::SignalNewFolder, this,
+          &EMailMailboxView::new_folder);
+  connect(folder_tree_, &EMailFolderTree::SignalRenameFolder, this,
+          &EMailMailboxView::rename_folder);
+  connect(folder_tree_, &EMailFolderTree::SignalDeleteFolder, this,
+          &EMailMailboxView::delete_folder);
+  connect(folder_tree_, &EMailFolderTree::SignalEmptyTrash, this,
+          [this](const QString&) { empty_trash(); });
   splitter_->addWidget(folder_pane_);
 
   inner_splitter_ = new QSplitter(Qt::Horizontal, splitter_);
@@ -1170,8 +1223,8 @@ void EMailMailboxView::sync_folders_button() {
   if (account_index_ >= 0 && account_index_ < accounts_.size()) {
     name = EMailWherePath(accounts_.at(account_index_).ShownName(), name);
   }
-  folders_button_->setText(
-      folders_button_->fontMetrics().elidedText(name, Qt::ElideRight, 220));
+  folders_button_->setText(EMailMenuText(
+      folders_button_->fontMetrics().elidedText(name, Qt::ElideRight, 220)));
   folders_button_->setToolTip(tr("Choose a folder"));
   folders_button_->setAccessibleName(folders_button_->toolTip());
 }
@@ -1390,7 +1443,7 @@ void EMailMailboxView::fill_account_menu(QMenu* menu) {
     const auto reason = unusable_.value(account.id);
     auto text = AccountLabel(account);
     if (!reason.isEmpty()) text = QString("%1: %2").arg(text, reason);
-    auto* action = menu->addAction(text);
+    auto* action = menu->addAction(EMailMenuText(text));
     action->setCheckable(true);
     action->setChecked(i == account_index_);
     action->setEnabled(reason.isEmpty() || failed_.contains(account.id));
@@ -1644,10 +1697,19 @@ void EMailMailboxView::refresh_rows() {
   // The user's selection, which may have moved on from the message shown.
   quint64 keep = 0;
   QList<quint64> also_selected;
+  bool retaken = false;
   if (same_listing) {
     keep = selected_uid() != 0 ? selected_uid() : shown_uid_;
     also_selected = selected_uids();
+    // A move or deletion the server refused: the rows it took come back,
+    // and with them the selection the user made.
+    if (!retake_selection_.isEmpty()) {
+      keep = retake_selection_.front();
+      also_selected = retake_selection_;
+      retaken = true;
+    }
   }
+  retake_selection_.clear();
   if (!same_listing) {
     model_listing_ = listing;
     batch_all_.clear();
@@ -1703,6 +1765,8 @@ void EMailMailboxView::refresh_rows() {
     }
   }
   if (selected_uid() == 0 && shown_uid_ != 0) clear_details();
+  // The card follows the selection made again, as it follows a click.
+  if (retaken && selected_uid() != shown_uid_) selection_changed();
 
   refresh_pager();
   refresh_list_notice();
@@ -2145,13 +2209,11 @@ auto EMailMailboxView::special_folder(bool trash) const -> QString {
 }
 
 void EMailMailboxView::move_selected(bool trash) {
-  const auto target = special_folder(trash);
-  const auto uids = selected_uids();
-  if (target.isEmpty() || uids.isEmpty() || target == session_->Folder()) {
-    return;
-  }
+  move_selected_to(special_folder(trash));
+}
 
-  // The message after the last one moved, in the list as it is shown, is
+auto EMailMailboxView::row_after(const QList<quint64>& uids) const -> quint64 {
+  // The message after the last one taken, in the list as it is shown, is
   // the one to go on with.
   quint64 next = 0;
   bool passed = false;
@@ -2165,17 +2227,211 @@ void EMailMailboxView::move_selected(bool trash) {
       next = uid;
     }
   }
+  return next;
+}
 
+void EMailMailboxView::move_selected_to(const QString& target) {
+  const auto uids = selected_uids();
+  if (target.isEmpty() || uids.isEmpty() || target == session_->Folder()) {
+    return;
+  }
+  const auto next = row_after(uids);
+  taken_uids_ = uids;
   if (!session_->MoveMessages(uids, target)) {
     set_status(tr("Wait for the last move to finish."));
     return;
   }
   // Shown as well as selected: a selection the card does not describe looks
-  // like one it failed to open.
+  // like one it failed to open. With no row after them, nothing is: the
+  // rows leave the list without telling the selection, which would keep
+  // describing them.
+  select_after_taking(next);
+}
+
+void EMailMailboxView::fill_move_menu(QMenu* menu) {
+  const bool movable =
+      !selected_uids().isEmpty() && !session_->SearchesAllFolders();
+  for (const auto& folder : session_->Folders()) {
+    if (!folder.selectable || folder.path == session_->Folder()) continue;
+    const auto path = folder.path;
+    auto* action = menu->addAction(EMailMenuText(folder_name(path)));
+    action->setEnabled(movable);
+    connect(action, &QAction::triggered, this,
+            [this, path]() { move_selected_to(path); });
+  }
+  menu->setEnabled(movable && !menu->isEmpty());
+}
+
+auto EMailMailboxView::confirm_deletion(const QString& title,
+                                        const QString& text,
+                                        const QString& button) -> bool {
+  QMessageBox box(QMessageBox::Warning, title, text, QMessageBox::Cancel, this);
+  box.setInformativeText(tr("This cannot be undone."));
+  auto* accept = box.addButton(button, QMessageBox::DestructiveRole);
+  box.setDefaultButton(QMessageBox::Cancel);
+  box.setEscapeButton(QMessageBox::Cancel);
+  box.exec();
+  return box.clickedButton() == accept;
+}
+
+void EMailMailboxView::delete_selected() {
+  const auto uids = selected_uids();
+  if (uids.isEmpty() || !session_->CanDeleteForever()) return;
+  const auto count = static_cast<int>(uids.size());
+  if (!confirm_deletion(
+          tr("Delete Permanently"),
+          tr("Delete %Ln message(s) in %1 for good?", nullptr, count)
+              .arg(folder_name(session_->Folder())),
+          tr("Delete"))) {
+    return;
+  }
+  const auto next = row_after(uids);
+  taken_uids_ = uids;
+  // Asked again: the folder may have been left, or listed anew, while the
+  // question was on screen.
+  if (!session_->DeleteMessages(uids)) {
+    set_status(
+        tr("Nothing was deleted: wait for the last change to finish, "
+           "and try again."));
+    return;
+  }
+  select_after_taking(next);
+}
+
+void EMailMailboxView::select_after_taking(quint64 next) {
   if (next != 0) {
     select_uid(next);
-    selection_changed();
+  } else {
+    message_view_->selectionModel()->clearSelection();
   }
+  selection_changed();
+}
+
+void EMailMailboxView::empty_trash() {
+  if (!session_->CountTrashForEmptying()) {
+    set_status(
+        tr("The Trash cannot be emptied now. Wait for the last change "
+           "to finish, and try again."));
+    return;
+  }
+  set_status(tr("Counting the messages in the Trash..."));
+}
+
+void EMailMailboxView::confirm_empty(const QString& folder, int count) {
+  if (count == 0) {
+    session_->CancelEmpty();
+    set_status(tr("The Trash is empty."));
+    return;
+  }
+  // Counted: the question takes over from "Counting...".
+  set_status({});
+  if (!confirm_deletion(
+          tr("Empty Trash"),
+          tr("Delete the %Ln message(s) in %1 for good?", nullptr, count)
+              .arg(folder_name(folder)),
+          tr("Empty Trash"))) {
+    session_->CancelEmpty();
+    return;
+  }
+  // Exactly the messages counted; any that arrived since stay.
+  if (!session_->EmptyCounted()) {
+    set_status(
+        tr("Nothing was deleted: wait for the last change to finish, "
+           "and try again."));
+  }
+}
+
+void EMailMailboxView::say_folders_busy() {
+  set_status(
+      tr("The folders cannot be changed now. Wait for the last "
+         "change to finish, and try again."));
+}
+
+void EMailMailboxView::new_folder(const QString& parent) {
+  // Said before the name is typed, not after.
+  if (!session_->CanEditFolders()) {
+    say_folders_busy();
+    return;
+  }
+  QStringList existing;
+  QChar separator;
+  for (const auto& folder : session_->Folders()) {
+    existing.append(folder.path);
+    if (separator.isNull()) separator = folder.separator;
+  }
+  EMailFolderNameDialog dialog(parent, where_text(parent), existing, this);
+  dialog.SetSeparator(separator);
+  if (dialog.exec() != QDialog::Accepted) return;
+  if (!session_->CreateFolder(parent, dialog.Name())) {
+    say_folders_busy();
+  }
+}
+
+void EMailMailboxView::rename_folder(const QString& path) {
+  if (!session_->CanEditFolders()) {
+    say_folders_busy();
+    return;
+  }
+  QStringList existing;
+  QString current = path.section(u'/', -1);
+  QChar separator;
+  for (const auto& folder : session_->Folders()) {
+    existing.append(folder.path);
+    if (separator.isNull()) separator = folder.separator;
+    if (folder.path == path && !folder.display_name.isEmpty()) {
+      current = folder.display_name;
+    }
+  }
+  const auto slash = path.lastIndexOf(u'/');
+  const auto parent = slash < 0 ? QString() : path.left(slash);
+  EMailFolderNameDialog dialog(path, current, where_text(parent), existing,
+                               this);
+  dialog.SetSeparator(separator);
+  if (dialog.exec() != QDialog::Accepted) return;
+  const auto name = dialog.Name();
+  if (!session_->RenameFolder(path, name)) {
+    say_folders_busy();
+  }
+}
+
+void EMailMailboxView::delete_folder(const QString& path) {
+  if (!session_->CanEditFolders()) {
+    say_folders_busy();
+    return;
+  }
+  if (!confirm_deletion(
+          tr("Delete Folder"),
+          tr("Delete the folder %1?\n\nOnly an empty folder is deleted: the "
+             "server is asked first, and a folder that still holds messages "
+             "or other folders is kept.")
+              .arg(folder_name(path)),
+          tr("Delete Folder"))) {
+    return;
+  }
+  if (!session_->DeleteFolder(path)) {
+    say_folders_busy();
+  }
+}
+
+void EMailMailboxView::follow_renamed_folder(const QString& from,
+                                             const QString& to) {
+  if (from.isEmpty() || to.isEmpty()) return;
+  folder_tree_->FollowRename(from, to);
+  bool changed = false;
+  for (auto& search : saved_searches_) {
+    if (search.account_id != session_->AccountId()) continue;
+    if (search.folder == from) {
+      search.folder = to;
+      changed = true;
+    } else if (search.folder.startsWith(from + u'/')) {
+      search.folder = to + search.folder.mid(from.size());
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  SetEMailViewSetting(kSavedSearchesSetting,
+                      EncodeSavedSearches(saved_searches_));
+  refresh_folders();
 }
 
 auto EMailMailboxView::folder_name(const QString& folder) const -> QString {
@@ -2762,6 +3018,13 @@ void EMailMailboxView::build_actions() {
   add(archive_action_, {QKeySequence(Qt::Key_E)});
   connect(archive_action_, &QAction::triggered, this,
           [this]() { move_selected(false); });
+  // Only in the Trash, where Move to Trash is off and Delete reaches this
+  // instead; always asked first.
+  delete_action_ = new QAction(tr("Delete Permanently..."), this);
+  add(delete_action_, {QKeySequence(Qt::SHIFT | Qt::Key_Delete),
+                       QKeySequence(QKeySequence::Delete)});
+  connect(delete_action_, &QAction::triggered, this,
+          &EMailMailboxView::delete_selected);
 
   // The same keys as in an e-mail tab; anywhere in the Mailbox, as the
   // card's links are.
@@ -2830,6 +3093,11 @@ void EMailMailboxView::sync_message_actions() {
     action->setEnabled(movable && !target.isEmpty() &&
                        target != session_->Folder());
   }
+  // Never on together with Move to Trash: both answer Delete. In the Trash
+  // that one is off, being where it would move to.
+  const bool deletable = any && session_->CanDeleteForever();
+  delete_action_->setVisible(deletable);
+  delete_action_->setEnabled(deletable && !trash_action_->isEnabled());
   next_unread_action_->setEnabled(!session_->Rows().isEmpty());
 }
 
@@ -2853,11 +3121,10 @@ void EMailMailboxView::fill_message_menu(QMenu* menu) {
   menu->addAction(seen_action_);
   menu->addAction(flag_action_);
   menu->addAction(next_unread_action_);
-  if (trash_action_->isVisible() || archive_action_->isVisible()) {
-    menu->addSeparator();
-    if (archive_action_->isVisible()) menu->addAction(archive_action_);
-    if (trash_action_->isVisible()) menu->addAction(trash_action_);
-  }
+  menu->addSeparator();
+  if (archive_action_->isVisible()) menu->addAction(archive_action_);
+  if (trash_action_->isVisible()) menu->addAction(trash_action_);
+  fill_move_menu(menu->addMenu(tr("Move To")));
 
   menu->addSeparator();
   auto* copy_subject = menu->addAction(tr("Copy Subject"));
@@ -2876,6 +3143,12 @@ void EMailMailboxView::fill_message_menu(QMenu* menu) {
             [from]() { QApplication::clipboard()->setText(from); });
     connect(copy_id, &QAction::triggered, this,
             [message_id]() { QApplication::clipboard()->setText(message_id); });
+  }
+
+  // What cannot be undone comes last.
+  if (delete_action_->isVisible()) {
+    menu->addSeparator();
+    menu->addAction(delete_action_);
   }
 }
 

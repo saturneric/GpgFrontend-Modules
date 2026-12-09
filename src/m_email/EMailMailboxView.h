@@ -88,10 +88,11 @@ void EMailMailboxNotifySent(const QString& account_id, const QString& note);
  * typed; Enter asks the server. Reading happens in a tab of its own.
  *
  * A page in the main window's tabs. It reads mail, marks it read or
- * flagged, and moves it to the Trash or Archive folder the server itself
- * names, when asked; that is all it changes on the server, and nothing is
- * deleted outright. It talks to the network only while it is open, through
- * one session that goes with it.
+ * flagged, moves it between folders, and creates, renames and deletes
+ * folders, when asked. Mail is deleted outright only from the Trash the
+ * server names, and only after the user confirmed it; a folder only when the
+ * server says it is empty. It talks to the network only while it is open,
+ * through one session that goes with it.
  *
  * It runs no crypto operation of its own and offers none. The message it
  * shows is the page's subject: the Host's Operations menu and toolbar decrypt
@@ -277,6 +278,33 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   [[nodiscard]] auto special_folder(bool trash) const -> QString;
   /// Moves the selected messages there, and selects the one after them.
   void move_selected(bool trash);
+  /// Moves the selected messages to @p target, and selects the one after
+  /// them.
+  void move_selected_to(const QString& target);
+  /// The message after the last of @p uids, as the list shows them; 0: none.
+  [[nodiscard]] auto row_after(const QList<quint64>& uids) const -> quint64;
+  /// Every folder the selection can be moved to, as entries of @p menu.
+  void fill_move_menu(QMenu* menu);
+  /// Asks, then deletes the selected messages of the Trash for good.
+  /// Selects and shows @p next after the selection was taken away; nothing
+  /// when 0.
+  void select_after_taking(quint64 next);
+  void delete_selected();
+  /// Asks the session to count what emptying the Trash would delete.
+  void empty_trash();
+  /// Asks whether to delete the @p count messages emptying @p folder would.
+  void confirm_empty(const QString& folder, int count);
+  /// Whether the user agrees to @p text, which cannot be undone. Cancel is
+  /// the default: Enter and Escape both keep everything.
+  auto confirm_deletion(const QString& title, const QString& text,
+                        const QString& button) -> bool;
+  /// The status line when a folder change cannot be asked now.
+  void say_folders_busy();
+  void new_folder(const QString& parent);
+  void rename_folder(const QString& path);
+  void delete_folder(const QString& path);
+  /// The saved searches and the expanded folders follow a rename.
+  void follow_renamed_folder(const QString& from, const QString& to);
   /// Selects the next unread message in the list, going round to the top.
   void next_unread();
   void open_in_tab();
@@ -429,6 +457,11 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   QAction* send_draft_action_{};
   QAction* trash_action_{};
   QAction* archive_action_{};
+  QAction* delete_action_{};
+  /// The rows the last move or deletion took off the list, and, once the
+  /// server refused it, the selection to make again when they are back.
+  QList<quint64> taken_uids_;
+  QList<quint64> retake_selection_;
   /// The listing the table's rows and checks belong to: a folder, or a
   /// search of every folder, whose rows are numbered afresh.
   QString model_listing_;
