@@ -120,5 +120,8 @@ class KeyServerProber : public QObject {
   Result result_;
   ProbeVerdict hkp_verdict_{ProbeVerdict::kUnreachable};
   ProbeVerdict vks_verdict_{ProbeVerdict::kUnreachable};
+  /// Why the first reply that never reached HTTP failed, in Qt's words: a
+  /// certificate, a name lookup, a refused connection, the timeout.
+  QString transport_error_;
   int outstanding_{0};
 };

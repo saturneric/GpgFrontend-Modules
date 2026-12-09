@@ -186,6 +186,7 @@ KeyServerProber::KeyServerProber(QObject* parent)
 void KeyServerProber::Probe(const QString& url) {
   result_ = Result{};
   result_.url = url;
+  transport_error_.clear();
   outstanding_ = 2;
 
   send(url, true);
@@ -212,6 +213,10 @@ void KeyServerProber::send(const QString& url, bool is_hkp) {
     const auto content_type =
         reply->header(QNetworkRequest::ContentTypeHeader).toString();
     const auto body = reply->read(kMaxInspectedBodySize);
+    if (status == 0 && reply->error() != QNetworkReply::NoError &&
+        transport_error_.isEmpty()) {
+      transport_error_ = reply->errorString();
+    }
 
     FLOG_DEBUG("key server probe reply, hkp: %1, status: %2, error: %3",
                static_cast<int>(is_hkp), status,
@@ -247,6 +252,9 @@ void KeyServerProber::settle(bool is_hkp, ProbeVerdict verdict) {
                     : GTrC::tr(
                           "The server responded, but not as a key server: it "
                           "supports neither the HKP nor the VKS interface.");
+    if (unreachable && !transport_error_.isEmpty()) {
+      result_.detail += QStringLiteral("\n") + transport_error_;
+    }
   }
 
   emit SignalProbeFinished(result_);
