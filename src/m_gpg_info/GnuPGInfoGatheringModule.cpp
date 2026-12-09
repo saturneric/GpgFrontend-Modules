@@ -52,20 +52,18 @@
 #include "GnupgTab.h"
 #include "GpgInfo.h"
 
-extern auto CalculateBinaryChecksum(const QString &path)
-    -> std::optional<QString>;
+// Defined below, after the module's framework surface.
+auto CalculateBinaryChecksum(const QString &path) -> std::optional<QString>;
 
-extern void GetGpgComponentInfos(void *, int, const char *, const char *);
+void GetGpgComponentInfos(void *, int, const char *, const char *);
 
-extern void GetGpgDirectoryInfos(void *, int, const char *, const char *);
+void GetGpgDirectoryInfos(void *, int, const char *, const char *);
 
-extern void GetGpgOptionInfos(void *, int, const char *, const char *);
+void GetGpgOptionInfos(void *, int, const char *, const char *);
 
-extern auto StartGatheringAllGnuPGInfo() -> int;
-
-extern auto StartStartGatheringGnuPGComponentsInfo(
-    const QString &gpgme_version, const QString &gpgconf_path,
-    const QString &default_home_path) -> int;
+auto StartGatheringGnuPGComponentsInfo(const QString &gpgme_version,
+                                       const QString &gpgconf_path,
+                                       const QString &default_home_path) -> int;
 
 using Context = struct {
   QString gpgme_version;
@@ -153,9 +151,9 @@ extern "C" GF_MODULE_EXPORT auto GFModuleGetApi(uint32_t abi)
   return GFModuleRuntimeGetApi(abi, &kHooks);
 }
 
-auto StartStartGatheringGnuPGComponentsInfo(const QString &gpgme_version,
-                                            const QString &gpgconf_path,
-                                            const QString &default_home_path)
+auto StartGatheringGnuPGComponentsInfo(const QString &gpgme_version,
+                                       const QString &gpgconf_path,
+                                       const QString &default_home_path)
     -> int {
   auto context = Context{gpgme_version, gpgconf_path};
 
@@ -190,8 +188,8 @@ auto StartGatheringAllGnuPGInfo() -> int {
   LOG_D() << "final default home path:" << default_home_path;
 
   // gather component information
-  StartStartGatheringGnuPGComponentsInfo(gpgme_version, gpgconf_path,
-                                         default_home_path);
+  StartGatheringGnuPGComponentsInfo(gpgme_version, gpgconf_path,
+                                    default_home_path);
 
   // process.execute borrows everything it is given; RunCommands keeps the
   // strings alive for the call, so nothing here is allocated for the host.
@@ -241,8 +239,6 @@ auto StartGatheringAllGnuPGInfo() -> int {
   }
 
   gf::sdk::RunCommands(GFModuleSdkContext(), commands);
-  gf::sdk::SetStateBool(GFModuleSdkContext(), GFModuleId(),
-                        "gnupg.gathering_done", true);
 
   return 0;
 }
@@ -298,7 +294,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
     return;
   }
 
-  std::vector<GpgComponentInfo> component_infos;
   GpgComponentInfo c_i_gpgme;
   c_i_gpgme.name = "gpgme";
   c_i_gpgme.desc = "GPG Made Easy";
@@ -315,9 +310,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
   c_i_gpgconf.binary_checksum =
       (gpgconf_binary_checksum.has_value() ? gpgconf_binary_checksum.value()
                                            : QString("/"));
-
-  component_infos.push_back(c_i_gpgme);
-  component_infos.push_back(c_i_gpgconf);
 
   auto const jsonlized_gpgme_component_info = c_i_gpgme.Json();
   auto const jsonlized_gpgconf_component_info = c_i_gpgconf.Json();
@@ -358,21 +350,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
       version = gf::sdk::StateText(GFModuleSdkContext(), "core",
                                    "gpgme.ctx.gnupg_version", "2.0.0");
     }
-    if (component_name == "gpg-agent") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.gpg_agent_path",
-                            (QString(component_path).toUtf8()).constData());
-    }
-    if (component_name == "dirmngr") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.dirmngr_path",
-                            (QString(component_path).toUtf8()).constData());
-    }
-    if (component_name == "keyboxd") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.keyboxd_path",
-                            (QString(component_path).toUtf8()).constData());
-    }
 
     {
       GpgComponentInfo c_i;
@@ -390,8 +367,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
           (QString("gnupg.components.%1").arg(component_name).toUtf8())
               .constData(),
           (QJsonDocument(jsonlized_component_info).toJson()).constData());
-
-      component_infos.push_back(c_i);
     }
 
     LOG_DEBUG("finished loading GnuPG component info (all components)");
@@ -422,13 +397,6 @@ void GetGpgDirectoryInfos(void *, int exit_code, const char *out,
     configuration_value.replace("%3a", ":");
 #endif
 
-    // record gnupg home path
-    if (configuration_name == "homedir") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.home_path",
-                            (configuration_value.toUtf8()).constData());
-    }
-
     gf::sdk::SetStateText(
         GFModuleSdkContext(), GFGetModuleID(),
         (QString("gnupg.dirs.%1").arg(configuration_name).toUtf8()).constData(),
@@ -448,8 +416,6 @@ void GetGpgOptionInfos(void *data, int exit_code, const char *out,
   LOG_D() << "gpgconf" << component_name
           << "available options exit_code:" << exit_code
           << "process stdout size:" << p_out.size();
-
-  std::vector<GpgOptionsInfo> options_infos;
 
   auto line_split_list = p_out.split("\n");
   // gpgconf lists a group line, then the options under it: only here, in
@@ -505,6 +471,5 @@ void GetGpgOptionInfos(void *data, int exit_code, const char *out,
              .toUtf8())
             .constData(),
         (QJsonDocument(jsonlized_option_info).toJson()).constData());
-    options_infos.push_back(info);
   }
 }

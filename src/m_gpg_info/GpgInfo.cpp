@@ -28,22 +28,6 @@
 
 #include "GpgInfo.h"
 
-GpgOptionsInfo::GpgOptionsInfo(const QJsonObject &j) {
-  if (const auto v = j["name"]; v.isString()) name = v.toString();
-  if (const auto v = j["flags"]; v.isString()) flags = v.toString();
-  if (const auto v = j["level"]; v.isString()) level = v.toString();
-  if (const auto v = j["description"]; v.isString()) description = v.toString();
-  if (const auto v = j["type"]; v.isString()) type = v.toString();
-  if (const auto v = j["alt_type"]; v.isString()) alt_type = v.toString();
-  if (const auto v = j["argname"]; v.isString()) argname = v.toString();
-  if (const auto v = j["default_value"]; v.isString()) {
-    default_value = v.toString();
-  }
-  if (const auto v = j["argdef"]; v.isString()) argdef = v.toString();
-  if (const auto v = j["value"]; v.isString()) value = v.toString();
-  if (const auto v = j["group"]; v.isString()) group = v.toString();
-}
-
 auto GpgOptionsInfo::Json() const -> QJsonObject {
   QJsonObject j;
   j["name"] = name;

@@ -30,21 +30,6 @@
 
 #include <QJsonObject>
 #include <QString>
-#include <map>
-
-/**
- * @brief  Use to record some info about gnupg
- *
- */
-class GpgInfo {
- public:
-  QString GnuPGHomePath;  ///< value of ---homedir
-
-  std::map<QString, std::vector<QString>> ComponentsInfo;        ///<
-  std::map<QString, std::vector<QString>> ConfigurationsInfo;    ///<
-  std::map<QString, std::vector<QString>> OptionsInfo;           ///<
-  std::map<QString, std::vector<QString>> AvailableOptionsInfo;  ///<
-};
 
 /**
  * @brief  Use to record some info about gnupg components
@@ -81,10 +66,6 @@ struct GpgOptionsInfo {
   QString value;
   /// The group (a flags "1" line before it) the option is listed under.
   QString group;
-
-  GpgOptionsInfo() = default;
-
-  explicit GpgOptionsInfo(const QJsonObject &j);
 
   [[nodiscard]] auto Json() const -> QJsonObject;
 };
