@@ -130,6 +130,274 @@ auto SdkFailureText(const QString& prefix, const QString& reason) -> QString {
                           : QString("%1 Failed: %2").arg(prefix, reason);
 }
 
+/**
+ * @brief Gives @p message the RFC 3156 multipart/encrypted body: the version
+ * part, then @p ciphertext.
+ *
+ * Of the outer header this rewrites only Content-Type; everything else in it
+ * is the caller's to put in order first.
+ */
+void SetPgpEncryptedBody(const vmime::shared_ptr<vmime::message>& message,
+                         const QByteArray& ciphertext) {
+  auto header = message->getHeader();
+
+  auto content_type_header_field =
+      header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
+  content_type_header_field->setValue("multipart/encrypted");
+  content_type_header_field->appendParameter(
+      vmime::make_shared<vmime::parameter>("protocol",
+                                           "application/pgp-encrypted"));
+
+  auto root_part_boundary = vmime::body::generateRandomBoundaryString();
+  content_type_header_field->setBoundary(root_part_boundary);
+
+  auto root_body_part = vmime::make_shared<vmime::bodyPart>();
+  auto control_info_part = vmime::make_shared<vmime::bodyPart>();
+  auto encrypted_data_part = vmime::make_shared<vmime::bodyPart>();
+
+  root_body_part->getBody()->appendPart(control_info_part);
+  root_body_part->getBody()->appendPart(encrypted_data_part);
+  root_body_part->getBody()->setPrologText(
+      "This is an OpenPGP/MIME encrypted message (RFC 4880 and 3156)");
+  message->setBody(root_body_part->getBody());
+
+  auto control_info_part_header = control_info_part->getHeader();
+  auto control_info_content_type_field =
+      control_info_part_header->getField<vmime::contentTypeField>(
+          vmime::fields::CONTENT_TYPE);
+  control_info_content_type_field->setValue("application/pgp-encrypted");
+
+  auto control_info_part_content_desc_header_field =
+      control_info_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
+  control_info_part_content_desc_header_field->setValue(
+      "PGP/MIME version identification");
+
+  auto control_info_body = control_info_part->getBody();
+  auto control_info_content =
+      vmime::make_shared<vmime::stringContentHandler>("Version: 1");
+  control_info_body->setContents(control_info_content);
+
+  auto encrypted_data_part_header = encrypted_data_part->getHeader();
+  auto encrypted_data_content_type_field =
+      encrypted_data_part_header->getField<vmime::contentTypeField>(
+          vmime::fields::CONTENT_TYPE);
+  encrypted_data_content_type_field->setValue("application/octet-stream");
+  encrypted_data_content_type_field->appendParameter(
+      vmime::make_shared<vmime::parameter>("name", "encrypted.asc"));
+
+  auto encrypted_data_content_desc_header_field =
+      encrypted_data_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
+  encrypted_data_content_desc_header_field->setValue(
+      "OpenPGP encrypted message");
+
+  auto encrypted_data_content_disp_header_field =
+      encrypted_data_part_header->getField<vmime::contentDispositionField>(
+          vmime::fields::CONTENT_DISPOSITION);
+  encrypted_data_content_disp_header_field->setValue("inline");
+  encrypted_data_content_disp_header_field->setFilename(
+      vmime::word(std::string{"encrypted.asc"}));
+
+  auto encrypted_data_body = encrypted_data_part->getBody();
+  auto encrypted_data_content =
+      vmime::make_shared<vmime::stringContentHandler>(ciphertext.toStdString());
+  encrypted_data_body->setContents(encrypted_data_content);
+}
+
+/**
+ * @brief Rewrites the outer Content-Type of a message about to be signed:
+ * multipart/signed over application/pgp-signature, with a fresh boundary.
+ *
+ * micalg is added once the signature says which hash it used.
+ */
+auto SetPgpSignedContentType(const vmime::shared_ptr<vmime::header>& header)
+    -> vmime::shared_ptr<vmime::contentTypeField> {
+  auto content_type_header_field =
+      header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
+  content_type_header_field->setValue("multipart/signed");
+  auto body_boundary = vmime::body::generateRandomBoundaryString();
+  content_type_header_field->appendParameter(
+      vmime::make_shared<vmime::parameter>("protocol",
+                                           "application/pgp-signature"));
+  content_type_header_field->setBoundary(body_boundary);
+  return content_type_header_field;
+}
+
+/// The parts of an RFC 3156 multipart/signed body that the two signing
+/// paths fill in differently, or sign.
+struct PgpSignedParts {
+  vmime::shared_ptr<vmime::bodyPart> container;  ///< the signed entity
+  vmime::shared_ptr<vmime::bodyPart> text;       ///< the container's first part
+  vmime::shared_ptr<vmime::bodyPart> signature;
+};
+
+/**
+ * @brief Gives @p message the RFC 3156 multipart/signed body: a
+ * multipart/mixed container holding an empty text part and the signer's
+ * public key, then an empty signature part.
+ *
+ * @return false, with @p eml_data saying why, when the signer's public key
+ *         could not be had
+ */
+auto SetPgpSignedBody(int channel, const QString& key,
+                      const vmime::shared_ptr<vmime::message>& message,
+                      PgpSignedParts& parts, QByteArray& eml_data) -> bool {
+  auto root_body_part = vmime::make_shared<vmime::bodyPart>();
+  auto container_part = vmime::make_shared<vmime::bodyPart>();
+  auto mime_part = vmime::make_shared<vmime::bodyPart>();
+  auto public_key_part = vmime::make_shared<vmime::bodyPart>();
+  auto signature_part = vmime::make_shared<vmime::bodyPart>();
+
+  root_body_part->getBody()->appendPart(container_part);
+  root_body_part->getBody()->appendPart(signature_part);
+  root_body_part->getBody()->setPrologText(
+      "This is an OpenPGP/MIME signed message (RFC 4880 and 3156)");
+  message->setBody(root_body_part->getBody());
+
+  auto container_boundary = vmime::body::generateRandomBoundaryString();
+  auto container_part_header = container_part->getHeader();
+  auto container_part_content_ttype_header_field =
+      container_part_header->getField<vmime::contentTypeField>(
+          vmime::fields::CONTENT_TYPE);
+  container_part_content_ttype_header_field->setValue("multipart/mixed");
+  container_part_content_ttype_header_field->setBoundary(container_boundary);
+
+  auto container_part_body = container_part->getBody();
+
+  container_part_body->appendPart(mime_part);
+  container_part_body->appendPart(public_key_part);
+
+  auto public_key_part_header = public_key_part->getHeader();
+
+  auto public_key_name = QString("OpenPGP_0x%1.asc").arg(key.toUpper());
+  auto public_key_part_content_type_header_field =
+      public_key_part_header->getField<vmime::contentTypeField>(
+          vmime::fields::CONTENT_TYPE);
+  public_key_part_content_type_header_field->setValue("application/pgp-keys");
+  public_key_part_content_type_header_field->appendParameter(
+      vmime::make_shared<vmime::parameter>("name",
+                                           public_key_name.toStdString()));
+
+  auto public_key_part_content_desc_header_field =
+      public_key_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
+  public_key_part_content_desc_header_field->setValue("OpenPGP public key");
+
+  auto public_key_part_content_trans_encode_field =
+      public_key_part_header->getField(
+          vmime::fields::CONTENT_TRANSFER_ENCODING);
+  public_key_part_content_trans_encode_field->setValue("quoted-printable");
+
+  auto public_key_part_content_disp_header_field =
+      public_key_part_header->getField<vmime::contentDispositionField>(
+          vmime::fields::CONTENT_DISPOSITION);
+  public_key_part_content_disp_header_field->setValue("attachment");
+  public_key_part_content_disp_header_field->setFilename(
+      vmime::word(public_key_name.toStdString()));
+
+  auto signature_part_header = signature_part->getHeader();
+
+  auto signature_part_content_type_header_field =
+      signature_part_header->getField<vmime::contentTypeField>(
+          vmime::fields::CONTENT_TYPE);
+  signature_part_content_type_header_field->setValue(
+      "application/pgp-signature");
+  signature_part_content_type_header_field->appendParameter(
+      vmime::make_shared<vmime::parameter>("name", "OpenPGP_signature.asc"));
+
+  auto signature_part_content_desc_header_field =
+      signature_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
+  signature_part_content_desc_header_field->setValue(
+      "OpenPGP digital signature");
+
+  auto signature_part_content_disp_header_field =
+      signature_part_header->getField<vmime::contentDispositionField>(
+          vmime::fields::CONTENT_DISPOSITION);
+  signature_part_content_disp_header_field->setValue("attachment");
+  signature_part_content_disp_header_field->setFilename(
+      vmime::word(std::string{"OpenPGP_signature.asc"}));
+
+  auto public_key = QString::fromUtf8(
+      gf::sdk::PublicKey(GFModuleSdkContext(), channel, (key), true));
+  if (public_key.isEmpty()) {
+    eml_data = "Get Public Key of Sign Key Failed";
+    return false;
+  }
+
+  public_key.replace("\r\n", "\n");
+  public_key.replace("\n", "\r\n");
+
+  auto public_key_part_part_body = public_key_part->getBody();
+  auto public_key_part_body_content =
+      vmime::make_shared<vmime::stringContentHandler>();
+  public_key_part_body_content->setData(
+      public_key.toLatin1().toStdString(),
+      vmime::encoding(vmime::encodingTypes::QUOTED_PRINTABLE));
+  public_key_part_part_body->setContents(public_key_part_body_content);
+
+  parts = {container_part, mime_part, signature_part};
+  return true;
+}
+
+/**
+ * @brief Signs the container in @p parts and finishes @p message: the
+ * signature in its part, the hash in @p content_type's micalg.
+ *
+ * @return kSUCCESS, or the failure the caller returns as it is
+ */
+auto SignPgpSignedBody(
+    int channel, const QString& key,
+    const vmime::shared_ptr<vmime::message>& message,
+    const vmime::shared_ptr<vmime::contentTypeField>& content_type,
+    const PgpSignedParts& parts, QByteArray& eml_data, uint32_t& err,
+    QString& capsule_id) -> int {
+  auto container_raw_data = ToCrlf(QByteArray::fromStdString(
+      parts.container->generate(vmime::lineLengthLimits::convenient)));
+
+  FLOG_DEBUG("mime raw data for signature: %1", Elide(container_raw_data));
+  FLOG_DEBUG("Signature Channel: %1, Sign Key: %2", channel, key);
+
+  // The SDK sets *ps = nullptr and returns non-zero when it cannot
+  // allocate the result, so both must be checked before the first
+  // dereference below -- not after it, as this used to.
+  auto in = GFBuf::Copy(GFModuleSdkContext(), container_raw_data);
+  auto key_ids = KeyIdArgs({key});
+  GFGpgResult r(GFModuleSdkContext());
+  if (GFGpgSign(GFModuleSdkContext(), channel, key_ids.Data(), key_ids.Size(),
+                in.View(), 1, 1, r.Out()) != GF_GPG_OK) {
+    eml_data = SdkFailureText("Sign", r.ErrorString()).toUtf8();
+    return kFAILED;
+  }
+
+  auto signature = r.DataCopy();
+  auto hash_algo = r.HashAlgo();
+  err = r.Error();
+  capsule_id = r.CapsuleId();
+  auto gpg_error_string = r.ErrorString();
+
+  if (err != GF_GPG_ERR_NO_ERROR) {
+    eml_data = "Sign Failed: " + gpg_error_string.toUtf8();
+    return kGPG_FAILED;
+  }
+
+  FLOG_DEBUG("hash algo: %1, signature: %2", hash_algo, Elide(signature));
+  content_type->appendParameter(vmime::make_shared<vmime::parameter>(
+      "micalg", QString("pgp-%1").arg(hash_algo.toLower()).toStdString()));
+
+  auto signature_part_body = parts.signature->getBody();
+  auto signature_part_body_content =
+      vmime::make_shared<vmime::stringContentHandler>(signature.toStdString());
+  signature_part_body->setContents(signature_part_body_content);
+
+  if (!FinishSignedMessage(QByteArray::fromStdString(message->generate(
+                               vmime::lineLengthLimits::convenient)),
+                           container_raw_data, eml_data)) {
+    return kEML_FAILED;
+  }
+
+  FLOG_DEBUG("eml data: %1", Elide(eml_data));
+
+  return kSUCCESS;
+}
+
 }  // namespace
 
 auto EncryptPlainText(int channel, const QStringList& keys,
@@ -218,68 +486,7 @@ auto EncryptPlainText(int channel, const QStringList& keys,
     header->removeField(
         header->getField(vmime::fields::CONTENT_TRANSFER_ENCODING));
 
-    auto content_type_header_field =
-        header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
-    content_type_header_field->setValue("multipart/encrypted");
-    content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("protocol",
-                                             "application/pgp-encrypted"));
-
-    auto root_part_boundary = vmime::body::generateRandomBoundaryString();
-    content_type_header_field->setBoundary(root_part_boundary);
-
-    auto root_body_part = vmime::make_shared<vmime::bodyPart>();
-    auto control_info_part = vmime::make_shared<vmime::bodyPart>();
-    auto encrypted_data_part = vmime::make_shared<vmime::bodyPart>();
-
-    root_body_part->getBody()->appendPart(control_info_part);
-    root_body_part->getBody()->appendPart(encrypted_data_part);
-    root_body_part->getBody()->setPrologText(
-        "This is an OpenPGP/MIME encrypted message (RFC 4880 and 3156)");
-    msg->setBody(root_body_part->getBody());
-
-    auto control_info_part_header = control_info_part->getHeader();
-    auto control_info_content_type_field =
-        control_info_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    control_info_content_type_field->setValue("application/pgp-encrypted");
-
-    auto control_info_part_content_desc_header_field =
-        control_info_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
-    control_info_part_content_desc_header_field->setValue(
-        "PGP/MIME version identification");
-
-    auto control_info_body = control_info_part->getBody();
-    auto control_info_content =
-        vmime::make_shared<vmime::stringContentHandler>("Version: 1");
-    control_info_body->setContents(control_info_content);
-
-    auto encrypted_data_part_header = encrypted_data_part->getHeader();
-    auto encrypted_data_content_type_field =
-        encrypted_data_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    encrypted_data_content_type_field->setValue("application/octet-stream");
-    encrypted_data_content_type_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("name", "encrypted.asc"));
-
-    auto encrypted_data_content_desc_header_field =
-        encrypted_data_part_header->getField(
-            vmime::fields::CONTENT_DESCRIPTION);
-    encrypted_data_content_desc_header_field->setValue(
-        "OpenPGP encrypted message");
-
-    auto encrypted_data_content_disp_header_field =
-        encrypted_data_part_header->getField<vmime::contentDispositionField>(
-            vmime::fields::CONTENT_DISPOSITION);
-    encrypted_data_content_disp_header_field->setValue("inline");
-    encrypted_data_content_disp_header_field->setFilename(
-        vmime::word(std::string{"encrypted.asc"}));
-
-    auto encrypted_data_body = encrypted_data_part->getBody();
-    auto encrypted_data_content =
-        vmime::make_shared<vmime::stringContentHandler>(
-            encrypted_data.toStdString());
-    encrypted_data_body->setContents(encrypted_data_content);
+    SetPgpEncryptedBody(msg, encrypted_data);
 
     eml_data = QByteArray::fromStdString(
         msg->generate(vmime::lineLengthLimits::convenient));
@@ -352,71 +559,10 @@ auto EncryptEMLData(int channel, const QStringList& keys,
     // Content-Transfer-Encoding included; Content-Type is rewritten below.
     RemoveMovedContentFields(header);
 
-    auto content_type_header_field =
-        header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
-    content_type_header_field->setValue("multipart/encrypted");
-    content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("protocol",
-                                             "application/pgp-encrypted"));
+    SetPgpEncryptedBody(message, encrypted_data);
 
     // hide subject
     header->Subject()->setValue("...");
-
-    auto root_part_boundary = vmime::body::generateRandomBoundaryString();
-    content_type_header_field->setBoundary(root_part_boundary);
-
-    auto root_body_part = vmime::make_shared<vmime::bodyPart>();
-    auto control_info_part = vmime::make_shared<vmime::bodyPart>();
-    auto encrypted_data_part = vmime::make_shared<vmime::bodyPart>();
-
-    root_body_part->getBody()->appendPart(control_info_part);
-    root_body_part->getBody()->appendPart(encrypted_data_part);
-    root_body_part->getBody()->setPrologText(
-        "This is an OpenPGP/MIME encrypted message (RFC 4880 and 3156)");
-    message->setBody(root_body_part->getBody());
-
-    auto control_info_part_header = control_info_part->getHeader();
-    auto control_info_content_type_field =
-        control_info_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    control_info_content_type_field->setValue("application/pgp-encrypted");
-
-    auto control_info_part_content_desc_header_field =
-        control_info_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
-    control_info_part_content_desc_header_field->setValue(
-        "PGP/MIME version identification");
-
-    auto control_info_body = control_info_part->getBody();
-    auto control_info_content =
-        vmime::make_shared<vmime::stringContentHandler>("Version: 1");
-    control_info_body->setContents(control_info_content);
-
-    auto encrypted_data_part_header = encrypted_data_part->getHeader();
-    auto encrypted_data_content_type_field =
-        encrypted_data_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    encrypted_data_content_type_field->setValue("application/octet-stream");
-    encrypted_data_content_type_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("name", "encrypted.asc"));
-
-    auto encrypted_data_content_desc_header_field =
-        encrypted_data_part_header->getField(
-            vmime::fields::CONTENT_DESCRIPTION);
-    encrypted_data_content_desc_header_field->setValue(
-        "OpenPGP encrypted message");
-
-    auto encrypted_data_content_disp_header_field =
-        encrypted_data_part_header->getField<vmime::contentDispositionField>(
-            vmime::fields::CONTENT_DISPOSITION);
-    encrypted_data_content_disp_header_field->setValue("inline");
-    encrypted_data_content_disp_header_field->setFilename(
-        vmime::word(std::string{"encrypted.asc"}));
-
-    auto encrypted_data_body = encrypted_data_part->getBody();
-    auto encrypted_data_content =
-        vmime::make_shared<vmime::stringContentHandler>(
-            encrypted_data.toStdString());
-    encrypted_data_body->setContents(encrypted_data_content);
 
     eml_data = QByteArray::fromStdString(
         message->generate(vmime::lineLengthLimits::convenient));
@@ -499,107 +645,11 @@ auto SignPlainText(int channel, const QString& key,
     header->removeField(
         header->getField(vmime::fields::CONTENT_TRANSFER_ENCODING));
 
-    auto content_type_header_field =
-        header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
-    content_type_header_field->setValue("multipart/signed");
-    auto body_boundary = vmime::body::generateRandomBoundaryString();
-    content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("protocol",
-                                             "application/pgp-signature"));
-    content_type_header_field->setBoundary(body_boundary);
+    auto content_type_header_field = SetPgpSignedContentType(header);
 
-    auto root_body_part = vmime::make_shared<vmime::bodyPart>();
-    auto container_part = vmime::make_shared<vmime::bodyPart>();
-    auto mime_part = vmime::make_shared<vmime::bodyPart>();
-    auto public_key_part = vmime::make_shared<vmime::bodyPart>();
-    auto signature_part = vmime::make_shared<vmime::bodyPart>();
-
-    root_body_part->getBody()->appendPart(container_part);
-    root_body_part->getBody()->appendPart(signature_part);
-    root_body_part->getBody()->setPrologText(
-        "This is an OpenPGP/MIME signed message (RFC 4880 and 3156)");
-
-    msg->setBody(root_body_part->getBody());
-
-    auto container_boundary = vmime::body::generateRandomBoundaryString();
-    auto container_part_header = container_part->getHeader();
-    auto container_part_content_ttype_header_field =
-        container_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    container_part_content_ttype_header_field->setValue("multipart/mixed");
-    container_part_content_ttype_header_field->setBoundary(container_boundary);
-
-    auto container_part_body = container_part->getBody();
-
-    container_part_body->appendPart(mime_part);
-    container_part_body->appendPart(public_key_part);
-
-    auto public_key_part_header = public_key_part->getHeader();
-
-    auto public_key_name = QString("OpenPGP_0x%1.asc").arg(key.toUpper());
-    auto public_key_part_content_type_header_field =
-        public_key_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    public_key_part_content_type_header_field->setValue("application/pgp-keys");
-    public_key_part_content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("name",
-                                             public_key_name.toStdString()));
-
-    auto public_key_part_content_desc_header_field =
-        public_key_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
-    public_key_part_content_desc_header_field->setValue("OpenPGP public key");
-
-    auto public_key_part_content_trans_encode_field =
-        public_key_part_header->getField(
-            vmime::fields::CONTENT_TRANSFER_ENCODING);
-    public_key_part_content_trans_encode_field->setValue("quoted-printable");
-
-    auto public_key_part_content_disp_header_field =
-        public_key_part_header->getField<vmime::contentDispositionField>(
-            vmime::fields::CONTENT_DISPOSITION);
-    public_key_part_content_disp_header_field->setValue("attachment");
-    public_key_part_content_disp_header_field->setFilename(
-        vmime::word(public_key_name.toStdString()));
-
-    auto signature_part_header = signature_part->getHeader();
-
-    auto signature_part_content_type_header_field =
-        signature_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    signature_part_content_type_header_field->setValue(
-        "application/pgp-signature");
-    signature_part_content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("name", "OpenPGP_signature.asc"));
-
-    auto signature_part_content_desc_header_field =
-        signature_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
-    signature_part_content_desc_header_field->setValue(
-        "OpenPGP digital signature");
-
-    auto signature_part_content_disp_header_field =
-        signature_part_header->getField<vmime::contentDispositionField>(
-            vmime::fields::CONTENT_DISPOSITION);
-    signature_part_content_disp_header_field->setValue("attachment");
-    signature_part_content_disp_header_field->setFilename(
-        vmime::word(std::string{"OpenPGP_signature.asc"}));
-
-    auto public_key = QString::fromUtf8(
-        gf::sdk::PublicKey(GFModuleSdkContext(), channel, (key), true));
-    if (public_key.isEmpty()) {
-      eml_data = "Get Public Key of Sign Key Failed";
-      return kFAILED;
-    }
-
-    public_key.replace("\r\n", "\n");
-    public_key.replace("\n", "\r\n");
-
-    auto public_key_part_part_body = public_key_part->getBody();
-    auto public_key_part_body_content =
-        vmime::make_shared<vmime::stringContentHandler>();
-    public_key_part_body_content->setData(
-        public_key.toLatin1().toStdString(),
-        vmime::encoding(vmime::encodingTypes::QUOTED_PRINTABLE));
-    public_key_part_part_body->setContents(public_key_part_body_content);
+    PgpSignedParts parts;
+    if (!SetPgpSignedBody(channel, key, msg, parts, eml_data)) return kFAILED;
+    const auto& mime_part = parts.text;
 
     auto mime_part_header = mime_part->getHeader();
 
@@ -622,56 +672,8 @@ auto SignPlainText(int channel, const QString& key,
     mime_part_body_content->setData(body_data.toStdString());
     mime_part_part_body->setContents(mime_part_body_content);
 
-    auto container_raw_data = ToCrlf(QByteArray::fromStdString(
-        container_part->generate(vmime::lineLengthLimits::convenient)));
-
-    FLOG_DEBUG("mime raw data for signature: %1", Elide(container_raw_data));
-    FLOG_DEBUG("Signature Channel: %1, Sign Key: %2", channel, key);
-
-    // The SDK sets *ps = nullptr and returns non-zero when it cannot
-    // allocate the result, so both must be checked before the first
-    // dereference below -- not after it, as this used to.
-    auto in = GFBuf::Copy(GFModuleSdkContext(), container_raw_data);
-    auto key_ids = KeyIdArgs({key});
-    GFGpgResult r(GFModuleSdkContext());
-    if (GFGpgSign(GFModuleSdkContext(), channel, key_ids.Data(), key_ids.Size(),
-                  in.View(), 1, 1, r.Out()) != GF_GPG_OK) {
-      eml_data = SdkFailureText("Sign", r.ErrorString()).toUtf8();
-      return kFAILED;
-    }
-
-    auto signature = r.DataCopy();
-    auto hash_algo = r.HashAlgo();
-    err = r.Error();
-    capsule_id = r.CapsuleId();
-    auto gpg_error_string = r.ErrorString();
-
-    if (err != GF_GPG_ERR_NO_ERROR) {
-      eml_data = "Sign Failed: " + gpg_error_string.toUtf8();
-      return kGPG_FAILED;
-    }
-
-    FLOG_DEBUG("hash algo: %1, signature: %2", hash_algo, Elide(signature));
-    content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>(
-            "micalg",
-            QString("pgp-%1").arg(hash_algo.toLower()).toStdString()));
-
-    auto signature_part_body = signature_part->getBody();
-    auto signature_part_body_content =
-        vmime::make_shared<vmime::stringContentHandler>(
-            signature.toStdString());
-    signature_part_body->setContents(signature_part_body_content);
-
-    if (!FinishSignedMessage(QByteArray::fromStdString(msg->generate(
-                                 vmime::lineLengthLimits::convenient)),
-                             container_raw_data, eml_data)) {
-      return kEML_FAILED;
-    }
-
-    FLOG_DEBUG("eml data: %1", Elide(eml_data));
-
-    return kSUCCESS;
+    return SignPgpSignedBody(channel, key, msg, content_type_header_field,
+                             parts, eml_data, err, capsule_id);
 
   } catch (const vmime::exception& e) {
     eml_data = QByteArray("VMIME Error: ") + e.what();
@@ -733,110 +735,16 @@ auto SignEMLData(int channel, const QString& key,
     FLOG_DEBUG("Backup Content-Transfer-Encoding Header Data: %1",
                backup_content_trans_encode_header_field->generate());
 
-    auto content_type_header_field =
-        header->getField<vmime::contentTypeField>(vmime::fields::CONTENT_TYPE);
-    content_type_header_field->setValue("multipart/signed");
-    auto body_boundary = vmime::body::generateRandomBoundaryString();
-    content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("protocol",
-                                             "application/pgp-signature"));
-    content_type_header_field->setBoundary(body_boundary);
+    auto content_type_header_field = SetPgpSignedContentType(header);
 
     // update date field
     auto datetime_header_field = header->Date();
     datetime_header_field->setValue(vmime::datetime::now());
 
-    auto root_body_part = vmime::make_shared<vmime::bodyPart>();
-    auto container_part = vmime::make_shared<vmime::bodyPart>();
-    auto mime_part = vmime::make_shared<vmime::bodyPart>();
-    auto public_key_part = vmime::make_shared<vmime::bodyPart>();
-    auto signature_part = vmime::make_shared<vmime::bodyPart>();
-
-    root_body_part->getBody()->appendPart(container_part);
-    root_body_part->getBody()->appendPart(signature_part);
-    root_body_part->getBody()->setPrologText(
-        "This is an OpenPGP/MIME signed message (RFC 4880 and 3156)");
-    message->setBody(root_body_part->getBody());
-
-    auto container_boundary = vmime::body::generateRandomBoundaryString();
-    auto container_part_header = container_part->getHeader();
-    auto container_part_content_ttype_header_field =
-        container_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    container_part_content_ttype_header_field->setValue("multipart/mixed");
-    container_part_content_ttype_header_field->setBoundary(container_boundary);
-
-    auto container_part_body = container_part->getBody();
-
-    container_part_body->appendPart(mime_part);
-    container_part_body->appendPart(public_key_part);
-
-    auto public_key_part_header = public_key_part->getHeader();
-
-    auto public_key_name = QString("OpenPGP_0x%1.asc").arg(key.toUpper());
-    auto public_key_part_content_type_header_field =
-        public_key_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    public_key_part_content_type_header_field->setValue("application/pgp-keys");
-    public_key_part_content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("name",
-                                             public_key_name.toStdString()));
-
-    auto public_key_part_content_desc_header_field =
-        public_key_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
-    public_key_part_content_desc_header_field->setValue("OpenPGP public key");
-
-    auto public_key_part_content_trans_encode_field =
-        public_key_part_header->getField(
-            vmime::fields::CONTENT_TRANSFER_ENCODING);
-    public_key_part_content_trans_encode_field->setValue("quoted-printable");
-
-    auto public_key_part_content_disp_header_field =
-        public_key_part_header->getField<vmime::contentDispositionField>(
-            vmime::fields::CONTENT_DISPOSITION);
-    public_key_part_content_disp_header_field->setValue("attachment");
-    public_key_part_content_disp_header_field->setFilename(
-        vmime::word(public_key_name.toStdString()));
-
-    auto signature_part_header = signature_part->getHeader();
-
-    auto signature_part_content_type_header_field =
-        signature_part_header->getField<vmime::contentTypeField>(
-            vmime::fields::CONTENT_TYPE);
-    signature_part_content_type_header_field->setValue(
-        "application/pgp-signature");
-    signature_part_content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>("name", "OpenPGP_signature.asc"));
-
-    auto signature_part_content_desc_header_field =
-        signature_part_header->getField(vmime::fields::CONTENT_DESCRIPTION);
-    signature_part_content_desc_header_field->setValue(
-        "OpenPGP digital signature");
-
-    auto signature_part_content_disp_header_field =
-        signature_part_header->getField<vmime::contentDispositionField>(
-            vmime::fields::CONTENT_DISPOSITION);
-    signature_part_content_disp_header_field->setValue("attachment");
-    signature_part_content_disp_header_field->setFilename(
-        vmime::word(std::string{"OpenPGP_signature.asc"}));
-
-    auto public_key = QString::fromUtf8(
-        gf::sdk::PublicKey(GFModuleSdkContext(), channel, (key), true));
-    if (public_key.isEmpty()) {
-      eml_data = "Get Public Key of Sign Key Failed";
+    PgpSignedParts parts;
+    if (!SetPgpSignedBody(channel, key, message, parts, eml_data))
       return kFAILED;
-    }
-
-    public_key.replace("\r\n", "\n");
-    public_key.replace("\n", "\r\n");
-
-    auto public_key_part_part_body = public_key_part->getBody();
-    auto public_key_part_body_content =
-        vmime::make_shared<vmime::stringContentHandler>();
-    public_key_part_body_content->setData(
-        public_key.toLatin1().toStdString(),
-        vmime::encoding(vmime::encodingTypes::QUOTED_PRINTABLE));
-    public_key_part_part_body->setContents(public_key_part_body_content);
+    const auto& mime_part = parts.text;
 
     auto mime_part_header = mime_part->getHeader();
 
@@ -854,58 +762,8 @@ auto SignEMLData(int channel, const QString& key,
 
     mime_part->setBody(backup_body);
 
-    auto container_raw_data = QByteArray::fromStdString(
-        container_part->generate(vmime::lineLengthLimits::convenient));
-
-    container_raw_data = ToCrlf(container_raw_data);
-
-    FLOG_DEBUG("mime raw data for signature: %1", Elide(container_raw_data));
-    FLOG_DEBUG("Signature Channel: %1, Sign Key: %2", channel, key);
-
-    // The SDK sets *ps = nullptr and returns non-zero when it cannot
-    // allocate the result, so both must be checked before the first
-    // dereference below -- not after it, as this used to.
-    auto in = GFBuf::Copy(GFModuleSdkContext(), container_raw_data);
-    auto key_ids = KeyIdArgs({key});
-    GFGpgResult r(GFModuleSdkContext());
-    if (GFGpgSign(GFModuleSdkContext(), channel, key_ids.Data(), key_ids.Size(),
-                  in.View(), 1, 1, r.Out()) != GF_GPG_OK) {
-      eml_data = SdkFailureText("Sign", r.ErrorString()).toUtf8();
-      return kFAILED;
-    }
-
-    auto signature = r.DataCopy();
-    auto hash_algo = r.HashAlgo();
-    auto gpg_error_string = r.ErrorString();
-    err = r.Error();
-    capsule_id = r.CapsuleId();
-
-    if (err != GF_GPG_ERR_NO_ERROR) {
-      eml_data = "Sign Failed: " + gpg_error_string.toUtf8();
-      return kGPG_FAILED;
-    }
-
-    FLOG_DEBUG("hash algo: %1, signature: %2", hash_algo, Elide(signature));
-    content_type_header_field->appendParameter(
-        vmime::make_shared<vmime::parameter>(
-            "micalg",
-            QString("pgp-%1").arg(hash_algo.toLower()).toStdString()));
-
-    auto signature_part_body = signature_part->getBody();
-    auto signature_part_body_content =
-        vmime::make_shared<vmime::stringContentHandler>(
-            signature.toStdString());
-    signature_part_body->setContents(signature_part_body_content);
-
-    if (!FinishSignedMessage(QByteArray::fromStdString(message->generate(
-                                 vmime::lineLengthLimits::convenient)),
-                             container_raw_data, eml_data)) {
-      return kEML_FAILED;
-    }
-
-    FLOG_DEBUG("eml data: %1", Elide(eml_data));
-
-    return kSUCCESS;
+    return SignPgpSignedBody(channel, key, message, content_type_header_field,
+                             parts, eml_data, err, capsule_id);
 
   } catch (const vmime::exception& e) {
     eml_data = QByteArray("VMIME Error: ") + e.what();
@@ -983,12 +841,6 @@ auto ValidateSignedStructure(const QByteArray& data,
   auto content_type_value =
       Q_SC(content_type_field->getValue()->generate()).trimmed();
 
-  auto prm_protocol = content_type_field->findParameter("protocol");
-  if (!prm_protocol) {
-    error_string = "Cannot get 'protocol' from 'Content-Type'";
-    return kEML_FAILED;
-  }
-
   /*
    * OpenPGP signed messages are denoted by the "multipart/signed" content
    * type.
@@ -997,6 +849,12 @@ auto ValidateSignedStructure(const QByteArray& data,
     error_string =
         "OpenPGP signed messages are denoted by the 'multipart/signed' "
         "content type";
+    return kEML_FAILED;
+  }
+
+  auto prm_protocol = content_type_field->findParameter("protocol");
+  if (!prm_protocol) {
+    error_string = "Cannot get 'protocol' from 'Content-Type'";
     return kEML_FAILED;
   }
 
@@ -1396,12 +1254,6 @@ auto DecryptEMLData(int channel, const QByteArray& data,
   auto content_type_value =
       Q_SC(content_type_field->getValue()->generate()).trimmed();
 
-  auto prm_protocol = content_type_field->findParameter("protocol");
-  if (!prm_protocol) {
-    eml_data = "cannot get 'protocol' from 'Content-Type'";
-    return kEML_FAILED;
-  }
-
   /*
    * OpenPGP encrypted data is denoted by the "multipart/encrypted"
    * content type
@@ -1410,6 +1262,12 @@ auto DecryptEMLData(int channel, const QByteArray& data,
     eml_data =
         "OpenPGP encrypted data is denoted by the 'multipart/encrypted' "
         "content type";
+    return kEML_FAILED;
+  }
+
+  auto prm_protocol = content_type_field->findParameter("protocol");
+  if (!prm_protocol) {
+    eml_data = "cannot get 'protocol' from 'Content-Type'";
     return kEML_FAILED;
   }
 
@@ -1451,7 +1309,7 @@ auto DecryptEMLData(int channel, const QByteArray& data,
    * The multipart/encrypted body MUST consist of exactly two parts.
    */
   if (part_count != 2) {
-    eml_data = "The multipart/signed body MUST consist of exactly two parts";
+    eml_data = "The multipart/encrypted body MUST consist of exactly two parts";
     return kEML_FAILED;
   }
 
