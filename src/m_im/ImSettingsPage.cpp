@@ -32,6 +32,7 @@
 #include <QtWidgets>
 
 #include "GFModuleTr.h"
+#include "GFModuleWipe.h"
 #include "ImCodec.h"
 #include "ImToken.h"
 
@@ -315,15 +316,28 @@ void ImSettingsPage::set_fingerprint(const QString& fingerprint) {
                                                     : fingerprint);
 }
 
+// Read for every token decoded. Through the C calls, not CacheText() and
+// SetCacheText(): those pass the blob through QString copies nobody wipes.
+// The stored bytes are the same (the blob is UTF-8).
 auto ImBookPhrase() -> QString {
-  return ImCodec::DecodePhraseBlob(gf::sdk::CacheText(GFModuleSdkContext(),
-                                                      GF_STORE_SECURE_DURABLE,
-                                                      kPhraseKey)
-                                       .toUtf8());
+  auto* ctx = GFModuleSdkContext();
+  GFBufferRef raw = nullptr;
+  if (GFStorageCacheGet(ctx, GF_STORE_SECURE_DURABLE, kPhraseKey, &raw) != 0) {
+    return {};
+  }
+  auto blob = gf::sdk::TakeBytes(ctx, raw);
+  auto phrase = ImCodec::DecodePhraseBlob(blob);
+  gf::sdk::WipeIfDetached(blob);
+  return phrase;
 }
 
 void ImSetBookPhrase(const QString& phrase) {
-  gf::sdk::SetCacheText(GFModuleSdkContext(), GF_STORE_SECURE_DURABLE,
-                        kPhraseKey,
-                        QString::fromUtf8(ImCodec::EncodePhraseBlob(phrase)));
+  auto* ctx = GFModuleSdkContext();
+  auto blob = ImCodec::EncodePhraseBlob(phrase);
+  {
+    const gf::sdk::Bytes bytes(ctx, blob);
+    GFStorageCacheSet(ctx, GF_STORE_SECURE_DURABLE, kPhraseKey, bytes.view(),
+                      0);
+  }
+  gf::sdk::WipeIfDetached(blob);
 }

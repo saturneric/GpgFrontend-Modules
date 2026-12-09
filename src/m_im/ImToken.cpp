@@ -38,6 +38,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <initializer_list>
 #include <string_view>
 
 #include "GFModuleWipe.h"
@@ -609,6 +610,23 @@ auto Keystream(const std::array<unsigned char, 32>& master,
   return out;
 }
 
+// Wipes the byte arrays it names as it goes out of scope, early returns
+// included: book bytes and keystream slices are not left to the allocator.
+// One still shared (the cache's book) is only let go; its last holder wipes.
+class WipeOnExit {
+ public:
+  explicit WipeOnExit(std::initializer_list<QByteArray*> bytes)
+      : bytes_(bytes) {}
+  ~WipeOnExit() {
+    for (auto* b : bytes_) gf::sdk::WipeIfDetached(*b);
+  }
+  WipeOnExit(const WipeOnExit&) = delete;
+  auto operator=(const WipeOnExit&) -> WipeOnExit& = delete;
+
+ private:
+  QList<QByteArray*> bytes_;
+};
+
 // Keyed Fisher-Yates permutation P of [0, m) driven by 4 bytes per step.
 auto BuildPermutation(const QByteArray& material, int m) -> QList<int> {
   QList<int> p(m);
@@ -664,8 +682,10 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
     return {};
   }
 
-  const auto book = BookBytesFor(phrase.trimmed());
+  auto book = BookBytesFor(phrase.trimmed());
   if (book.isEmpty()) return {};  // the phrase's book could not be made
+  // Wiped here should the cache let go of it meanwhile.
+  const WipeOnExit wipe_book({&book});
 
   const QByteArray seed = RandomBytes(kSeedLen);
   if (seed.size() != kSeedLen) return {};
@@ -674,8 +694,9 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   if (!DeriveMaster(book, seed, master)) return {};
 
   // Read the tag and jitter first; they fix the padded frame length m.
-  const QByteArray prefix = Keystream(master, seed, kPrefixLen);
-  const QByteArray tag = prefix.left(kTagLen);
+  QByteArray prefix = Keystream(master, seed, kPrefixLen);
+  QByteArray tag = prefix.left(kTagLen);
+  const WipeOnExit wipe_prefix({&prefix, &tag});
   const quint32 jitter = ReadU32BE(prefix, kTagLen);
 
   // Length: pad by a keystream-chosen 30-50% of the content, then snap the
@@ -714,14 +735,15 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
     inner.append(pad);
   }
 
-  const QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
-  const QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
-  const QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
+  QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
+  QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
+  QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
   sodium_memzero(master.data(), master.size());
 
   QByteArray t(m, Qt::Uninitialized);
+  const WipeOnExit wipe_stream({&stream, &perm_material, &xor_ks, &t});
   for (int i = 0; i < m; ++i) {
-    t[i] = static_cast<char>(inner[i] ^ xor_ks[i]);
+    t[i] = static_cast<char>(inner[i] ^ xor_ks.at(i));
   }
 
   const QList<int> p = BuildPermutation(perm_material, m);
@@ -750,24 +772,28 @@ auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
   const QByteArray cipher = wire.mid(kSeedLen);
   const int m = static_cast<int>(cipher.size());
 
-  const auto book = BookBytesFor(phrase.trimmed());
+  auto book = BookBytesFor(phrase.trimmed());
   if (book.isEmpty()) return r;
+  // Wiped here should the cache let go of it meanwhile.
+  const WipeOnExit wipe_book({&book});
   std::array<unsigned char, 32> master{};
   if (!DeriveMaster(book, seed, master)) return r;
 
-  const QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
+  QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
   sodium_memzero(master.data(), master.size());
-  const QByteArray tag_expected = stream.left(kTagLen);
-  const QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
-  const QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
+  QByteArray tag_expected = stream.left(kTagLen);
+  QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
+  QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
 
   const QList<int> p = BuildPermutation(perm_material, m);
   QByteArray t(m, Qt::Uninitialized);
+  const WipeOnExit wipe_stream(
+      {&stream, &tag_expected, &perm_material, &xor_ks, &t});
   for (int i = 0; i < m; ++i) t[p[i]] = cipher[i];
 
   QByteArray inner(m, Qt::Uninitialized);
   for (int i = 0; i < m; ++i) {
-    inner[i] = static_cast<char>(t[i] ^ xor_ks[i]);
+    inner[i] = static_cast<char>(t[i] ^ xor_ks.at(i));
   }
 
   // Recognition: the leading bytes must equal the secret, book-derived tag.

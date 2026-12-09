@@ -34,6 +34,7 @@
 #include <QJsonObject>
 
 #include "GFModuleTr.h"
+#include "GFModuleWipe.h"
 #include "ImToken.h"
 
 using namespace Qt::StringLiterals;
@@ -147,15 +148,26 @@ auto EncodeOutput(const QByteArray& pgp, const QString& phrase) -> Answer {
   return a;
 }
 
+// The phrase is the book's only secret: each copy made on the way is wiped
+// where this holds it alone (WipeIfDetached()).
 auto EncodePhraseBlob(const QString& phrase) -> QByteArray {
+  auto text = phrase.trimmed();
+  auto utf8 = text.toUtf8();
   QByteArray blob(1, kPhraseBlobVersion);
-  blob.append(phrase.trimmed().toUtf8());
+  blob.append(utf8);
+  gf::sdk::WipeIfDetached(utf8);
+  gf::sdk::WipeIfDetached(text);
   return blob;
 }
 
 auto DecodePhraseBlob(const QByteArray& blob) -> QString {
   if (blob.isEmpty() || blob.at(0) != kPhraseBlobVersion) return {};
-  return QString::fromUtf8(blob.mid(1)).trimmed();
+  auto utf8 = blob.mid(1);
+  auto text = QString::fromUtf8(utf8);
+  gf::sdk::WipeIfDetached(utf8);
+  auto phrase = text.trimmed();
+  gf::sdk::WipeIfDetached(text);
+  return phrase;
 }
 
 }  // namespace ImCodec
