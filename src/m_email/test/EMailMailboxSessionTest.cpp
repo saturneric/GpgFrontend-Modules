@@ -812,8 +812,6 @@ TEST_F(EMailMailboxSessionTest, TheUsersDownloadComesBeforeTheChecks) {
       WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kBAD; }));
 }
 
-// A verdict belongs to one UID in one UIDVALIDITY: when the folder's
-// UIDVALIDITY changes, the message is checked again.
 // A verdict belongs to the message, not to its number: the server numbering
 // its folder anew does not cost a second download.
 TEST_F(EMailMailboxSessionTest,

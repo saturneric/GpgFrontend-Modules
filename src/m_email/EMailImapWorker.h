@@ -385,10 +385,10 @@ class EMailImapWorker : public QObject {
   /**
    * @brief Put a just-sent message in the account's Sent folder.
    *
-   * The ONE operation in this class that writes to a mailbox, and the only
-   * reason the read-only invariant below has an exception. It runs after the
-   * message has already been accepted over SMTP, so nothing it does or fails
-   * to do changes whether the message was sent.
+   * One of the writes listed in the class comment, each an exception to the
+   * read-only invariant. It runs after the message has already been accepted
+   * over SMTP, so nothing it does or fails to do changes whether the message
+   * was sent.
    *
    * Checks before it writes: a server that filed its own copy -- Gmail does,
    * most do not -- must not end up with two. That check needs a Message-ID, so

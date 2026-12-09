@@ -493,8 +493,10 @@ auto GetEMLMetaData(vmime::shared_ptr<vmime::message>& message,
 }
 namespace {
 
-// Windows refuses these as filenames whatever extension follows, and a file
-// named after one can be a nuisance on other systems too.
+/// How much of a subject becomes a file name. Long enough to tell two messages
+/// apart, short enough that the dialog shows the whole thing.
+constexpr int kSuggestedNameLength = 60;
+
 /// Extensions this program will hand to the desktop to open.
 ///
 /// Documents, images, audio, video and plain text: file types whose registered
@@ -502,10 +504,6 @@ namespace {
 /// an installer or an archive -- an archive because what comes out of it is
 /// unknown until it is out, and by then nobody has been asked anything. See
 /// IsSafeToOpenAttachment for why this is an allow-list and not a blocklist.
-/// How much of a subject becomes a file name. Long enough to tell two messages
-/// apart, short enough that the dialog shows the whole thing.
-constexpr int kSuggestedNameLength = 60;
-
 const QStringList kOpenableExtensions = {
     // documents
     "pdf", "txt", "text", "log", "md", "markdown", "csv", "tsv", "rtf", "odt",
@@ -521,6 +519,8 @@ const QStringList kOpenableExtensions = {
     // stranger's code.
     "json", "xml", "yaml", "yml", "ini", "conf", "eml", "ics", "vcf"};
 
+// Windows refuses these as filenames whatever extension follows, and a file
+// named after one can be a nuisance on other systems too.
 const QStringList kReservedDeviceNames = {
     "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
     "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
@@ -3049,8 +3049,9 @@ auto StripPreviousSignature(const vmime::shared_ptr<vmime::message>& message)
   // signature exposes the container holding the previous signer's key, and
   // collapsing that container exposes the signature under it.
   //
-  // Bounded so that a message built to nest forever cannot spin here. Eight
-  // layers is four re-signs deep, well past anything that arrives by accident.
+  // Bounded so that a message built to nest forever cannot spin here. Sixteen
+  // layers is eight re-signs deep, well past anything that arrives by
+  // accident.
   constexpr int kMaxLayers = 16;
 
   bool changed = false;

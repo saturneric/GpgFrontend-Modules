@@ -316,7 +316,9 @@ auto ExtractParts(const vmime::shared_ptr<vmime::message>& message,
  * from outside.
  *
  * @param message parsed message
- * @param raw the ORIGINAL bytes @p message was parsed from; offsets index it
+ * @param raw the ORIGINAL bytes @p message was parsed from; offsets index
+ *            it. Not read here: the offsets come from the parse itself, so
+ *            this names the bytes they refer to rather than supplying them
  * @param root receives the tree
  * @param regions receives one entry per multipart/signed subtree, outermost
  *                first, each with a stable region_id
