@@ -146,4 +146,17 @@ void SetKdfCostForTesting(KdfCost cost);
 /// in its place.
 void FailBookDerivationForTesting(bool fail);
 
+/**
+ * @brief Where the token code reports a failure.
+ *
+ * This code is free of any SDK symbol so it can be linked into a plain test
+ * binary, so the module's logger is handed in instead: the module points the
+ * sink at it on activation, and the tests leave the default, which drops the
+ * message. Sizes and reasons only, never a phrase or message content.
+ */
+using LogFn = void (*)(const QString&);
+
+/// Points the sink at @p fn. Passing nullptr restores the default.
+void SetLogSink(LogFn fn);
+
 }  // namespace ImToken

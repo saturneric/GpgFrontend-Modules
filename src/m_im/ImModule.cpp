@@ -36,6 +36,7 @@
 #include "GFModuleTr.h"
 #include "ImCodec.h"
 #include "ImSettingsPage.h"
+#include "ImToken.h"
 
 /**
  * @file ImModule.cpp
@@ -247,6 +248,8 @@ auto EncryptSignIm::State(const gf::cmd::CommandContext&) -> uint32_t {
 }
 
 auto OnActivate() -> GFResult {
+  ImToken::SetLogSink([](const QString& m) { MLogWarn(m); });
+
   // Registered untranslated: the Host translates presentation when shown.
   const bool settings = gf::ui::RegisterNativeWidget<ImSettingsPage>(
       "settings",

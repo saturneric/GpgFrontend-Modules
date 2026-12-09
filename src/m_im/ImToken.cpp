@@ -31,7 +31,6 @@
 #include <sodium.h>
 
 #include <QCryptographicHash>
-#include <QDebug>
 #include <QHash>
 #include <QList>
 #include <QMutex>
@@ -54,6 +53,13 @@ namespace ImToken {
 
 namespace {
 
+std::atomic<LogFn> g_log_sink{nullptr};
+
+/// Reports one failure through the current sink.
+void Log(const QString& message) {
+  if (auto* const fn = g_log_sink.load()) fn(message);
+}
+
 auto EnsureSodiumInit() -> bool {
   static const bool kReady = sodium_init() >= 0;
   return kReady;
@@ -68,6 +74,8 @@ auto RandomBytes(int n) -> QByteArray {
 }
 
 }  // namespace
+
+void SetLogSink(LogFn fn) { g_log_sink.store(fn); }
 
 namespace {
 
@@ -332,7 +340,7 @@ auto DeriveBookSeed(const QString& phrase, BookSeed& seed) -> bool {
                                crypto_pwhash_ALG_ARGON2ID13);
   sodium_memzero(pw.data(), static_cast<size_t>(pw.size()));
   if (rc != 0) {
-    qWarning() << "argon2id derivation for instant-messaging book failed";
+    Log(u"argon2id derivation for instant-messaging book failed"_s);
     return false;
   }
   return true;
@@ -647,8 +655,8 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   // check MaxPayloadBytes() first so they can say something useful about it;
   // this is the invariant guard for everyone else.
   if (pgp.size() > kMaxPayloadBytes) {
-    qWarning() << "instant-messaging payload too long:" << pgp.size()
-               << "limit:" << kMaxPayloadBytes;
+    Log(u"instant-messaging payload too long: %1 limit: %2"_s.arg(pgp.size())
+            .arg(kMaxPayloadBytes));
     return {};
   }
 
@@ -681,7 +689,7 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   // static_assert. Kept so a future change to the padding or the ladder cannot
   // quietly start emitting tokens Decode() refuses.
   if (kSeedLen + m > kMaxWireBytes) {
-    qWarning() << "instant-messaging frame exceeds the wire budget:" << m;
+    Log(u"instant-messaging frame exceeds the wire budget: %1"_s.arg(m));
     sodium_memzero(master.data(), master.size());
     return {};
   }
@@ -791,7 +799,7 @@ auto GeneratePhrase() -> QString {
   while (out.size() < kPhraseLen) {
     const auto bytes = RandomBytes(static_cast<int>(kPhraseLen - out.size()));
     if (bytes.isEmpty()) {
-      qWarning() << "csprng unavailable, cannot generate a book phrase";
+      Log(u"csprng unavailable, cannot generate a book phrase"_s);
       return {};
     }
 
