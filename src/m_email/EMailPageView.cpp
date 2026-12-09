@@ -2168,14 +2168,11 @@ auto EMailPageView::show_rendered_body(const EMailPart* body) -> bool {
   };
   collect(tree_root_);
 
-  // Decoded by the part's own charset: the formatted view shows the words
-  // the sender wrote, where the source view shows the octets.
-  const auto charset = body->charset.toUtf8();
-  QStringDecoder decoder(charset.constData());
-  if (charset.isEmpty() || !decoder.isValid()) {
-    decoder = QStringDecoder(QStringConverter::Utf8);
-  }
-  const QString text = decoder.decode(body->data);
+  // Decoded by the part's own charset, through the same conversion the
+  // source view and ExtractParts use: the formatted view shows the words the
+  // sender wrote, where the source view shows the octets.
+  const auto text =
+      QString::fromUtf8(TextPartToUtf8(body->data, body->charset));
   return html_view_.Load(text, parts) == gf::ui::HtmlViewStatus::kOK;
 }
 
