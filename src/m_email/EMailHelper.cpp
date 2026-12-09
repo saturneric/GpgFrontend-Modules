@@ -505,10 +505,15 @@ constexpr int kSuggestedNameLength = 60;
 /// an installer or an archive -- an archive because what comes out of it is
 /// unknown until it is out, and by then nobody has been asked anything. See
 /// IsSafeToOpenAttachment for why this is an allow-list and not a blocklist.
+///
+/// No "doc", "xls" or "ppt": those carry VBA macros, and a file written here
+/// has no mark of where it came from (Windows' Mark of the Web), so Office
+/// treats it as the user's own: no Protected View, and one "Enable Content"
+/// click runs the sender's macros. The x-formats cannot carry them.
 const QStringList kOpenableExtensions = {
     // documents
     "pdf", "txt", "text", "log", "md", "markdown", "csv", "tsv", "rtf", "odt",
-    "ods", "odp", "odg", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub",
+    "ods", "odp", "odg", "docx", "xlsx", "pptx", "epub",
     // images
     "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "avif",
     "ico",
