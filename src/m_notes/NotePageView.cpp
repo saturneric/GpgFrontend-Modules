@@ -272,8 +272,8 @@ void NotePageView::build_ui() {
 
   // Open: a slim header and the editor page. On the left, whether the note
   // is saved; on the right, the status button: whether the note is
-  // encrypted, and for whom, with a menu that says what that means and what
-  // to do next. Anything else worth saying goes there too.
+  // encrypted, and for whom, with a menu of who can read it. Anything else
+  // worth saying goes there too.
   auto* open = new QWidget();
   auto* o = new QVBoxLayout(open);
   o->setContentsMargins(0, 0, 0, 0);
@@ -551,31 +551,20 @@ void NotePageView::refresh_strip() {
   status_button_->setToolTip(u"<qt>%1<br><br>%2</qt>"_s.arg(
       text.toHtmlEscaped(), hint.toHtmlEscaped().replace(u"\n"_s, u"<br>"_s)));
   status_button_->setIcon(QIcon(icon));
+  // Nothing to look up about a note that is not encrypted: then the button
+  // is only a label.
+  status_button_->setMenu(revision.exists ? status_menu_ : nullptr);
   auto pal = status_button_->palette();
   pal.setColor(QPalette::ButtonText, colour);
   status_button_->setPalette(pal);
 }
 
 void NotePageView::rebuild_status_menu() {
-  // Actions only, as the e-mail view's menu: what the state means is the
-  // button's tooltip.
+  // What can be looked up about the state, as the e-mail view's menu: what
+  // it means is the button's tooltip, and Encrypt and Decrypt are the
+  // Host's, in the Operations menu and the toolbar, which act on this tab.
   status_menu_->clear();
   const auto revision = persistence_.Revision();
-  const bool outdated = revision.exists && !persistence_.RevisionCurrent();
-  const bool selection_changed = revision.exists && checked_.has_value() &&
-                                 !(*checked_ == revision.readers);
-
-  QString encrypt_text = GTrC::tr("Encrypt...");
-  if (outdated) {
-    encrypt_text = GTrC::tr("Update Encryption");
-  } else if (selection_changed) {
-    encrypt_text = GTrC::tr("Encrypt for the Checked Keys");
-  } else if (revision.exists) {
-    encrypt_text = GTrC::tr("Encrypt Again");
-  }
-  auto* encrypt_action = status_menu_->addAction(encrypt_text);
-  encrypt_action->setEnabled(!encrypting_);
-  connect(encrypt_action, &QAction::triggered, this, [this] { encrypt(); });
   if (!revision.exists) return;
 
   // Who can read the encrypted version: the snapshot's readers, not what
@@ -588,12 +577,6 @@ void NotePageView::rebuild_status_menu() {
     connect(readers->addAction(GTrC::tr("Check These Keys in the Key ToolBox")),
             &QAction::triggered, this, [this] { restore_checked_keys(); });
   }
-  status_menu_->addSeparator();
-  auto* remove = status_menu_->addAction(GTrC::tr("Remove Encryption"));
-  remove->setToolTip(GTrC::tr(
-      "Remove encryption from this note. Keep the current text and save as "
-      ".textpack."));
-  connect(remove, &QAction::triggered, this, [this] { remove_encryption(); });
 }
 
 void NotePageView::notice(const QString& text, bool warning, bool sticky,
