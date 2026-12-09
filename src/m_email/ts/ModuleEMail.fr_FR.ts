@@ -963,6 +963,11 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>Connection</source>
         <translation type="vanished">Connexion</translation>
     </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>Je connais %1 et il appartient à mon fournisseur de messagerie</translation>
+    </message>
 </context>
 <context>
     <name>EMailFolderTree</name>

@@ -963,6 +963,11 @@ SHA-256: %2
         <source>Connection</source>
         <translation type="vanished">連線</translation>
     </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>我認識 %1，它屬於我的郵件服務商</translation>
+    </message>
 </context>
 <context>
     <name>EMailFolderTree</name>

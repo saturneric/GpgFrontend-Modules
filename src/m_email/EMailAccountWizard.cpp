@@ -388,6 +388,23 @@ void EMailAccountWizard::build_servers_page() {
   servers_region_->addWidget(summary_view_);
   servers_region_->addWidget(edit_view_);
   body->addWidget(servers_region_);
+
+  // RFC 6186 section 6: a server in another domain, from a DNS answer
+  // nothing authenticated, is recognised by the user before the connection
+  // check sends it the password.
+  confirm_row_ = new QWidget(servers_page_);
+  auto* confirm_layout = new QHBoxLayout(confirm_row_);
+  confirm_layout->setContentsMargins(0, 0, 0, 0);
+  confirm_layout->setSpacing(6);
+  confirm_servers_ = new QCheckBox(confirm_row_);
+  confirm_layout->addWidget(confirm_servers_, 0, Qt::AlignTop);
+  confirm_servers_text_ =
+      new CheckText(QString(), confirm_servers_, confirm_row_);
+  confirm_layout->addWidget(confirm_servers_text_, 1);
+  confirm_row_->hide();
+  body->addWidget(confirm_row_);
+  connect(confirm_servers_, &QCheckBox::toggled, servers_page_,
+          &EMailWizardPage::Recheck);
   body->addStretch(1);
   show_server_fields(false);
 
@@ -630,6 +647,9 @@ auto EMailAccountWizard::state() const -> MailSetupState {
   s.smtp_check = smtp_result_.state;
   s.accept_unverified =
       accept_unverified_ != nullptr && accept_unverified_->isChecked();
+  s.suggestion = suggestion_;
+  s.servers_confirmed =
+      confirm_servers_ != nullptr && confirm_servers_->isChecked();
   return s;
 }
 
@@ -796,6 +816,18 @@ void EMailAccountWizard::refresh_servers() {
         EMailServerSummary(account.smtp.host, account.smtp.tls, false));
   }
   summary_rows_->AddRow(tr("Source"), source_text());
+
+  // Asked again whenever the servers to recognise change.
+  const auto to_confirm = MailServersToConfirm(account, suggestion_);
+  if (confirm_row_ != nullptr && to_confirm != confirm_for_) {
+    confirm_for_ = to_confirm;
+    confirm_servers_->setChecked(false);
+    const auto text = tr("I know %1 and it belongs to my mail provider")
+                          .arg(to_confirm.join(", "));
+    confirm_servers_text_->setText(text);
+    confirm_servers_->setAccessibleName(text);
+  }
+  if (confirm_row_ != nullptr) confirm_row_->setVisible(!to_confirm.isEmpty());
 
   for (const bool imap : {true, false}) {
     auto& f = fields(imap);

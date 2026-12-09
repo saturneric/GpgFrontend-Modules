@@ -370,6 +370,22 @@ auto MailPinCarriesOver(const QString& trusted_host, const QString& other_host,
          host.compare(other_host.trimmed(), Qt::CaseInsensitive) == 0;
 }
 
+auto MailServersToConfirm(const MailAccountConfig& account,
+                          const MailServerSuggestion& suggestion)
+    -> QStringList {
+  QStringList hosts;
+  const auto add = [&hosts](bool enabled, const QString& host,
+                            const MailServerChoice& choice) {
+    if (!enabled || choice.source != MailServerSource::kDNS_ELSEWHERE) return;
+    const auto used = host.trimmed();
+    if (used.compare(choice.host, Qt::CaseInsensitive) != 0) return;
+    if (!hosts.contains(used, Qt::CaseInsensitive)) hosts << used;
+  };
+  add(account.imap.enabled, account.imap.host, suggestion.imap);
+  add(account.smtp.enabled, account.smtp.host, suggestion.smtp);
+  return hosts;
+}
+
 auto MailSetupChecksPassed(const MailSetupState& state) -> bool {
   const auto& account = state.account;
   if (!account.imap.enabled && !account.smtp.enabled) return false;
@@ -397,9 +413,13 @@ auto MailSetupCanAdvance(MailSetupStep step, const MailSetupState& state)
              !has(MailAccountProblem::kBAD_ADDRESS) &&
              !has(MailAccountProblem::kDUPLICATE_ADDRESS);
     case MailSetupStep::kSERVERS:
+      // A server in another domain, from an unauthenticated DNS answer, is
+      // recognised by the user before the check sends it the password.
       return !has(MailAccountProblem::kRECEIVE_WITHOUT_SERVER) &&
              !has(MailAccountProblem::kSEND_WITHOUT_SERVER) &&
-             !has(MailAccountProblem::kNOTHING_ENABLED);
+             !has(MailAccountProblem::kNOTHING_ENABLED) &&
+             (state.servers_confirmed ||
+              MailServersToConfirm(state.account, state.suggestion).isEmpty());
     case MailSetupStep::kCHECK: {
       // Never while a test is still running: what it finds is what the review
       // step reports.

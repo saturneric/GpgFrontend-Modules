@@ -963,6 +963,11 @@ Vuoi fidarti di questo esatto certificato per questo account? Qualsiasi altro ce
         <source>Connection</source>
         <translation type="vanished">Connessione</translation>
     </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>Conosco %1 e appartiene al mio provider di posta</translation>
+    </message>
 </context>
 <context>
     <name>EMailFolderTree</name>

@@ -959,6 +959,11 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <source>Connection</source>
         <translation type="vanished">Bağlantı</translation>
     </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>%1 adresini tanıyorum ve e-posta sağlayıcıma ait</translation>
+    </message>
 </context>
 <context>
     <name>EMailFolderTree</name>

@@ -830,6 +830,11 @@ Its stored password is forgotten as well. This cannot be undone once you press O
         <source>Connecting...</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EMailFolderTree</name>

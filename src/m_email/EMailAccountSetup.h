@@ -30,6 +30,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <cstdint>
 #include <optional>
 
@@ -258,7 +259,25 @@ struct MailSetupState {
   MailCheckState smtp_check{MailCheckState::kNOT_RUN};
   /// The user chose to add the account without a working connection.
   bool accept_unverified{false};
+  /// What the servers were suggested from, for the ones in another domain
+  /// the user has to recognise first (MailServersToConfirm()).
+  MailServerSuggestion suggestion;
+  /// The user recognised those servers as their provider's.
+  bool servers_confirmed{false};
 };
+
+/**
+ * @brief The servers of @p account that @p suggestion found in DNS outside
+ * the mail domain (kDNS_ELSEWHERE), for the directions it is used for.
+ *
+ * Nothing authenticated that answer, and the connection check sends the
+ * password to these hosts, so the servers step is not left until the user
+ * says they recognise them. A host the user typed in place of one is not
+ * among them.
+ */
+auto MailServersToConfirm(const MailAccountConfig& account,
+                          const MailServerSuggestion& suggestion)
+    -> QStringList;
 
 /// Whether every enabled transport connected.
 auto MailSetupChecksPassed(const MailSetupState& state) -> bool;

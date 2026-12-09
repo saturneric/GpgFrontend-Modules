@@ -963,6 +963,11 @@ Diesem genauen Zertifikat für dieses Konto vertrauen? Jedes andere Zertifikat, 
         <source>Connection</source>
         <translation type="vanished">Verbindung</translation>
     </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>Ich kenne %1 und es gehört zu meinem E-Mail-Anbieter</translation>
+    </message>
 </context>
 <context>
     <name>EMailFolderTree</name>

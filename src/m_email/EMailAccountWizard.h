@@ -164,6 +164,13 @@ class EMailAccountWizard : public EMailWizard {
   ServerFields imap_fields_;
   ServerFields smtp_fields_;
   QFormLayout* usernames_form_{};
+  /// Shown for servers found in DNS in another domain: the user says they
+  /// recognise them before the check sends them the password.
+  QWidget* confirm_row_{};
+  QCheckBox* confirm_servers_{};
+  QLabel* confirm_servers_text_{};
+  /// The servers the box is about; asked again when they change.
+  QStringList confirm_for_;
 
   CheckRow imap_row_;
   CheckRow smtp_row_;
