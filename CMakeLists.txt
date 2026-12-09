@@ -47,6 +47,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # module so every module can hang a test target off the one switch.
 option(GPGFRONTEND_MODULES_BUILD_TESTS "Build unit tests for modules" OFF)
 
+# Found once for every module's tests. Asked for explicitly, so a missing
+# GoogleTest stops the configure rather than leaving the tests out quietly.
+if(GPGFRONTEND_MODULES_BUILD_TESTS AND NOT TARGET GTest::gtest)
+  find_package(GTest REQUIRED)
+endif()
+
 # The QtWebEngine HTML renderer (m_web_engine). Off by default: it brings
 # Chromium into the package, and without it an HTML message is shown as its
 # source, as it always was. On, it requires Qt WebEngine.

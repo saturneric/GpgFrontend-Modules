@@ -30,15 +30,6 @@
 # binary with nothing but Qt Core and vmime behind it. That is the whole reason
 # the split exists; keep it that way, or this target stops linking.
 
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping e-mail module tests")
-  return()
-endif()
-
 add_executable(gf_mod_email_test
   EMailMimeTest.cpp
   # The fuzz harness itself, replayed over the corpus. See

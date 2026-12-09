@@ -29,15 +29,6 @@
 # so it compiles straight into a plain gtest binary with nothing but Qt Core
 # behind it. Keep it that way, or this target stops linking.
 
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping key server sync module tests")
-  return()
-endif()
-
 add_executable(gf_mod_key_server_sync_test
   KeyServerBatchLogicTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerBatchLogic.cpp)

@@ -28,15 +28,6 @@
 # so they compile straight into a plain gtest binary with Qt Core and
 # libsodium behind them. Keep it that way, or this target stops linking.
 
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping instant messaging module tests")
-  return()
-endif()
-
 add_executable(gf_mod_im_test
   ImTokenTest.cpp
   ImCodecTest.cpp
