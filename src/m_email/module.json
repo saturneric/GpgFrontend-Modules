@@ -8,6 +8,7 @@
     "gpg",
     "html.view",
     "network",
+    "pgp",
     "storage",
     "ui",
     "ui.custom"

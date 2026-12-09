@@ -2129,6 +2129,145 @@ TEST(EMailMimeTest, OnlyTheSendersOneAutocryptKeyIsOffered) {
   EXPECT_FALSE(FindAutocryptKey(twice, "alice@x.org").has_value());
 }
 
+namespace {
+
+/// One packet as the Host's inspector frames it: tag, wire octets and the
+/// length of their header.
+auto InspectedPacket(int tag, const QByteArray& wire, int header_length)
+    -> QJsonObject {
+  return {{"tag", tag},
+          {"headerLength", header_length},
+          {"bodyLength", wire.size() - header_length},
+          {"raw", QString::fromLatin1(wire.toHex())},
+          {"rawTruncated", false},
+          {"error", QJsonValue::Null}};
+}
+
+/// A User ID packet holding @p uid.
+auto UidPacket(const QByteArray& uid) -> QJsonObject {
+  QByteArray wire;
+  wire.append(static_cast<char>(0xCD));
+  wire.append(static_cast<char>(uid.size()));
+  wire.append(uid);
+  return InspectedPacket(13, wire, 2);
+}
+
+/// The primary key of the sample version 4 key of RFC 9580, appendix A.
+auto V4KeyPacket() -> QJsonObject {
+  return InspectedPacket(
+      6,
+      QByteArray::fromHex("c6330453f35f0b16092b06010401da470f010107403f098994bd"
+                          "d916ed4053197934e4a87c80733a1280d62f8010992e43ee3b24"
+                          "06"),
+      2);
+}
+
+/// The primary key of the sample version 6 certificate of RFC 9580.
+auto V6KeyPacket() -> QJsonObject {
+  return InspectedPacket(
+      6,
+      QByteArray::fromHex("c62a0663877fe31b00000020f94da7bb48d60a61e567706a6587"
+                          "d0331999bb9d891a08242ead84543df895a3"),
+      2);
+}
+
+auto Inspected(const QList<QJsonObject>& packets) -> QJsonObject {
+  QJsonArray array;
+  for (const auto& packet : packets) array.append(packet);
+  return {{"format", "binary"},
+          {"errors", QJsonArray{}},
+          {"blocks", QJsonArray{QJsonObject{{"kind", "certificate"},
+                                            {"offset", 0},
+                                            {"error", QJsonValue::Null},
+                                            {"packets", array}}}}};
+}
+
+constexpr auto kV4Fingerprint = "C959BDBAFA32A2F89A153B678CFDE12197965A9A";
+
+}  // namespace
+
+// One certificate whose User IDs all name the sender: offered, and imported
+// by its fingerprint alone.
+TEST(EMailMimeTest, TheSendersOwnAutocryptCertificateIsFound) {
+  const auto signature = InspectedPacket(2, QByteArray::fromHex("c2020000"), 2);
+  EXPECT_EQ(AutocryptCertificate(
+                Inspected({V4KeyPacket(), UidPacket("Alice <alice@x.org>"),
+                           signature, UidPacket("alice@x.org"), signature}),
+                "Alice@x.org"),
+            QString(kV4Fingerprint));
+  EXPECT_EQ(AutocryptCertificate(
+                Inspected({V6KeyPacket(), UidPacket("<alice@x.org>")}),
+                "alice@x.org"),
+            QString("CB186C4F0609A697E4D52DFA6C722B0C1F1E27C18A56708F6525EC2"
+                    "7BAD9ACC9"));
+}
+
+// What a forged header could carry beside the sender's key is not imported
+// with it: the whole offer is withdrawn.
+TEST(EMailMimeTest, AnAutocryptKeyForAnyoneElseIsNotOffered) {
+  const auto alice = UidPacket("Alice <alice@x.org>");
+  // Another address, alone or beside the sender's.
+  EXPECT_TRUE(AutocryptCertificate(
+                  Inspected({V4KeyPacket(), UidPacket("Bank <bank@y.org>")}),
+                  "alice@x.org")
+                  .isEmpty());
+  EXPECT_TRUE(AutocryptCertificate(Inspected({V4KeyPacket(), alice,
+                                              UidPacket("Boss <boss@z.org>")}),
+                                   "alice@x.org")
+                  .isEmpty());
+  // A second certificate.
+  EXPECT_TRUE(AutocryptCertificate(
+                  Inspected({V4KeyPacket(), alice, V6KeyPacket(), alice}),
+                  "alice@x.org")
+                  .isEmpty());
+  // No User ID, or not starting with a primary key.
+  EXPECT_TRUE(AutocryptCertificate(Inspected({V4KeyPacket()}), "alice@x.org")
+                  .isEmpty());
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({alice, V4KeyPacket()}), "alice@x.org")
+          .isEmpty());
+  // Anything secret.
+  auto secret = V4KeyPacket();
+  secret.insert("tag", 5);
+  EXPECT_TRUE(AutocryptCertificate(Inspected({secret, alice}), "alice@x.org")
+                  .isEmpty());
+  // Framing the inspector could not finish, or cut short.
+  auto cut = V4KeyPacket();
+  cut.insert("rawTruncated", true);
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({cut, alice}), "alice@x.org").isEmpty());
+  auto broken = Inspected({V4KeyPacket(), alice});
+  broken.insert("errors", QJsonArray{"trailing bytes"});
+  EXPECT_TRUE(AutocryptCertificate(broken, "alice@x.org").isEmpty());
+  auto armored = Inspected({V4KeyPacket(), alice});
+  armored.insert("format", "armored");
+  EXPECT_TRUE(AutocryptCertificate(armored, "alice@x.org").isEmpty());
+  // No address to match.
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({V4KeyPacket(), alice}), "").isEmpty());
+  // Another key version.
+  auto v5 = InspectedPacket(6, QByteArray::fromHex("c606050000000016"), 2);
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({v5, alice}), "alice@x.org").isEmpty());
+}
+
+// The Host's filtered import reads armor; the keydata is binary. The
+// checksum is the one GnuPG computes for these octets.
+TEST(EMailMimeTest, AutocryptKeydataIsArmoredForImport) {
+  const auto keydata = QByteArray::fromBase64(
+      "xjMEU/"
+      "NfCxYJKwYBBAHaRw8BAQdAPwmJlL3ZFu1AUxl5NOSofIBzOhKA1i+AEJkuQ+47JAY=");
+  EXPECT_EQ(
+      AutocryptArmored(keydata),
+      QByteArray("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"
+                 "\n"
+                 "xjMEU/NfCxYJKwYBBAHaRw8BAQdAPwmJlL3ZFu1AUxl5NOSofIBzOhKA1i+"
+                 "AEJku\n"
+                 "Q+47JAY=\n"
+                 "=zD4a\n"
+                 "-----END PGP PUBLIC KEY BLOCK-----\n"));
+}
+
 // --- a part fetched on its own ----------------------------------------------
 
 TEST(EMailMimeTest, AFetchedPartIsDecodedAsItsHeaderSays) {

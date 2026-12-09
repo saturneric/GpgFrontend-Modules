@@ -30,10 +30,12 @@
 
 #include <GFSDKGpg.h>
 #include <GFSDKGpgList.h>
+#include <GFSDKPgp.h>
 
 #include <GFSDKBuffer.hpp>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QJsonDocument>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLocale>
@@ -149,6 +151,21 @@ auto ReadCardMaterial(const QByteArray& raw, const QString& from)
   };
   wipe(root);
   return material;
+}
+
+/// The fingerprint of the sender's own certificate in their Autocrypt
+/// @p keydata, when it is fit to offer; see AutocryptCertificate(). Asks the
+/// Host to frame the packets, so off the GUI thread too.
+auto SenderCertificate(const QByteArray& keydata, const QString& from)
+    -> QString {
+  if (keydata.isEmpty()) return {};
+  auto* ctx = GFModuleSdkContext();
+  auto in = GFBuf::Copy(ctx, keydata);
+  GFBuf json(ctx);
+  if (GFPgpInspectData(ctx, in.View(), json.Out()) != 0) return {};
+  return AutocryptCertificate(
+      QJsonDocument::fromJson(json.UnwipeableCopy()).object(),
+      AddressOfUid(from));
 }
 
 /// Who signed and who can decrypt, as the keyring says now. Asks the
@@ -368,6 +385,7 @@ void EMailMessageCard::Clear() {
   ciphertext_head_.clear();
   offered_keys_.clear();
   autocrypt_key_.clear();
+  autocrypt_fpr_.clear();
   sender_has_key_ = false;
   signers_.clear();
   recipients_.clear();
@@ -447,12 +465,13 @@ void EMailMessageCard::SetMessage(const QByteArray& raw) {
   QThreadPool::globalInstance()->start([self, generation, raw, from]() {
     auto material = ReadCardMaterial(raw, from);
     auto keys = SniffKeys(material.signatures, material.ciphertext_head);
-    const bool sender_has_key =
-        !material.autocrypt_key.isEmpty() && SenderHasKey(from);
+    auto sender_key = SenderCertificate(material.autocrypt_key, from);
+    const bool sender_has_key = !sender_key.isEmpty() && SenderHasKey(from);
     QMetaObject::invokeMethod(
         QCoreApplication::instance(),
         [self, generation, material = std::move(material),
-         keys = std::move(keys), sender_has_key]() {
+         keys = std::move(keys), sender_key = std::move(sender_key),
+         sender_has_key]() {
           if (self.isNull() || generation != self->generation_) return;
           self->downloaded_ = true;
           self->reading_ = false;
@@ -461,6 +480,7 @@ void EMailMessageCard::SetMessage(const QByteArray& raw) {
           self->ciphertext_head_ = material.ciphertext_head;
           self->offered_keys_ = material.offered_keys;
           self->autocrypt_key_ = material.autocrypt_key;
+          self->autocrypt_fpr_ = sender_key;
           self->sender_has_key_ = sender_has_key;
           self->signers_ = keys.first;
           self->recipients_ = keys.second;
@@ -507,7 +527,7 @@ void EMailMessageCard::RefreshKeys() {
   const auto request = ++keys_request_;
   const QPointer<EMailMessageCard> self(this);
   const auto from = row_ ? row_->from : QString();
-  const bool ask_sender = !autocrypt_key_.isEmpty();
+  const bool ask_sender = !autocrypt_fpr_.isEmpty();
   QThreadPool::globalInstance()->start([self, generation, request,
                                         signatures = signatures_,
                                         head = ciphertext_head_, from,
@@ -813,14 +833,19 @@ auto EMailMessageCard::key_offer() const -> EMailKeyOffer {
   bool missing = false;
   for (const auto& signer : signers_) missing |= !signer.key_found;
   return ChooseKeyOffer(missing, !signers_.isEmpty(), !offered_keys_.isEmpty(),
-                        !autocrypt_key_.isEmpty(), sender_has_key_);
+                        !autocrypt_fpr_.isEmpty(), sender_has_key_);
 }
 
 void EMailMessageCard::import_offered_key() {
   if (key_offer() == EMailKeyOffer::kSENDER) {
+    // Only the one certificate that was looked at, and found to be the
+    // sender's address alone, even should the bytes hold more.
     auto* ctx = GFModuleSdkContext();
-    auto in = GFBuf::Copy(ctx, autocrypt_key_);
-    if (GFGpgImportKeys(ctx, GFGpgCurrentChannel(ctx), in.View()) == 0) {
+    auto in = GFBuf::Copy(ctx, AutocryptArmored(autocrypt_key_));
+    const auto wanted = autocrypt_fpr_.toUtf8();
+    int dropped = 0;
+    if (GFGpgImportKeysMatching(ctx, GFGpgCurrentChannel(ctx), in.View(),
+                                wanted.constData(), &dropped) == 0) {
       import_note_ =
           tr("Importing the sender's key. It is unverified: compare its "
              "fingerprint with them before you rely on it.");
