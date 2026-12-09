@@ -305,6 +305,25 @@ TEST(PGPInspectModelTest, ABlockWithNoPacketsHasNoStructure) {
       R"({"format":"armored","blocks":[{"kind":"armored","packets":[]}]})")));
 }
 
+TEST(PGPInspectModelTest, TheMenuProbeRunsOncePerContent) {
+  PGPInspectStructureCache cache;
+  int walks = 0;
+  const auto probe = [&walks](const QByteArray& bytes) {
+    ++walks;
+    return bytes.startsWith("-----BEGIN PGP ");
+  };
+
+  const QByteArray armored("-----BEGIN PGP MESSAGE-----\n");
+  EXPECT_TRUE(cache.HasStructure(armored, probe));
+  EXPECT_TRUE(cache.HasStructure(QByteArray(armored), probe));
+  EXPECT_EQ(walks, 1) << "the same octets again are not walked again";
+
+  EXPECT_FALSE(cache.HasStructure("plain text", probe));
+  EXPECT_EQ(walks, 2) << "a change is";
+  EXPECT_TRUE(cache.HasStructure(armored, probe));
+  EXPECT_EQ(walks, 3) << "and only the last content is remembered";
+}
+
 TEST(PGPInspectModelTest, ANestedPacketAloneIsStructureEnough) {
   EXPECT_TRUE(PGPInspectHasStructure(ParsePGPInspectDocument(
       R"({"blocks":[{"packets":[{"tag":8,"children":[{"tag":2}]}]}]})")));

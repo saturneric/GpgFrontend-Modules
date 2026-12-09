@@ -211,6 +211,15 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index)
   return GTrC::tr("Block %1: %2 (%3)").arg(index).arg(kind, count);
 }
 
+auto PGPInspectStructureCache::HasStructure(const QByteArray& bytes,
+                                            const Probe& probe) -> bool {
+  const std::pair<size_t, qsizetype> key{qHash(bytes), bytes.size()};
+  if (key_ == key) return answer_;
+  answer_ = probe(bytes);
+  key_ = key;
+  return answer_;
+}
+
 auto PGPInspectLooksLikeOpenPgp(const QByteArray& head) -> bool {
   if (head.contains("-----BEGIN PGP ")) return true;
   if (head.isEmpty()) return false;

@@ -51,8 +51,9 @@ using CommandMeta = gf::cmd::Meta;
 constexpr qint64 kMaxInspectSize = 16LL * 1024 * 1024;
 
 /// The current tab's document, or an invalid one when there is nothing to
-/// show. Cheap enough to run when the menu opens: the walk is a linear pass
-/// over at most kMaxInspectSize bytes and decrypts nothing.
+/// show. A linear pass over at most kMaxInspectSize bytes that decrypts
+/// nothing, but not cheap enough for every menu opening: see
+/// CurrentTabHasStructure().
 auto InspectCurrentTab() -> PGPInspectInput {
   auto bytes = PGPInspectCurrentTabBytes();
   const auto size = bytes.size();
@@ -65,6 +66,21 @@ auto InspectCurrentTab() -> PGPInspectInput {
   auto document = PGPInspectBytes(bytes);
   gf::sdk::WipeIfDetached(bytes);
   return {std::move(document), size, {}};
+}
+
+/// The menu's answers, so a tab that did not change is not walked again.
+PGPInspectStructureCache g_structure;
+
+/// Whether the current tab holds a structure worth opening the window for.
+auto CurrentTabHasStructure() -> bool {
+  auto bytes = PGPInspectCurrentTabBytes();
+  const bool has = !bytes.isEmpty() && bytes.size() <= kMaxInspectSize &&
+                   g_structure.HasStructure(bytes, [](const QByteArray& b) {
+                     return PGPInspectHasStructure(PGPInspectBytes(b));
+                   });
+  // As for the window: the tab may hold a secret, read only to be walked.
+  gf::sdk::WipeIfDetached(bytes);
+  return has;
 }
 
 /// The inspector window while it is open. One at a time, as the Host opens
@@ -129,7 +145,7 @@ struct OpenInspector {
   using Result = gf::cmd::Unit;
 
   static auto State(const gf::cmd::CommandContext& /*ctx*/) -> uint32_t {
-    return PGPInspectHasStructure(InspectCurrentTab().document)
+    return CurrentTabHasStructure()
                ? GF_CMD_STATE_ENABLED | GF_CMD_STATE_VISIBLE
                : GF_CMD_STATE_VISIBLE;
   }
