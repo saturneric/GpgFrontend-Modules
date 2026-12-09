@@ -39,13 +39,15 @@ if(GPGFRONTEND_MODULES_WEB_ENGINE)
   add_subdirectory(m_web_engine)
 endif()
 
-# Updates come from the App Store or Flathub, never from a GitHub check.
+# Updates come from the App Store or Flathub; these builds have no update
+# check (PrivacyPolicy.md 4.1).
 if(NOT GPGFRONTEND_BUILD_FLAVOR MATCHES "^(sandbox|flatpak)$")
   add_subdirectory(m_ver_check)
 endif()
 
-# GnuPG-only: the App Store build offers nothing GnuPG-specific. Flatpak ships
-# its own GnuPG, so it keeps it.
-if(NOT GPGFRONTEND_BUILD_FLAVOR STREQUAL "sandbox")
+# GnuPG-only, so it follows the engine: the flavors without GnuPG (the App
+# Store build) offer nothing GnuPG-specific. Flatpak ships its own GnuPG, so it
+# keeps it.
+if(GF_ENGINE_GNUPG)
   add_subdirectory(m_gpg_info)
 endif()
