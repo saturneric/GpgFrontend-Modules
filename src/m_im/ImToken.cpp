@@ -60,6 +60,10 @@ void Log(const QString& message) {
   if (auto* const fn = g_log_sink.load()) fn(message);
 }
 
+/// The token format is built on libsodium's Argon2id, ChaCha20 and BLAKE2b,
+/// none of which the SDK offers, so the module links libsodium itself. That
+/// copy may be a static one of its own, which the host's sodium_init() never
+/// reached: hence its own one-time initialisation here.
 auto EnsureSodiumInit() -> bool {
   static const bool kReady = sodium_init() >= 0;
   return kReady;
