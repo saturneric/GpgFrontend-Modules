@@ -50,6 +50,7 @@
 #include "GFModuleTr.h"
 #include "GFSDKHostCommands.hpp"
 #include "GnupgTab.h"
+#include "GpgConfParse.h"
 #include "GpgInfo.h"
 
 // Defined below, after the module's framework surface.
@@ -320,22 +321,10 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
       GFModuleSdkContext(), GFGetModuleID(), "gnupg.components.gpgconf",
       (QJsonDocument(jsonlized_gpgconf_component_info).toJson()).constData());
 
-  auto line_split_list = p_out.split("\n");
-
-  for (const auto &line : line_split_list) {
-    auto info_split_list = line.split(":");
-
-    if (info_split_list.size() != 3) continue;
-
-    auto component_name = info_split_list[0].trimmed();
-    auto component_desc = info_split_list[1].trimmed();
-    auto component_path = info_split_list[2].trimmed();
-
-#if defined(_WIN32) || defined(WIN32)
-    // replace some special substrings on windows
-    // platform
-    component_path.replace("%3a", ":");
-#endif
+  for (const auto &component : ParseGpgConfComponents(p_out)) {
+    const auto &component_name = component.name;
+    const auto &component_desc = component.desc;
+    const auto &component_path = component.path;
 
     auto binary_checksum = CalculateBinaryChecksum(component_path);
 
@@ -377,26 +366,8 @@ void GetGpgDirectoryInfos(void *, int exit_code, const char *out,
                           const char *err) {
   if (exit_code != 0) return;
 
-  auto p_out = QString::fromUtf8(out);
-  auto p_err = QString::fromUtf8(err);
-  auto line_split_list = p_out.split("\n");
-
-  for (const auto &line : line_split_list) {
-    auto info_split_list = line.split(":");
-    LOG_T() << "gpgconf directories info line:" << line
-            << "info size:" << info_split_list.size();
-
-    if (info_split_list.size() != 2) continue;
-
-    auto configuration_name = info_split_list[0].trimmed();
-    auto configuration_value = info_split_list[1].trimmed();
-
-#if defined(_WIN32) || defined(WIN32)
-    // replace some special substrings on windows
-    // platform
-    configuration_value.replace("%3a", ":");
-#endif
-
+  for (const auto &[configuration_name, configuration_value] :
+       ParseGpgConfDirs(QString::fromUtf8(out))) {
     gf::sdk::SetStateText(
         GFModuleSdkContext(), GFGetModuleID(),
         (QString("gnupg.dirs.%1").arg(configuration_name).toUtf8()).constData(),
@@ -417,57 +388,13 @@ void GetGpgOptionInfos(void *data, int exit_code, const char *out,
           << "available options exit_code:" << exit_code
           << "process stdout size:" << p_out.size();
 
-  auto line_split_list = p_out.split("\n");
-  // gpgconf lists a group line, then the options under it: only here, in
-  // its own order, can an option be put under its group.
-  QString group;
-
-  for (const auto &line : line_split_list) {
-    auto info_split_list = line.split(":");
-
-    LOG_T() << "component" << component_name
-            << "available options line:" << line
-            << "info size:" << info_split_list.size();
-
-    if (info_split_list.size() < 10) continue;
-
-    // The format of each line is:
-    // name:flags:level:description:type:alt-type:argname:default:argdef:value
-
-    auto option_name = info_split_list[0].trimmed();
-    auto option_flags = info_split_list[1].trimmed();
-    auto option_level = info_split_list[2].trimmed();
-    auto option_desc = info_split_list[3].trimmed();
-    auto option_type = info_split_list[4].trimmed();
-    auto option_alt_type = info_split_list[5].trimmed();
-    auto option_argname = info_split_list[6].trimmed();
-    auto option_default = info_split_list[7].trimmed();
-    auto option_argdef = info_split_list[8].trimmed();
-    auto option_value = info_split_list[9].trimmed();
-
-    GpgOptionsInfo info;
-    info.name = option_name;
-    info.flags = option_flags;
-    info.level = option_level;
-    info.description = option_desc;
-    info.type = option_type;
-    info.alt_type = option_alt_type;
-    info.argname = option_argname;
-    info.default_value = option_default;
-    info.argdef = option_argdef;
-    info.value = option_value;
-    if (option_flags == "1") {
-      group = option_name;
-    } else {
-      info.group = group;
-    }
-
+  for (const auto &info : ParseGpgConfOptions(p_out)) {
     auto const jsonlized_option_info = info.Json();
     gf::sdk::SetStateText(
         GFModuleSdkContext(), GFGetModuleID(),
         (QString("gnupg.components.%1.options.%2")
              .arg(component_name)
-             .arg(option_name)
+             .arg(info.name)
              .toUtf8())
             .constData(),
         (QJsonDocument(jsonlized_option_info).toJson()).constData());
