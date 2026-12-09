@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Version checking: where it is offered. The dialog and the settings page
 -- are the module's own widgets, in containers the Host owns.
 
