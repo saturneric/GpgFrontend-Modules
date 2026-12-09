@@ -121,6 +121,56 @@ void EMailMailboxSession::start_worker() {
           &EMailMailboxSession::handle_flags_set);
   connect(worker_, &EMailImapWorker::SignalMoved, this,
           &EMailMailboxSession::handle_moved);
+  connect(worker_, &EMailImapWorker::SignalDeleted, this,
+          &EMailMailboxSession::handle_deleted);
+  connect(worker_, &EMailImapWorker::SignalFolderUids, this,
+          &EMailMailboxSession::handle_folder_uids);
+  connect(worker_, &EMailImapWorker::SignalFolderCreated, this,
+          [this](quint64 seq, const QString& path) {
+            finish_folder_edit(
+                seq, tr("Created the folder %1.").arg(FolderPathName(path)),
+                {});
+          });
+  connect(worker_, &EMailImapWorker::SignalFolderRenamed, this,
+          [this](quint64 seq, const QString& from, const QString& to) {
+            if (seq != folder_seq_) return;
+            // The page kept of it, and of every folder inside it, names a
+            // path that is gone.
+            const auto inside = from + u'/';
+            auto& kept = cache();
+            for (const auto& folder : folders_) {
+              if (folder.path == from || folder.path.startsWith(inside)) {
+                forget_page(folder.path);
+                // How far it was read goes with it: a renamed folder keeps
+                // its UIDs, and its mail is no newer for the new name.
+                const auto mark = kept.VisitMark(folder.path);
+                kept.PutVisitMark(folder.path, {});
+                kept.PutVisitMark(to + folder.path.mid(from.size()), mark);
+              }
+            }
+            QString open;
+            if (folder_ == from) {
+              open = to;
+            } else if (folder_.startsWith(inside)) {
+              open = to + folder_.mid(from.size());
+            }
+            emit SignalFolderRenamed(from, to);
+            finish_folder_edit(
+                seq,
+                tr("Renamed %1 to %2.")
+                    .arg(FolderPathName(from), FolderPathName(to)),
+                open);
+          });
+  connect(worker_, &EMailImapWorker::SignalFolderDeleted, this,
+          [this](quint64 seq, const QString& path) {
+            if (seq != folder_seq_) return;
+            const auto name = FolderPathName(path);
+            forget_page(path);
+            unseen_.remove(path);
+            // A folder made again under this name is new: none of it read.
+            cache().PutVisitMark(path, {});
+            finish_folder_edit(seq, tr("Deleted the folder %1.").arg(name), {});
+          });
   connect(worker_, &EMailImapWorker::SignalFailed, this,
           &EMailMailboxSession::handle_failed);
   connect(worker_, &EMailImapWorker::SignalPartFetched, this,
@@ -190,6 +240,12 @@ void EMailMailboxSession::forget_requests() {
   poll_seq_ = 0;
   flag_writes_.clear();
   move_seq_ = 0;
+  move_deletes_ = false;
+  empty_seq_ = 0;
+  empty_folder_.clear();
+  empty_uids_.clear();
+  empty_validity_ = 0;
+  folder_seq_ = 0;
   check_seq_ = 0;
   check_uid_ = 0;
   check_key_.clear();
@@ -264,7 +320,8 @@ void EMailMailboxSession::cancel_superseded(quint64 seq) {
     return other != 0 && other != seq && other < seq;
   };
   if (older(listing_seq_) || older(fetch_seq_) || older(poll_seq_) ||
-      older(count_seq_) || older(check_seq_) || older(move_seq_)) {
+      older(count_seq_) || older(check_seq_) || older(move_seq_) ||
+      older(empty_seq_) || older(folder_seq_)) {
     return;
   }
   for (auto it = flag_writes_.constBegin(); it != flag_writes_.constEnd();
@@ -707,14 +764,8 @@ void EMailMailboxSession::MarkFolderRead(const QString& folder) {
                             Q_ARG(quint32, validity));
 }
 
-auto EMailMailboxSession::MoveMessages(const QList<quint64>& uids,
-                                       const QString& target) -> bool {
-  if (worker_ == nullptr || move_seq_ != 0 || all_folders_ ||
-      folder_.isEmpty() || target.isEmpty() || target == folder_ ||
-      uids.isEmpty()) {
-    return false;
-  }
-
+auto EMailMailboxSession::take_rows(const QList<quint64>& uids)
+    -> QList<quint64> {
   QList<quint64> server_uids;
   QList<EMailMessageSummary> kept;
   for (const auto& row : rows_) {
@@ -724,27 +775,208 @@ auto EMailMailboxSession::MoveMessages(const QList<quint64>& uids,
       kept.append(row);
     }
   }
-  if (server_uids.isEmpty()) return false;
+  if (server_uids.isEmpty()) return {};
 
   // The folder's count goes down with them, or the pager would place this
   // page past messages that are gone ("2-30 of 30" for the only page).
-  const auto moved = static_cast<quint64>(server_uids.size());
-  validators_.message_count -= std::min(moved, validators_.message_count);
+  const auto taken = static_cast<quint64>(server_uids.size());
+  validators_.message_count -= std::min(taken, validators_.message_count);
 
-  // Gone from the list at once; the pages kept of both folders are out of
-  // date.
+  // Gone from the list at once; the page kept of the folder is out of date.
   set_rows(std::move(kept));
   forget_page(folder_);
-  forget_page(target);
   emit SignalRowsChanged();
+  return server_uids;
+}
+
+auto EMailMailboxSession::MoveMessages(const QList<quint64>& uids,
+                                       const QString& target) -> bool {
+  if (worker_ == nullptr || move_seq_ != 0 || all_folders_ ||
+      folder_.isEmpty() || target.isEmpty() || target == folder_ ||
+      uids.isEmpty()) {
+    return false;
+  }
+
+  const auto server_uids = take_rows(uids);
+  if (server_uids.isEmpty()) return false;
+  forget_page(target);
 
   move_seq_ = next_seq();
   move_from_ = folder_;
+  move_deletes_ = false;
   QMetaObject::invokeMethod(
       worker_, "MoveMessages", Qt::QueuedConnection, Q_ARG(quint64, move_seq_),
       Q_ARG(QString, folder_), Q_ARG(QList<quint64>, server_uids),
       Q_ARG(QString, target), Q_ARG(quint32, validators_.uid_validity));
   return true;
+}
+
+auto EMailMailboxSession::TrashFolder() const -> QString {
+  for (const auto& folder : folders_) {
+    if (folder.is_trash && folder.selectable) return folder.path;
+  }
+  return {};
+}
+
+auto EMailMailboxSession::CanDeleteForever() const -> bool {
+  // The rows must be this connection's, of the Trash, under a UIDVALIDITY
+  // the server gave: the worker refuses anything else, and the action is
+  // not offered for it.
+  return worker_ != nullptr && Connected() && !all_folders_ && !searching_ &&
+         !provisional_ && !folder_.isEmpty() && folder_ == TrashFolder() &&
+         validators_.uid_validity != 0;
+}
+
+auto EMailMailboxSession::DeleteMessages(const QList<quint64>& uids) -> bool {
+  if (!CanDeleteForever() || move_seq_ != 0 || uids.isEmpty()) return false;
+
+  const auto validity = validators_.uid_validity;
+  const auto server_uids = take_rows(uids);
+  if (server_uids.isEmpty()) return false;
+
+  move_seq_ = next_seq();
+  move_from_ = folder_;
+  move_deletes_ = true;
+  QMetaObject::invokeMethod(worker_, "DeleteMessages", Qt::QueuedConnection,
+                            Q_ARG(quint64, move_seq_), Q_ARG(QString, folder_),
+                            Q_ARG(QList<quint64>, server_uids),
+                            Q_ARG(quint32, validity));
+  return true;
+}
+
+auto EMailMailboxSession::CountTrashForEmptying() -> bool {
+  const auto trash = TrashFolder();
+  if (worker_ == nullptr || !Connected() || trash.isEmpty() || move_seq_ != 0 ||
+      empty_seq_ != 0) {
+    return false;
+  }
+  CancelEmpty();
+  empty_seq_ = next_seq();
+  empty_folder_ = trash;
+  QMetaObject::invokeMethod(worker_, "ListFolderUids", Qt::QueuedConnection,
+                            Q_ARG(quint64, empty_seq_), Q_ARG(QString, trash));
+  return true;
+}
+
+void EMailMailboxSession::handle_folder_uids(quint64 seq, const QString& folder,
+                                             const QList<quint64>& uids,
+                                             quint32 uid_validity) {
+  if (seq != empty_seq_) return;
+  empty_seq_ = 0;
+  empty_folder_ = folder;
+  empty_uids_ = uids;
+  empty_validity_ = uid_validity;
+  emit SignalReadyToEmpty(folder, static_cast<int>(uids.size()));
+  pump_checks();
+}
+
+auto EMailMailboxSession::EmptyCounted() -> bool {
+  // Exactly what was counted and shown, under the UIDVALIDITY it was
+  // counted under; what arrived since stays.
+  if (worker_ == nullptr || !Connected() || move_seq_ != 0 || empty_seq_ != 0 ||
+      empty_folder_.isEmpty() || empty_uids_.isEmpty() ||
+      empty_validity_ == 0 || empty_folder_ != TrashFolder()) {
+    CancelEmpty();
+    return false;
+  }
+  const auto folder = empty_folder_;
+  const auto uids = empty_uids_;
+  const auto validity = empty_validity_;
+  CancelEmpty();
+
+  if (folder == folder_ && !all_folders_ && !searching_ &&
+      validity == validators_.uid_validity) {
+    // The rows on screen are UIDs of this folder.
+    take_rows(uids);
+  } else {
+    forget_page(folder);
+  }
+
+  move_seq_ = next_seq();
+  move_from_ = folder;
+  move_deletes_ = true;
+  QMetaObject::invokeMethod(worker_, "DeleteMessages", Qt::QueuedConnection,
+                            Q_ARG(quint64, move_seq_), Q_ARG(QString, folder),
+                            Q_ARG(QList<quint64>, uids),
+                            Q_ARG(quint32, validity));
+  return true;
+}
+
+void EMailMailboxSession::CancelEmpty() {
+  empty_folder_.clear();
+  empty_uids_.clear();
+  empty_validity_ = 0;
+}
+
+void EMailMailboxSession::handle_deleted(quint64 seq, const QString& folder,
+                                         const QList<quint64>& uids) {
+  if (seq != move_seq_) return;
+  move_seq_ = 0;
+  move_deletes_ = false;
+  RecountFolder(folder);
+  // The folder had been re-created: nothing was deleted, and the rows taken
+  // off the list are still there. Or the page shown lost rows the folder
+  // has more of, emptying above all, which also deletes what the page did
+  // not show: listed again, the page is whole, and shows what arrived since.
+  const bool page_short =
+      validators_.message_count > static_cast<quint64>(rows_.size());
+  if (folder == folder_ && !link_lost_ && (uids.isEmpty() || page_short)) {
+    Reload();
+  }
+  emit SignalDeleted(static_cast<int>(uids.size()), folder);
+  pump_checks();
+}
+
+auto EMailMailboxSession::CanEditFolders() const -> bool {
+  return worker_ != nullptr && Connected() && folder_seq_ == 0;
+}
+
+auto EMailMailboxSession::CreateFolder(const QString& parent,
+                                       const QString& name) -> bool {
+  if (!CanEditFolders()) return false;
+  folder_seq_ = next_seq();
+  QMetaObject::invokeMethod(worker_, "CreateFolder", Qt::QueuedConnection,
+                            Q_ARG(quint64, folder_seq_), Q_ARG(QString, parent),
+                            Q_ARG(QString, name));
+  return true;
+}
+
+auto EMailMailboxSession::RenameFolder(const QString& path, const QString& name)
+    -> bool {
+  if (!CanEditFolders() || path.isEmpty()) return false;
+  folder_seq_ = next_seq();
+  QMetaObject::invokeMethod(worker_, "RenameFolder", Qt::QueuedConnection,
+                            Q_ARG(quint64, folder_seq_), Q_ARG(QString, path),
+                            Q_ARG(QString, name));
+  return true;
+}
+
+auto EMailMailboxSession::DeleteFolder(const QString& path) -> bool {
+  if (!CanEditFolders() || path.isEmpty()) return false;
+  folder_seq_ = next_seq();
+  QMetaObject::invokeMethod(worker_, "DeleteFolder", Qt::QueuedConnection,
+                            Q_ARG(quint64, folder_seq_), Q_ARG(QString, path));
+  return true;
+}
+
+void EMailMailboxSession::finish_folder_edit(quint64 seq, const QString& note,
+                                             const QString& open) {
+  if (seq != folder_seq_) return;
+  folder_seq_ = 0;
+  emit SignalFolderEdited(note);
+  relist_folders(open);
+}
+
+void EMailMailboxSession::relist_folders(const QString& open) {
+  // handle_folders() opens @p open, or the folder shown when it is still
+  // there, or the Inbox.
+  leave_all_folders();
+  searching_ = false;
+  capped_ = false;
+  wanted_folder_ = open.isEmpty() ? folder_ : open;
+  const auto listing = begin_listing(tr("Loading folders..."));
+  QMetaObject::invokeMethod(worker_, "ListFolders", Qt::QueuedConnection,
+                            Q_ARG(quint64, listing));
 }
 
 void EMailMailboxSession::handle_moved(quint64 seq, const QString& folder,
@@ -1119,13 +1351,47 @@ void EMailMailboxSession::handle_failed(quint64 seq, const MailError& error) {
   }
   if (seq != 0 && seq == move_seq_) {
     move_seq_ = 0;
+    const bool deleting = move_deletes_;
+    move_deletes_ = false;
     if (error.category != MailErrorCategory::kCANCELLED) {
-      emit SignalMoveFailed(error);
+      if (deleting) {
+        emit SignalDeleteFailed(error);
+      } else {
+        emit SignalMoveFailed(error);
+      }
     }
     // What is still there is listed again, once there is a link to list it
     // on: connecting again lists it anyway, and a listing on a link that is
-    // gone only fails a second time.
-    if (folder_ == move_from_ && !link_lost_) Reload();
+    // gone only fails a second time. A folder another client took away
+    // also leaves the folder list out of date.
+    if (!link_lost_ && error.folder_missing) {
+      relist_folders({});
+    } else if (folder_ == move_from_ && !link_lost_) {
+      Reload();
+    }
+    pump_checks();
+    return;
+  }
+  if (seq != 0 && seq == empty_seq_) {
+    empty_seq_ = 0;
+    CancelEmpty();
+    if (error.category != MailErrorCategory::kCANCELLED) {
+      emit SignalDeleteFailed(error);
+    }
+    pump_checks();
+    return;
+  }
+  if (seq != 0 && seq == folder_seq_) {
+    folder_seq_ = 0;
+    if (error.category != MailErrorCategory::kCANCELLED) {
+      emit SignalFolderEditFailed(error);
+    }
+    // A refused edit nearly always means the server holds folders other
+    // than the ones shown: a name another client took, a folder it deleted,
+    // a message or subfolder it added. Listing again shows what is there.
+    if (!link_lost_ && error.category != MailErrorCategory::kCANCELLED) {
+      relist_folders({});
+    }
     pump_checks();
     return;
   }

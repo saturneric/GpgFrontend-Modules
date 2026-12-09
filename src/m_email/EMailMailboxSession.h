@@ -88,8 +88,10 @@ struct EMailMessageChecker {
  * answer would describe something no longer asked about.
  *
  * What it writes to the server is \Seen and \Flagged, through
- * EMailImapWorker::SetFlags, and the moves to Trash or Archive the user
- * asks for, through EMailImapWorker::MoveMessages; nothing else.
+ * EMailImapWorker::SetFlags; the moves the user asks for, through
+ * EMailImapWorker::MoveMessages; deletions for good from the Trash, through
+ * EMailImapWorker::DeleteMessages; and the folders the user creates, renames
+ * or deletes; nothing else.
  *
  * A search may cover every folder of the account. Its rows come from many
  * folders, and their UIDs may repeat, so the session numbers them itself:
@@ -226,16 +228,62 @@ class EMailMailboxSession : public QObject {
   void MarkFolderRead(const QString& folder);
 
   /**
-   * @brief Moves @p uids of the folder listed to @p target, the account's
-   *        Trash or Archive.
+   * @brief Moves @p uids of the folder listed to @p target, another folder of
+   *        the account.
    *
    * Gone from the list at once; should the server refuse, the folder is
    * listed again. Both folders are counted again.
    *
-   * @return false when nothing was asked: a move is on its way, or the list
-   *         is a search of every folder
+   * @return false when nothing was asked: a move or deletion is on its way,
+   *         or the list is a search of every folder
    */
   auto MoveMessages(const QList<quint64>& uids, const QString& target) -> bool;
+
+  /// Whether messages listed now may be deleted for good: the folder is the
+  /// account's Trash, read on this connection under a known UIDVALIDITY.
+  [[nodiscard]] auto CanDeleteForever() const -> bool;
+  /// The account's Trash, as the server names it; empty without one.
+  [[nodiscard]] auto TrashFolder() const -> QString;
+
+  /**
+   * @brief Deletes @p uids of the Trash for good.
+   *
+   * Only while CanDeleteForever(). Gone from the list at once; should the
+   * server refuse, the folder is listed again.
+   *
+   * @return false when nothing was asked
+   */
+  auto DeleteMessages(const QList<quint64>& uids) -> bool;
+
+  /**
+   * @brief Asks the server what emptying the Trash would delete.
+   *
+   * Answered by SignalReadyToEmpty() with the count; nothing is deleted
+   * until EmptyCounted() names that answer, and then only those messages.
+   *
+   * @return false when nothing was asked
+   */
+  auto CountTrashForEmptying() -> bool;
+  /// Deletes what the last SignalReadyToEmpty() counted, and nothing else.
+  auto EmptyCounted() -> bool;
+  /// Forgets what the last SignalReadyToEmpty() counted.
+  void CancelEmpty();
+
+  /// Whether a folder change may be asked now: connected, with no other on
+  /// its way.
+  [[nodiscard]] auto CanEditFolders() const -> bool;
+  /**
+   * @brief Creates the folder @p name inside @p parent (empty: at the top),
+   *        then lists the folders again.
+   *
+   * @return false when nothing was asked: another folder change is on its
+   *         way, or not connected
+   */
+  auto CreateFolder(const QString& parent, const QString& name) -> bool;
+  /// Renames @p path to @p name in the same parent; see CreateFolder().
+  auto RenameFolder(const QString& path, const QString& name) -> bool;
+  /// Deletes @p path, should the server find it empty; see CreateFolder().
+  auto DeleteFolder(const QString& path) -> bool;
 
   /// Where the page starts in the folder, counted from 1, and the total.
   [[nodiscard]] auto PageFirst() const -> int;
@@ -301,6 +349,18 @@ class EMailMailboxSession : public QObject {
   /// @p count messages went to @p target.
   void SignalMoved(int count, const QString& target);
   void SignalMoveFailed(const MailError& error);
+  /// @p count messages of @p folder were deleted for good.
+  void SignalDeleted(int count, const QString& folder);
+  void SignalDeleteFailed(const MailError& error);
+  /// Emptying @p folder would delete @p count messages; see EmptyCounted().
+  void SignalReadyToEmpty(const QString& folder, int count);
+  /// A folder was created, renamed or deleted; @p note says which, for a
+  /// status line.
+  void SignalFolderEdited(const QString& note);
+  /// The server renamed @p from, and every folder inside it, to @p to;
+  /// emitted before SignalFolderEdited().
+  void SignalFolderRenamed(const QString& from, const QString& to);
+  void SignalFolderEditFailed(const MailError& error);
   /// UnseenOf() changed for some folder.
   void SignalFolderCountsChanged();
   /// A background check found @p check about @p uid in the current folder.
@@ -377,6 +437,21 @@ class EMailMailboxSession : public QObject {
                         const QList<quint64>& uids, EMailFlag flag, bool on);
   void handle_moved(quint64 seq, const QString& folder,
                     const QList<quint64>& uids, const QString& target);
+  void handle_deleted(quint64 seq, const QString& folder,
+                      const QList<quint64>& uids);
+  void handle_folder_uids(quint64 seq, const QString& folder,
+                          const QList<quint64>& uids, quint32 uid_validity);
+  /// A folder change was answered: the folders are listed again, and
+  /// @p open is the folder to show then (empty: the one shown, if it is
+  /// still there).
+  void finish_folder_edit(quint64 seq, const QString& note,
+                          const QString& open);
+  /// Lists the folders again, then opens @p open (empty: the folder shown,
+  /// if it is still there).
+  void relist_folders(const QString& open);
+  /// Takes @p uids of the current folder off the list, as a move or a
+  /// deletion does before the server has answered.
+  auto take_rows(const QList<quint64>& uids) -> QList<quint64>;
   void handle_failed(quint64 seq, const MailError& error);
   void handle_part(quint64 seq, const QByteArray& bytes);
   /// What the part of the check on its way names: its recipients when
@@ -448,9 +523,19 @@ class EMailMailboxSession : public QObject {
   QHash<QString, int> unseen_;
   QList<QString> count_queue_;
   quint64 count_seq_{0};
-  /// The move on its way, and where to.
+  /// The move or deletion on its way, and where from. One at a time: each
+  /// takes rows off the list before the server has answered.
   quint64 move_seq_{0};
   QString move_from_;
+  /// That request deletes for good rather than moves.
+  bool move_deletes_{false};
+  /// What emptying the Trash was asked to count, and what it counted.
+  quint64 empty_seq_{0};
+  QString empty_folder_;
+  QList<quint64> empty_uids_;
+  quint32 empty_validity_{0};
+  /// The folder change on its way; 0: none.
+  quint64 folder_seq_{0};
   /// The background request on the wire; 0: none.
   quint64 check_seq_{0};
   quint64 check_uid_{0};
