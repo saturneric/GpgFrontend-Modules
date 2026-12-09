@@ -96,6 +96,7 @@ class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
   void SetInput(PGPInspectInput input);
 
  protected:
+  void changeEvent(QEvent* event) override;
   auto eventFilter(QObject* watched, QEvent* event) -> bool override;
 
  private slots:
@@ -105,6 +106,7 @@ class PGPInspectDialog : public QDialog, public gf::ui::DialogWidget {
 
  private:
   void create_widgets();
+  void apply_colors();
   void render_document();
   void add_packets(QTreeWidgetItem* parent,
                    const QList<PGPInspectPacket>& packets,
