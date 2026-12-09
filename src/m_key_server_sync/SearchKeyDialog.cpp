@@ -28,11 +28,13 @@
 
 #include "SearchKeyDialog.h"
 
+#include <QMessageBox>
 #include <QRegularExpression>
 
 #include "GFModule.h"
 #include "GFSDK.hpp"
 #include "GFSDKGpg.h"
+#include "KeyServerBatchLogic.h"
 #include "KeyServerList.h"
 #include "KeyServerSyncModule.h"
 #include "PKSInterface.h"
@@ -158,7 +160,9 @@ void SearchKeyDialog::slot_search() {
   ui_->tableWidget->clearContents();
   ui_->tableWidget->setRowCount(0);
 
-  auto url = ui_->keyServerComboBox->currentText();
+  // Read as Settings reads a typed address: a bare host is https.
+  const auto url = KeyServerBatchLogic::NormaliseServerUrl(
+      ui_->keyServerComboBox->currentText());
   if (url.isEmpty()) {
     slot_set_error_message(tr("Key server URL is empty."));
     slot_set_loading(false);
@@ -220,6 +224,22 @@ void SearchKeyDialog::slot_search() {
     slot_set_error_message(tr("Unknown search type."));
     slot_set_loading(false);
     return;
+  }
+
+  // A plain HTTP server typed here, not one added in Settings, which asked:
+  // the lookup, and the address searched for, would go in clear text.
+  if (KeyServerBatchLogic::IsPlainHttpServer(url) &&
+      !KeyServerList::Urls().contains(url)) {
+    const auto answer = QMessageBox::warning(
+        this, tr("Insecure Key Server Address"),
+        tr("%1 uses plain HTTP, so anyone on the network can see and change "
+           "what you look up. Search anyway?")
+            .arg(url),
+        QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (answer != QMessageBox::Ok) {
+      slot_set_loading(false);
+      return;
+    }
   }
 
   // Made only once the search is sound, and gone with its answer.

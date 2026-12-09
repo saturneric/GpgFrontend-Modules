@@ -695,5 +695,15 @@ Error: %2</source>
         <source>Tips: double click to import the selected key.</source>
         <translation>提示：双击可导入所选密钥。</translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>不安全的密钥服务器地址</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 使用未加密的 HTTP，网络上的任何人都能看到并更改你查找的内容。仍要搜索吗？</translation>
+    </message>
 </context>
 </TS>

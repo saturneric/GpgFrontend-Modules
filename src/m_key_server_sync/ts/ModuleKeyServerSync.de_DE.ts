@@ -696,5 +696,15 @@ Fehler: %2</translation>
         <source>Tips: double click to import the selected key.</source>
         <translation>Tipp: Doppelklicken Sie zum Importieren des ausgewählten Schlüssels.</translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Unsicherer Schlüsselserver-Adresse</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 verwendet unverschlüsseltes HTTP, sodass jeder im Netzwerk sehen und ändern kann, was Sie nachschlagen. Trotzdem suchen?</translation>
+    </message>
 </context>
 </TS>

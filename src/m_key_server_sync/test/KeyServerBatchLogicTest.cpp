@@ -130,3 +130,24 @@ TEST(KeyServerBatchLogicTest, OnlyAKeyIsAKey) {
   EXPECT_FALSE(LooksLikePublicKey({}));
   EXPECT_FALSE(LooksLikePublicKey(QByteArray::fromHex("c20b")));
 }
+
+TEST(KeyServerBatchLogicTest, ATypedServerAddressIsReadAsItIsMeant) {
+  using KeyServerBatchLogic::IsPlainHttpServer;
+  using KeyServerBatchLogic::NormaliseServerUrl;
+  // A bare host is https, never a silent http.
+  EXPECT_EQ(NormaliseServerUrl(" keys.example.org/ "),
+            "https://keys.example.org");
+  // hkps:// is the https it stands for.
+  EXPECT_EQ(NormaliseServerUrl("HKPS://keys.example.org"),
+            "https://keys.example.org");
+  EXPECT_EQ(NormaliseServerUrl("https://keys.example.org//"),
+            "https://keys.example.org");
+  EXPECT_TRUE(NormaliseServerUrl("  ").isEmpty());
+
+  // Plain HTTP is said to be, whatever the case it is typed in.
+  EXPECT_TRUE(IsPlainHttpServer(NormaliseServerUrl("http://keys.example.org")));
+  EXPECT_TRUE(IsPlainHttpServer("HTTP://keys.example.org"));
+  EXPECT_FALSE(IsPlainHttpServer(NormaliseServerUrl("keys.example.org")));
+  EXPECT_FALSE(
+      IsPlainHttpServer(NormaliseServerUrl("hkps://keys.example.org")));
+}
