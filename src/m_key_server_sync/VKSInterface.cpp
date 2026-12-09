@@ -56,12 +56,17 @@ auto VKSInterface::make_request(const QUrl& url) -> QNetworkRequest {
   return request;
 }
 
-VKSInterface::VKSInterface(QString key_server, QObject* parent)
+VKSInterface::VKSInterface(QString key_server, QObject* parent,
+                           QNetworkAccessManager* manager)
     : QObject(parent),
       target_key_server_(std::move(key_server)),
-      network_manager_(new QNetworkAccessManager(this)) {
-  connect(network_manager_, &QNetworkAccessManager::finished, this,
-          &VKSInterface::on_reply_finished);
+      network_manager_(manager != nullptr ? manager
+                                          : new QNetworkAccessManager(this)) {}
+
+void VKSInterface::watch(QNetworkReply* reply) {
+  CapReply(reply, KeyServerBatchLogic::kMaxReplyBytes);
+  connect(reply, &QNetworkReply::finished, this,
+          [this, reply]() { on_reply_finished(reply); });
 }
 
 void VKSInterface::GetByFingerprint(const QString& fingerprint) {
@@ -80,8 +85,7 @@ void VKSInterface::GetByFingerprint(const QString& fingerprint) {
   QUrl url(QString("%1/vks/v1/by-fingerprint/%2")
                .arg(target_key_server_)
                .arg(QString::fromLatin1(QUrl::toPercentEncoding(fingerprint))));
-  CapReply(network_manager_->get(make_request(url)),
-           KeyServerBatchLogic::kMaxReplyBytes);
+  watch(network_manager_->get(make_request(url)));
 }
 
 void VKSInterface::GetByKeyId(const QString& key_id) {
@@ -98,8 +102,7 @@ void VKSInterface::GetByKeyId(const QString& key_id) {
   QUrl url(QString("%1/vks/v1/by-keyid/%2")
                .arg(target_key_server_)
                .arg(QString::fromLatin1(QUrl::toPercentEncoding(key_id))));
-  CapReply(network_manager_->get(make_request(url)),
-           KeyServerBatchLogic::kMaxReplyBytes);
+  watch(network_manager_->get(make_request(url)));
 }
 
 void VKSInterface::UploadKey(const QString& key_text) {
@@ -110,8 +113,7 @@ void VKSInterface::UploadKey(const QString& key_text) {
   QJsonObject json;
   json["keytext"] = key_text;
 
-  CapReply(network_manager_->post(request, QJsonDocument(json).toJson()),
-           KeyServerBatchLogic::kMaxReplyBytes);
+  watch(network_manager_->post(request, QJsonDocument(json).toJson()));
 }
 
 void VKSInterface::on_reply_finished(QNetworkReply* reply) {

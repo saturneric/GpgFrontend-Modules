@@ -34,6 +34,7 @@
 #include "GFModule.h"
 #include "KeyServerList.h"
 
+class QNetworkAccessManager;
 class QObject;
 
 using KeyCallback = std::function<void(const QString&)>;
@@ -50,7 +51,11 @@ using ErrorCallback = std::function<void(const QString&, const QString&)>;
  *        HKP does not care.
  * @param owner when given, owns the request: deleting it aborts the request
  *        and guarantees neither callback runs.
+ * @param manager the network manager to send through, on this thread and
+ *        outliving the request (the owner's, say); a new one when none is
+ *        given.
  */
 void FetchKey(const KeyServerList::Route& route, const QString& handle,
               bool by_fingerprint, const KeyCallback& on_key,
-              const ErrorCallback& on_error, QObject* owner = nullptr);
+              const ErrorCallback& on_error, QObject* owner = nullptr,
+              QNetworkAccessManager* manager = nullptr);

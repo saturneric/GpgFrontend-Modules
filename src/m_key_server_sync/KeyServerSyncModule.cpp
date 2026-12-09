@@ -83,12 +83,13 @@ void OpenSearch(const QString& fingerprint) {
 
 void FetchKey(const KeyServerList::Route& route, const QString& handle,
               bool by_fingerprint, const KeyCallback& on_key,
-              const ErrorCallback& on_error, QObject* owner) {
+              const ErrorCallback& on_error, QObject* owner,
+              QNetworkAccessManager* manager) {
   QObject* context = owner != nullptr
                          ? owner
                          : static_cast<QObject*>(QThread::currentThread());
   if (route.vks) {
-    auto* vks = new VKSInterface(route.url, owner);
+    auto* vks = new VKSInterface(route.url, owner, manager);
     QObject::connect(vks, &VKSInterface::SignalKeyRetrieved, context,
                      [on_key](const QString& key) { on_key(key); });
     QObject::connect(vks, &VKSInterface::SignalErrorOccurred, context,
@@ -108,7 +109,7 @@ void FetchKey(const KeyServerList::Route& route, const QString& handle,
     return;
   }
 
-  auto* pks = new PKSInterface(owner);
+  auto* pks = new PKSInterface(owner, manager);
   QObject::connect(
       pks, &PKSInterface::SignalKeyServerKeyLookupResult, context,
       [on_key, on_error](QNetworkReply::NetworkError error,
@@ -181,7 +182,10 @@ std::atomic<int> g_key_database_reloads{0};
  *
  * Owns its requests: deleting it aborts them, and no callback runs after.
  * Spaced out so a large selection does not hammer the server, and finished
- * with one import (one dialog) and one summary rather than one per key.
+ * with one import (one dialog) and one summary rather than one per key. All
+ * of them go through one network manager of its own, so they share the
+ * connection to the server instead of opening one, and a TLS handshake, per
+ * key.
  */
 class KeyServerBatch : public QObject {
  public:
@@ -195,6 +199,13 @@ class KeyServerBatch : public QObject {
         keys_(std::move(keys)),
         route_(KeyServerList::SyncRoute()),
         reloads_at_start_(g_key_database_reloads.load()) {}
+
+  /// The request objects go before the manager their replies belong to, as
+  /// they did when each held its own.
+  ~KeyServerBatch() override {
+    qDeleteAll(findChildren<VKSInterface*>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<PKSInterface*>(Qt::FindDirectChildrenOnly));
+  }
 
   /// @return false when the user declined, and the batch is already gone
   auto Start() -> bool {
@@ -224,7 +235,7 @@ class KeyServerBatch : public QObject {
             failures_.append(u"%1: %2"_s.arg(key.fingerprint, error));
             Schedule();
           },
-          this);
+          this, network_);
       return;
     }
     Publish(key);
@@ -246,24 +257,32 @@ class KeyServerBatch : public QObject {
       failures_.append(u"%1: %2"_s.arg(key.fingerprint, error));
       Schedule();
     };
+    // Each request object goes once it has answered, as FetchKey's do,
+    // rather than one per key piling up until the batch ends.
     if (route_.vks) {
-      auto* vks = new VKSInterface(route_.url, this);
+      auto* vks = new VKSInterface(route_.url, this, network_);
       connect(
           vks, &VKSInterface::SignalKeyUploaded, this,
           [ok](const QString&, const QJsonObject&, const QString&) { ok(); });
       connect(
           vks, &VKSInterface::SignalErrorOccurred, this,
           [failed](const QString& error, const QString&) { failed(error); });
+      connect(vks, &VKSInterface::SignalKeyUploaded, vks,
+              &VKSInterface::deleteLater);
+      connect(vks, &VKSInterface::SignalErrorOccurred, vks,
+              &VKSInterface::deleteLater);
       vks->UploadKey(QString::fromUtf8(exported));
       return;
     }
-    auto* pks = new PKSInterface(this);
+    auto* pks = new PKSInterface(this, network_);
     connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, this,
             [ok, failed](QNetworkReply::NetworkError error,
                          const QString& error_string) {
               if (error != QNetworkReply::NoError) return failed(error_string);
               ok();
             });
+    connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, pks,
+            &PKSInterface::deleteLater);
     pks->UploadKey(route_.url, exported);
   }
 
@@ -332,6 +351,9 @@ class KeyServerBatch : public QObject {
   QList<QByteArray> blocks_;
   QStringList failures_;
   int reloads_at_start_;
+  /// Created with the batch, on its thread, and gone with it: deleting the
+  /// batch still aborts whatever is in flight.
+  QNetworkAccessManager* network_ = new QNetworkAccessManager(this);
 };
 
 /// The one batch that may run; a second request waits for it to finish.

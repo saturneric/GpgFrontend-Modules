@@ -41,8 +41,14 @@ class VKSInterface : public QObject {
    *
    * No default: the server is configurable, and a default here would let a call
    * site quietly ignore the user's choice just by leaving the argument out.
+   *
+   * @param manager the network manager to send through, which must live on
+   *        this object's thread and outlive its requests; one of its own when
+   *        none is given. A batch passes its own, so its requests share the
+   *        connections.
    */
-  explicit VKSInterface(QString target_key_server, QObject* parent = nullptr);
+  explicit VKSInterface(QString target_key_server, QObject* parent = nullptr,
+                        QNetworkAccessManager* manager = nullptr);
 
   void GetByFingerprint(const QString& fingerprint);
   void GetByKeyId(const QString& keyId);
@@ -66,6 +72,11 @@ class VKSInterface : public QObject {
    * in one place is what stops a new call site from forgetting either.
    */
   [[nodiscard]] static auto make_request(const QUrl& url) -> QNetworkRequest;
+
+  /// Cap @p reply and hand it to on_reply_finished() when it is done. Per
+  /// reply rather than the manager's finished(), which a shared manager
+  /// emits for every interface's replies.
+  void watch(QNetworkReply* reply);
 
   QString cache_key_;
   QString target_key_server_;

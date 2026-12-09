@@ -40,10 +40,13 @@ class PKSInterface : public QObject {
   /**
    * @brief Construct a new Key Server Search Task object
    *
-   * @param keyserver_url
-   * @param search_string
+   * @param manager the network manager to send through, which must live on
+   *        this object's thread and outlive its requests; one of its own when
+   *        none is given. A batch passes its own, so its requests share the
+   *        connections.
    */
-  explicit PKSInterface(QObject* parent = nullptr);
+  explicit PKSInterface(QObject* parent = nullptr,
+                        QNetworkAccessManager* manager = nullptr);
 
   void Search(const QString& url, const QString& type, const QString& value);
 

@@ -177,8 +177,10 @@ auto Parse(const QByteArray& response) -> QList<KeyServerKeyInfo> {
 }
 }  // namespace
 
-PKSInterface::PKSInterface(QObject* parent)
-    : QObject(parent), manager_(new QNetworkAccessManager(this)) {}
+PKSInterface::PKSInterface(QObject* parent, QNetworkAccessManager* manager)
+    : QObject(parent),
+      manager_(manager != nullptr ? manager : new QNetworkAccessManager(this)) {
+}
 
 auto PKSInterface::Search(const QString& url, const QString& type,
                           const QString& value) -> void {
