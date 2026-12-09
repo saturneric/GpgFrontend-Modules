@@ -165,23 +165,33 @@ auto Load() -> QList<KeyServerEntry> {
     return seed;
   }
 
-  const auto document =
-      QJsonDocument::fromJson(stored.toString().toUtf8());
-
-  QList<KeyServerEntry> entries;
-  if (document.isArray()) {
-    for (const auto value : document.array()) {
-      if (!value.isObject()) continue;
-      auto entry = KeyServerEntry::FromJson(value.toObject());
-      if (entry.url.isEmpty()) continue;
-      entries.append(entry);
-    }
+  // Written by a newer build, or not a list at all: read nothing from it and
+  // write nothing over it, as EMailAccountStore does. The built-in servers
+  // stand in, so every operation still has somewhere to go.
+  if (Get(kSchemaVersionKey).toInt() > kSchemaVersion) {
+    LOG_WARN("key server list schema is newer than this build understands");
+    return SeedEntries();
   }
 
-  // An empty or corrupted list would leave every key server operation with
-  // nowhere to go, so fall back rather than hand back nothing.
+  const auto document =
+      QJsonDocument::fromJson(stored.toString().toUtf8());
+  if (!document.isArray()) {
+    LOG_WARN("stored key server list is unreadable, using the built-in one");
+    return SeedEntries();
+  }
+
+  QList<KeyServerEntry> entries;
+  for (const auto value : document.array()) {
+    if (!value.isObject()) continue;
+    auto entry = KeyServerEntry::FromJson(value.toObject());
+    if (entry.url.isEmpty()) continue;
+    entries.append(entry);
+  }
+
+  // An empty list would leave every key server operation with nowhere to go,
+  // so fall back rather than hand back nothing.
   if (entries.isEmpty()) {
-    LOG_DEBUG("stored key server list is empty or unreadable, reseeding");
+    LOG_DEBUG("stored key server list is empty, reseeding");
     locker.unlock();
     auto seed = SeedEntries();
     Store(seed, kOpenPGPServer);
@@ -193,6 +203,15 @@ auto Load() -> QList<KeyServerEntry> {
 
 void Store(const QList<KeyServerEntry>& entries, const QString& default_url) {
   QMutexLocker locker(settings_mutex());
+
+  // Stamping this build's version on a list a newer build wrote would destroy
+  // what that build stored.
+  if (Get(kSchemaVersionKey).toInt() > kSchemaVersion) {
+    LOG_WARN(
+        "refusing to overwrite a key server list written by a newer "
+        "version");
+    return;
+  }
 
   QJsonArray array;
   for (const auto& entry : entries) {
