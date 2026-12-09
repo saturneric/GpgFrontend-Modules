@@ -110,16 +110,6 @@ struct Payload {
   int channel = 0;
 };
 
-// Overwrites the bytes only when this is their last reference: on a shared
-// buffer fill() would zero a fresh copy and leave the original to be freed
-// with the plaintext in it. A shared buffer is just released; whoever still
-// holds it is the one to wipe it.
-template <typename Bytes>
-void Wipe(Bytes& bytes) {
-  if (bytes.isDetached()) bytes.fill({});
-  bytes.clear();
-}
-
 auto DecryptFailure(uint32_t error) -> QString {
   switch (static_cast<CryptoError>(error)) {
     case CryptoError::kBAD_PASSPHRASE:
@@ -735,7 +725,8 @@ void NotePageView::decrypt_file() {
         [self, result = std::move(result)]() mutable {
           // On every way out: a tab closed before the worker returned left
           // the decrypted note to be freed as it was.
-          const auto wipe = qScopeGuard([&result]() { Wipe(result.data); });
+          const auto wipe = qScopeGuard(
+              [&result]() { gf::sdk::WipeIfDetached(result.data); });
           if (self.isNull()) return;
           --self->jobs_in_flight_;
           // The tab is closing: nothing is opened into it any more.
@@ -747,7 +738,7 @@ void NotePageView::decrypt_file() {
             return;
           }
           const auto why = self->opened(result.data);
-          Wipe(result.data);
+          gf::sdk::WipeIfDetached(result.data);
           // Decrypted, and opened in this tab -- or not a note after all.
           self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result,
                               why.isEmpty() ? GF_DOCUMENT_OUTPUT_APPLIED
@@ -832,8 +823,8 @@ void NotePageView::open_note(const Note& note, bool unsaved) {
   } else {
     persistence_.Opened(0, plain_);
   }
-  Wipe(file_);
-  Wipe(last_markdown_);
+  gf::sdk::WipeIfDetached(file_);
+  gf::sdk::WipeIfDetached(last_markdown_);
   have_last_markdown_ = false;
   start_editor();
 }
@@ -1000,9 +991,9 @@ void NotePageView::on_image(const QJsonObject& msg) {
         QCoreApplication::instance(),
         [self, stored = std::move(stored), why, token, epoch]() mutable {
           // The image left unused when the page is gone; one kept in the note
-          // is shared, and Wipe() only lets go of it.
+          // is shared, and WipeIfDetached() only lets go of it.
           const auto wipe = qScopeGuard([&stored]() {
-            if (stored.has_value()) Wipe(stored->data);
+            if (stored.has_value()) gf::sdk::WipeIfDetached(stored->data);
           });
           if (self.isNull()) return;
           --self->jobs_in_flight_;
@@ -1381,11 +1372,11 @@ void NotePageView::run_job(const Job& job) {
         const bool read_back = read.has_value();
         // Only checked: the plaintext read back goes now.
         if (back.has_value()) {
-          for (auto& e : *back) Wipe(e.data);
+          for (auto& e : *back) gf::sdk::WipeIfDetached(e.data);
         }
         if (read.has_value()) {
-          Wipe(read->markdown);
-          for (auto& a : read->assets) Wipe(a);
+          gf::sdk::WipeIfDetached(read->markdown);
+          for (auto& a : read->assets) gf::sdk::WipeIfDetached(a);
         }
         if (!read_back) {
           why = u"the packed note did not read back: "_s + read_why;
@@ -1403,9 +1394,10 @@ void NotePageView::run_job(const Job& job) {
               ok = WriteNoteFile(
                   target, EncryptedPackage::FromCiphertext(crypto->data), &why);
             }
-            Wipe(crypto->data);  // the ciphertext is on disk, or not wanted
+            gf::sdk::WipeIfDetached(
+                crypto->data);  // the ciphertext is on disk, or not wanted
           }
-          Wipe(*zip);
+          gf::sdk::WipeIfDetached(*zip);
         }
       }
     }
@@ -1717,10 +1709,10 @@ void NotePageView::forget() {
     editor_.Destroy();
   }
   bridge_.NewEpoch();
-  Wipe(note_.markdown);
-  for (auto& a : note_.assets) Wipe(a);
+  gf::sdk::WipeIfDetached(note_.markdown);
+  for (auto& a : note_.assets) gf::sdk::WipeIfDetached(a);
   note_ = {};
-  Wipe(last_markdown_);
+  gf::sdk::WipeIfDetached(last_markdown_);
   have_last_markdown_ = false;
   lost_ = false;
   front_matter_.clear();
@@ -1734,7 +1726,7 @@ void NotePageView::forget() {
 void NotePageView::WipeContent() {
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
-  Wipe(file_);
+  gf::sdk::WipeIfDetached(file_);
   file_readers_ = {};
 }
 

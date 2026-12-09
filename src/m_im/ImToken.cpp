@@ -41,6 +41,8 @@
 #include <cstring>
 #include <string_view>
 
+#include "GFModuleWipe.h"
+
 using namespace Qt::StringLiterals;
 
 // The token format, moved out of the Host's core unchanged: the wire is a
@@ -381,15 +383,6 @@ auto PhraseCacheKey(const QString& phrase) -> QByteArray {
           static_cast<qsizetype>(out.size())};
 }
 
-// Overwrites @p bytes only when this is their last reference; a copy still
-// held elsewhere is that holder's to let go of.
-void WipeIfLast(QByteArray& bytes) {
-  if (bytes.isDetached() && !bytes.isEmpty()) {
-    sodium_memzero(bytes.data(), static_cast<size_t>(bytes.size()));
-  }
-  bytes.clear();
-}
-
 // The raw book bytes for a phrase; empty when the phrase's Argon2id failed,
 // never the default book in its place (a message would then go out whitened
 // with the public book while the user believes it is theirs). Deriving one
@@ -421,7 +414,7 @@ auto BookBytesFor(const QString& phrase, bool remember = true) -> QByteArray {
   // Bounded: a user tries a handful of phrases per session, and every entry
   // holds a derived secret we would rather not keep around indefinitely.
   if (cache.size() >= 8) {
-    for (auto& b : cache) WipeIfLast(b);
+    for (auto& b : cache) gf::sdk::WipeIfDetached(b);
     cache.clear();
   }
   cache.insert(key, book);
@@ -827,7 +820,7 @@ auto BookFingerprintOf(const QString& phrase) -> QString {
   auto book = BookBytesFor(phrase.trimmed(), false);
   if (book.isEmpty()) return {};
   const auto fingerprint = FingerprintOfBook(book);
-  WipeIfLast(book);
+  gf::sdk::WipeIfDetached(book);
   return fingerprint;
 }
 

@@ -19,6 +19,7 @@ add_executable(gf_web_engine_probe
 target_include_directories(gf_web_engine_probe PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
   "${CMAKE_SOURCE_DIR}/src/sdk"
+  "${CMAKE_SOURCE_DIR}/src/mod_rt/include"
   "${CMAKE_SOURCE_DIR}/src/ui/html")
 
 # What the Host's precompiled header gives HtmlViewDocument.cpp.
