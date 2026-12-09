@@ -92,11 +92,18 @@ struct EMailCachedPage {
  * application is closed, so only the run that found it trusts it. Nothing of a
  * message's body is ever kept.
  *
- * Answers are found by Message-ID, so a message keeps its verdict when it
- * moves to another folder or the server renumbers it. A Message-ID is chosen
- * by the sender, so one is taken only when the size, the date, the sender and
- * the size of the signature it was found with agree too: a forged message
- * reusing the ID of a genuine one gets no verdict of the genuine one's.
+ * Answers are found by where the server keeps the message: its folder,
+ * UIDVALIDITY and UID, numbers the server gives and the sender cannot choose.
+ * Everything a listing says about a message, its Message-ID included, is the
+ * sender's to write, so none of it can name the message a verdict was found
+ * for. A message that moves, or that the server numbers anew, is verified
+ * again; two copies of one message each keep their own. The size, the date,
+ * the sender and the size of the signature have to agree as well.
+ *
+ * A verdict is only as good as the keyring it was found with. When that
+ * changes, every verdict of every account is forgotten, on disk as well: the
+ * store keeps a mark of the keyring, and a verdict kept under another is read
+ * as nothing.
  *
  * One per account for the life of the module, owned here; never deleted, so
  * a reference stays valid. Only ever touched on the GUI thread.
@@ -121,9 +128,10 @@ class EMailMailboxCache {
   static void SetLimits(Limits limits);
   /// Everything kept about @p account_id, in memory and on disk.
   static void ForgetAccount(const QString& account_id);
-  /// The answers about the keyring of every account: a key was imported or
-  /// deleted, or the profile switched. Verdicts stay.
-  static void ForgetKeyAnswersEverywhere();
+  /// Every answer of every account, in memory and on disk: a key was
+  /// imported, deleted or changed, or the key database switched, and what was
+  /// found with the old keyring may no longer be true.
+  static void KeyringChanged();
   /// Forgets every account in memory and drops the store and the limits;
   /// for tests.
   static void ResetAll();
@@ -132,13 +140,18 @@ class EMailMailboxCache {
   static auto KeptOnDisk(EMailRowCheck::State state) -> bool;
   static auto KeptInMemory(EMailRowCheck::State state) -> bool;
 
-  /// What was found about @p row before, when it is the same message.
-  auto Answer(const EMailMessageSummary& row) -> std::optional<EMailRowCheck>;
-  /// Keeps @p check about @p row, in the tier its state belongs to. A state
-  /// worth keeping nowhere changes nothing.
-  void PutAnswer(const EMailMessageSummary& row, const EMailRowCheck& check);
-  /// Forgets what is known about the keys @p row names, to ask again.
-  void DropKeyAnswer(const EMailMessageSummary& row);
+  /// What was found about @p row before, when it is the same message at the
+  /// same @p place: a key the server's numbers alone make, never anything the
+  /// message says. An empty @p place has no answer.
+  auto Answer(const QString& place, const EMailMessageSummary& row)
+      -> std::optional<EMailRowCheck>;
+  /// Keeps @p check about @p row at @p place, in the tier its state belongs
+  /// to. A state worth keeping nowhere changes nothing.
+  void PutAnswer(const QString& place, const EMailMessageSummary& row,
+                 const EMailRowCheck& check);
+  /// Forgets what is known about the keys the message at @p place names, to
+  /// ask again.
+  void DropKeyAnswer(const QString& place);
   void ForgetKeyAnswers();
 
   [[nodiscard]] auto Folders() -> QList<EMailFolderInfo>;
@@ -218,6 +231,8 @@ class EMailMailboxCache {
   static void trim(QHash<QString, Entry>& entries, int cap,
                    const QString& keep);
   void clear_all();
+  /// Every verdict and key answer, here and, at the next Save(), on disk.
+  void forget_answers();
 
   QString account_id_;
   QString prefix_;

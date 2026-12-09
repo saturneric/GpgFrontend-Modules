@@ -373,7 +373,7 @@ void EMailMailboxSession::adopt_cached_answers() {
     if (checks_.contains(key) && !adopted) continue;
     // Taken from the cache for rows the server has now listed anew: asked
     // again, as the row may no longer be the message it was found for.
-    if (auto answer = kept.Answer(row)) {
+    if (auto answer = kept.Answer(key, row)) {
       checks_.insert(key, *answer);
       adopted_.insert(key);
     } else if (adopted) {
@@ -1214,7 +1214,7 @@ void EMailMailboxSession::CheckNow(const QList<quint64>& uids) {
     }
     forced_.insert(key);
     // Asked again, so what the keys said earlier in this run is not taken.
-    cache().DropKeyAnswer(*Row(uid));
+    cache().DropKeyAnswer(key);
     // In flight: it is finished as it is, then asked again with the cap off.
     if (key == check_key_) continue;
     checks_.remove(key);
@@ -1245,7 +1245,7 @@ void EMailMailboxSession::SetCheck(quint64 uid, const EMailRowCheck& check) {
   }
   checks_.insert(key, check);
   adopted_.remove(key);
-  cache().PutAnswer(*Row(uid), check);
+  cache().PutAnswer(key, *Row(uid), check);
   save_cache_later();
   pump_checks();
 }
@@ -1256,11 +1256,13 @@ void EMailMailboxSession::RecheckKeys() {
   QList<quint64> forgotten;
   for (auto it = checks_.begin(); it != checks_.end();) {
     const auto state = it->state;
-    // Only what a part fetch answers again. A verdict is kept: asking it
-    // again downloads the message, and the one on screen is verified anew
-    // by its owner anyway.
+    // A verdict as well as what a part fetch answers: a key revoked or
+    // deleted makes a good signature no longer one. Asked again, which
+    // downloads a signed message once more.
     if (state == S::kKEY_MISSING || state == S::kCAN_DECRYPT ||
-        state == S::kNO_SECRET) {
+        state == S::kNO_SECRET || state == S::kGOOD || state == S::kBAD ||
+        state == S::kCAVEAT) {
+      adopted_.remove(it.key());
       it = checks_.erase(it);
     } else {
       ++it;
@@ -1501,10 +1503,10 @@ void EMailMailboxSession::finish_check(const EMailRowCheck& check) {
     checks_.insert(key, check);
     forced_.remove(key);
     adopted_.remove(key);
-    // Kept by the message, not by where it is: found again in another
-    // folder, after a renumbering, or in the next run.
+    // Kept by where the server keeps the message, which the sender cannot
+    // choose: found again in the next run, not in another folder.
     if (!account_id_.isEmpty()) {
-      cache().PutAnswer(check_row_, check);
+      cache().PutAnswer(key, check_row_, check);
       save_cache_later();
     }
     // Only about a row on screen; another folder's answer waits in the cache.

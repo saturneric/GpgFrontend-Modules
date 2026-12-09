@@ -283,9 +283,9 @@ void EMailMailboxNotifyKeyringChanged() {
   QMetaObject::invokeMethod(
       qApp,
       []() {
-        // Kept for the run whether or not a Mailbox is open: what the keys
-        // said is asked again on the next visit.
-        EMailMailboxCache::ForgetKeyAnswersEverywhere();
+        // Whether or not a Mailbox is open: what was found with the old
+        // keyring is asked again on the next visit.
+        EMailMailboxCache::KeyringChanged();
         auto& views = LiveMailboxes();
         views.removeAll(QPointer<EMailMailboxView>());
         for (const auto& view : views) {

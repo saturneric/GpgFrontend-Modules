@@ -28,8 +28,8 @@
 
 /**
  * @file What the Mailbox keeps about an account, and where: a verdict on
- * disk, what the keys said in memory only, and nothing taken for a message
- * that merely shares another's Message-ID.
+ * disk, what the keys said in memory only, nothing taken for a message at
+ * another place on the server, and nothing kept past a keyring change.
  */
 
 #include <gtest/gtest.h>
@@ -73,6 +73,13 @@ class EMailMailboxCacheTest : public ::testing::Test {
     return EMailMailboxCache::Of(kAccount);
   }
 
+  /// Where the server keeps the message the test calls @p id, as the session
+  /// names it: account, folder, UIDVALIDITY and UID.
+  static auto Place(const QString& id, const QString& folder = "INBOX")
+      -> QString {
+    return QString(kAccount) + "\n" + folder + "\n9\n" + id;
+  }
+
   static auto Row(const QString& id, qint64 size = 1000)
       -> EMailMessageSummary {
     EMailMessageSummary row;
@@ -96,84 +103,139 @@ class EMailMailboxCacheTest : public ::testing::Test {
 };
 
 TEST_F(EMailMailboxCacheTest, AVerdictIsFoundInTheNextRun) {
-  Cache().PutAnswer(Row("a@x"), {S::kGOOD, "Alice"});
+  Cache().PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, "Alice"});
   Restart();
-  const auto answer = Cache().Answer(Row("a@x"));
+  const auto answer = Cache().Answer(Place("a@x"), Row("a@x"));
   ASSERT_TRUE(answer.has_value());
   EXPECT_EQ(answer->state, S::kGOOD);
   EXPECT_EQ(answer->detail, QString("Alice"));
 }
 
-TEST_F(EMailMailboxCacheTest, BracketsAndSpacesDoNotMakeAnotherMessage) {
-  Cache().PutAnswer(Row("a@x"), {S::kBAD, {}});
-  auto row = Row("a@x");
-  row.message_id = "  a@x ";
-  ASSERT_TRUE(Cache().Answer(row).has_value());
+// Everything a listing says is the sender's to write: a forgery that copies
+// a genuine message's Message-ID, date, sender and sizes, but sits at another
+// place on the server, gets nothing of the genuine one's verdict, and what is
+// found about it leaves the genuine one's alone.
+TEST_F(EMailMailboxCacheTest, AForgeryAtAnotherPlaceGetsNothing) {
+  Cache().PutAnswer(Place("1"), Row("a@x"), {S::kGOOD, "Alice"});
+
+  EXPECT_FALSE(Cache().Answer(Place("2"), Row("a@x")).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("1", "Junk"), Row("a@x")).has_value());
+  EXPECT_FALSE(Cache().Answer({}, Row("a@x")).has_value());
+
+  Cache().PutAnswer(Place("2"), Row("a@x"), {S::kBAD, {}});
+  Cache().PutAnswer(Place("3"), Row("a@x"), {S::kKEY_MISSING, {}});
+  Restart();
+  const auto genuine = Cache().Answer(Place("1"), Row("a@x"));
+  ASSERT_TRUE(genuine.has_value());
+  EXPECT_EQ(genuine->state, S::kGOOD);
+  EXPECT_EQ(genuine->detail, QString("Alice"));
+  EXPECT_EQ(Cache().Answer(Place("2"), Row("a@x"))->state, S::kBAD);
 }
 
-// Each fact the listing gives for free has to agree: a forged message
-// reusing a genuine one's ID gets nothing of the genuine one's.
+// Two copies of one message, a list copy and the one in Sent, keep a verdict
+// each instead of taking each other's place.
+TEST_F(EMailMailboxCacheTest, TwoCopiesKeepAVerdictEach) {
+  Cache().PutAnswer(Place("7"), Row("a@x", 1000), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("7", "Sent"), Row("a@x", 1200), {S::kGOOD, {}});
+  EXPECT_TRUE(Cache().Answer(Place("7"), Row("a@x", 1000)).has_value());
+  EXPECT_TRUE(Cache().Answer(Place("7", "Sent"), Row("a@x", 1200)).has_value());
+}
+
+// At the same place, the facts the listing gives for free have to agree too.
 TEST_F(EMailMailboxCacheTest, AnAnswerNeedsTheSameMessage) {
-  Cache().PutAnswer(Row("a@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, {}});
 
   auto size = Row("a@x", 1001);
-  EXPECT_FALSE(Cache().Answer(size).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("a@x"), size).has_value());
   auto date = Row("a@x");
   date.date = date.date.addSecs(60);
-  EXPECT_FALSE(Cache().Answer(date).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("a@x"), date).has_value());
   auto from = Row("a@x");
   from.from = "Mallory <alice@example.org>";
-  EXPECT_FALSE(Cache().Answer(from).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("a@x"), from).has_value());
   auto signature = Row("a@x");
   signature.structure.signature_size = 301;
-  EXPECT_FALSE(Cache().Answer(signature).has_value());
-  auto none = Row("a@x");
-  none.message_id.clear();
-  EXPECT_FALSE(Cache().Answer(none).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("a@x"), signature).has_value());
 
-  EXPECT_TRUE(Cache().Answer(Row("a@x")).has_value());
+  EXPECT_TRUE(Cache().Answer(Place("a@x"), Row("a@x")).has_value());
 }
 
 TEST_F(EMailMailboxCacheTest, AnswersGoWhereTheirStateBelongs) {
-  Cache().PutAnswer(Row("good@x"), {S::kGOOD, {}});
-  Cache().PutAnswer(Row("caveat@x"), {S::kCAVEAT, "expired"});
-  Cache().PutAnswer(Row("missing@x"), {S::kKEY_MISSING, "0123"});
-  Cache().PutAnswer(Row("secret@x"), {S::kCAN_DECRYPT, {}});
-  Cache().PutAnswer(Row("error@x"), {S::kERROR, {}});
-  Cache().PutAnswer(Row("pending@x"), {S::kPENDING, {}});
+  Cache().PutAnswer(Place("good@x"), Row("good@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("caveat@x"), Row("caveat@x"),
+                    {S::kCAVEAT, "expired"});
+  Cache().PutAnswer(Place("missing@x"), Row("missing@x"),
+                    {S::kKEY_MISSING, "0123"});
+  Cache().PutAnswer(Place("secret@x"), Row("secret@x"), {S::kCAN_DECRYPT, {}});
+  Cache().PutAnswer(Place("error@x"), Row("error@x"), {S::kERROR, {}});
+  Cache().PutAnswer(Place("pending@x"), Row("pending@x"), {S::kPENDING, {}});
 
   // In this run, every answer worth keeping is there.
-  EXPECT_EQ(Cache().Answer(Row("missing@x"))->state, S::kKEY_MISSING);
-  EXPECT_EQ(Cache().Answer(Row("secret@x"))->state, S::kCAN_DECRYPT);
-  EXPECT_FALSE(Cache().Answer(Row("error@x")).has_value());
-  EXPECT_FALSE(Cache().Answer(Row("pending@x")).has_value());
+  EXPECT_EQ(Cache().Answer(Place("missing@x"), Row("missing@x"))->state,
+            S::kKEY_MISSING);
+  EXPECT_EQ(Cache().Answer(Place("secret@x"), Row("secret@x"))->state,
+            S::kCAN_DECRYPT);
+  EXPECT_FALSE(Cache().Answer(Place("error@x"), Row("error@x")).has_value());
+  EXPECT_FALSE(
+      Cache().Answer(Place("pending@x"), Row("pending@x")).has_value());
 
   // In the next, only the verdicts.
   Restart();
-  EXPECT_EQ(Cache().Answer(Row("good@x"))->state, S::kGOOD);
-  EXPECT_EQ(Cache().Answer(Row("caveat@x"))->detail, QString("expired"));
-  EXPECT_FALSE(Cache().Answer(Row("missing@x")).has_value());
-  EXPECT_FALSE(Cache().Answer(Row("secret@x")).has_value());
+  EXPECT_EQ(Cache().Answer(Place("good@x"), Row("good@x"))->state, S::kGOOD);
+  EXPECT_EQ(Cache().Answer(Place("caveat@x"), Row("caveat@x"))->detail,
+            QString("expired"));
+  EXPECT_FALSE(
+      Cache().Answer(Place("missing@x"), Row("missing@x")).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("secret@x"), Row("secret@x")).has_value());
 }
 
-TEST_F(EMailMailboxCacheTest, AKeyringChangeKeepsTheVerdicts) {
-  Cache().PutAnswer(Row("good@x"), {S::kGOOD, {}});
-  Cache().PutAnswer(Row("missing@x"), {S::kKEY_MISSING, {}});
-  EMailMailboxCache::ForgetKeyAnswersEverywhere();
-  EXPECT_TRUE(Cache().Answer(Row("good@x")).has_value());
-  EXPECT_FALSE(Cache().Answer(Row("missing@x")).has_value());
+// A good signature by a key since revoked or deleted is no longer one: a
+// keyring change takes every verdict along, in this run and the next.
+TEST_F(EMailMailboxCacheTest, AKeyringChangeForgetsTheVerdicts) {
+  Cache().PutAnswer(Place("good@x"), Row("good@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("missing@x"), Row("missing@x"),
+                    {S::kKEY_MISSING, {}});
+  Cache().Save();
+  EMailMailboxCache::KeyringChanged();
+  EXPECT_FALSE(Cache().Answer(Place("good@x"), Row("good@x")).has_value());
+  EXPECT_FALSE(
+      Cache().Answer(Place("missing@x"), Row("missing@x")).has_value());
+  Restart();
+  EXPECT_FALSE(Cache().Answer(Place("good@x"), Row("good@x")).has_value());
+
+  // A verdict found after the change is kept as before.
+  Cache().PutAnswer(Place("good@x"), Row("good@x"), {S::kGOOD, {}});
+  Restart();
+  EXPECT_TRUE(Cache().Answer(Place("good@x"), Row("good@x")).has_value());
+}
+
+// An account not opened in the run the keyring changed in finds nothing of
+// what it kept before.
+TEST_F(EMailMailboxCacheTest, AKeyringChangeReachesEveryAccount) {
+  auto& other = EMailMailboxCache::Of("account-2");
+  other.PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, {}});
+  other.Save();
+  EMailMailboxCache::ResetAll();
+  UseDisk();
+
+  Cache().PutAnswer(Place("b@x"), Row("b@x"), {S::kGOOD, {}});
+  EMailMailboxCache::KeyringChanged();
+  Restart();
+  EXPECT_FALSE(EMailMailboxCache::Of("account-2")
+                   .Answer(Place("a@x"), Row("a@x"))
+                   .has_value());
 }
 
 TEST_F(EMailMailboxCacheTest, AVerdictRewritesOneKey) {
-  Cache().PutAnswer(Row("a@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, {}});
   Cache().Save();
   writes_ = 0;
   written_.clear();
-  Cache().PutAnswer(Row("b@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("b@x"), Row("b@x"), {S::kGOOD, {}});
   Cache().Save();
   EXPECT_EQ(writes_, 1) << written_.join(", ").toStdString();
   // The same verdict again writes nothing.
-  Cache().PutAnswer(Row("b@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("b@x"), Row("b@x"), {S::kGOOD, {}});
   Cache().Save();
   EXPECT_EQ(writes_, 1);
 }
@@ -181,24 +243,27 @@ TEST_F(EMailMailboxCacheTest, AVerdictRewritesOneKey) {
 TEST_F(EMailMailboxCacheTest, ABucketKeepsItsShareAndTheNewest) {
   // Two per bucket.
   EMailMailboxCache::SetLimits({2 * EMailMailboxCache::kVerdictBuckets, 10, 4});
-  // Message-IDs that land in one bucket, found as the cache finds them.
+  // Places that land in one bucket, found as the cache finds them.
+  const auto sha256 = [](const QString& text) {
+    return QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
+  };
   QStringList same;
   int first = -1;
   for (int i = 0; same.size() < 4; ++i) {
     const auto id = QString("m%1@x").arg(i);
-    const int b =
-        static_cast<quint8>(
-            QCryptographicHash::hash(id.toUtf8(), QCryptographicHash::Sha256)
-                .at(0)) %
-        EMailMailboxCache::kVerdictBuckets;
+    const auto kept = QString::fromLatin1(sha256(Place(id)).toHex().left(32));
+    const int b = static_cast<quint8>(sha256(kept).at(0)) %
+                  EMailMailboxCache::kVerdictBuckets;
     if (first < 0) first = b;
     if (b == first) same.append(id);
   }
-  for (const auto& id : same) Cache().PutAnswer(Row(id), {S::kGOOD, {}});
+  for (const auto& id : same)
+    Cache().PutAnswer(Place(id), Row(id), {S::kGOOD, {}});
   int kept = 0;
-  for (const auto& id : same) kept += Cache().Answer(Row(id)) ? 1 : 0;
+  for (const auto& id : same)
+    kept += Cache().Answer(Place(id), Row(id)) ? 1 : 0;
   EXPECT_LE(kept, 2);
-  EXPECT_TRUE(Cache().Answer(Row(same.last())).has_value());
+  EXPECT_TRUE(Cache().Answer(Place(same.last()), Row(same.last())).has_value());
 }
 
 TEST_F(EMailMailboxCacheTest, OnlyTheStartFolderPageReachesTheDisk) {
@@ -303,7 +368,7 @@ TEST_F(EMailMailboxCacheTest, FoldersCountsAndVisitsComeBack) {
 }
 
 TEST_F(EMailMailboxCacheTest, WhatCannotBeReadIsNothing) {
-  Cache().PutAnswer(Row("a@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, {}});
   EMailCachedPage page;
   page.rows = {Row("a@x")};
   Cache().PutPage("INBOX", page, true);
@@ -317,7 +382,7 @@ TEST_F(EMailMailboxCacheTest, WhatCannotBeReadIsNothing) {
   }
   EMailMailboxCache::ResetAll();
   UseDisk();
-  EXPECT_FALSE(Cache().Answer(Row("a@x")).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("a@x"), Row("a@x")).has_value());
   EXPECT_FALSE(Cache().Page("INBOX").has_value());
   EXPECT_TRUE(Cache().Folders().isEmpty());
 }
@@ -331,7 +396,7 @@ TEST_F(EMailMailboxCacheTest, KeysNameNeitherAccountNorFolder) {
   EMailCachedPage page;
   page.rows = {Row("a@x")};
   Cache().PutPage(odd.path, page, true);
-  Cache().PutAnswer(Row("a@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, {}});
   Cache().Save();
   ASSERT_FALSE(disk_.isEmpty());
   for (const auto& key : disk_.keys()) {
@@ -348,19 +413,21 @@ TEST_F(EMailMailboxCacheTest, ForgettingAnAccountLeavesNothing) {
   EMailCachedPage page;
   page.rows = {Row("a@x")};
   Cache().PutPage("INBOX", page, true);
-  Cache().PutAnswer(Row("a@x"), {S::kGOOD, {}});
-  Cache().PutAnswer(Row("b@x"), {S::kKEY_MISSING, {}});
+  Cache().PutAnswer(Place("a@x"), Row("a@x"), {S::kGOOD, {}});
+  Cache().PutAnswer(Place("b@x"), Row("b@x"), {S::kKEY_MISSING, {}});
   Cache().Save();
   ASSERT_FALSE(disk_.isEmpty());
 
   EMailMailboxCache::ForgetAccount(kAccount);
-  EXPECT_TRUE(disk_.isEmpty());
-  EXPECT_FALSE(Cache().Answer(Row("a@x")).has_value());
-  EXPECT_FALSE(Cache().Answer(Row("b@x")).has_value());
+  // The keyring's mark is every account's, not this one's.
+  EXPECT_EQ(disk_.keys(), QStringList{"mailbox/keyring"});
+  EXPECT_FALSE(Cache().Answer(Place("a@x"), Row("a@x")).has_value());
+  EXPECT_FALSE(Cache().Answer(Place("b@x"), Row("b@x")).has_value());
   EXPECT_FALSE(Cache().Page("INBOX").has_value());
   EXPECT_TRUE(Cache().Folders().isEmpty());
   Cache().Save();
-  EXPECT_TRUE(disk_.isEmpty()) << "nothing written back";
+  EXPECT_EQ(disk_.keys(), QStringList{"mailbox/keyring"})
+      << "nothing written back";
 }
 
 }  // namespace

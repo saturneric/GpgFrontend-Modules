@@ -812,10 +812,10 @@ TEST_F(EMailMailboxSessionTest, TheUsersDownloadComesBeforeTheChecks) {
       WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kBAD; }));
 }
 
-// A verdict belongs to the message, not to its number: the server numbering
-// its folder anew does not cost a second download.
-TEST_F(EMailMailboxSessionTest,
-       AChangedUidValidityKeepsAVerdictForTheSameMessage) {
+// A verdict is kept by the server's numbers, which the sender cannot choose:
+// once the server numbers its folder anew, a UID may name another message,
+// and the one there is verified again.
+TEST_F(EMailMailboxSessionTest, AChangedUidValidityVerifiesAgain) {
   ServeASignedMessage();
   Open();
   bool key_here = true;
@@ -828,9 +828,35 @@ TEST_F(EMailMailboxSessionTest,
   session_->Reload();
   ASSERT_TRUE(WaitFor(
       [this] { return !session_->Busy() && session_->UidValidity() == 7; }));
-  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
-  WaitFor([] { return false; }, 300);
-  EXPECT_EQ(verified, 1);
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+}
+
+// A verdict found with the old keyring is not kept past a change of it: the
+// signer's key may have been revoked or deleted.
+TEST_F(EMailMailboxSessionTest, AKeyringChangeVerifiesAgain) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  ASSERT_EQ(verified, 1);
+
+  EMailMailboxCache::KeyringChanged();
+  session_->RecheckKeys();
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+
+  // Nor in the next run.
+  EMailMailboxCache::KeyringChanged();
+  Restart();
+  Open();
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 3; }));
 }
 
 // The next run shows the folders and the inbox's rows before the server has
@@ -964,7 +990,7 @@ TEST_F(EMailMailboxSessionTest, AnAnswerAboutTheKeysLastsTheRunOnly) {
   WaitFor([] { return false; }, 300);
   EXPECT_EQ(sniffed_, 1) << "not read again in the same run";
 
-  EMailMailboxCache::ForgetKeyAnswersEverywhere();
+  EMailMailboxCache::KeyringChanged();
   session_.reset();
   Open();
   Check(&key_here, &verified);

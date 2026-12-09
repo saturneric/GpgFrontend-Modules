@@ -278,7 +278,8 @@ class EMailMailboxSession : public QObject {
    *
    * For a key imported, deleted or a profile switched: a missing key may be
    * there now, and a message encrypted to nobody here may be readable.
-   * Verdicts stay: finding them again means downloading every message.
+   * Verdicts go as well: a key revoked or deleted makes a good signature no
+   * longer one, so each is found again, downloading the message once more.
    */
   void RecheckKeys();
   /// Forgets what the cache holds about this account, then lists again.
