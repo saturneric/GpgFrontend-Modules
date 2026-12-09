@@ -109,6 +109,11 @@ struct MailError {
   /// must open it again rather than ask the same worker twice.
   bool connection_lost{false};
 
+  /// Whether the server said the folder named is not there (IMAP's
+  /// TRYCREATE or NONEXISTENT): another client deleted or renamed it, and
+  /// the folders listed are out of date.
+  bool folder_missing{false};
+
   [[nodiscard]] auto IsError() const -> bool {
     return category != MailErrorCategory::kNONE;
   }
@@ -202,6 +207,21 @@ auto MailConnectionLostError(const MailError& cause) -> MailError;
  * already on the wire is NOT this: see MailStage::kSUBMIT_FINAL.
  */
 auto MailCancelledError() -> MailError;
+
+/**
+ * @brief @p error's title and detail as the sentences of one status line:
+ *        "The folder could not be renamed. A folder with this name is
+ *        already there."
+ */
+auto EMailReasonText(const MailError& error) -> QString;
+
+/**
+ * @brief Why @p error refused what was asked, for a line that already says
+ *        it was refused ("Nothing was moved: ..."): a server refusal's detail
+ *        says why where its title only repeats the refusal; anything else,
+ *        a lost link, says it in its title.
+ */
+auto EMailWhyRefused(const MailError& error) -> QString;
 
 /**
  * @brief The folder was re-created on the server since its list was read.

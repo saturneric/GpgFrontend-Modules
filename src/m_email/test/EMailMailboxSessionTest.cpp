@@ -1059,7 +1059,8 @@ TEST_F(EMailMailboxSessionTest, WithoutMoveOnlyTheMovedAreExpunged) {
   const auto commands = server_.Commands();
   EXPECT_EQ(CountVerb(commands, "COPY"), 1)
       << commands.join("\n").toStdString();
-  EXPECT_EQ(commands.filter("UID EXPUNGE 3,1").size(), 1)
+  // Sorted and folded, as every UID set is (EMailUidSetText).
+  EXPECT_EQ(commands.filter("UID EXPUNGE 1,3").size(), 1)
       << commands.join("\n").toStdString();
   EXPECT_EQ(commands.filter("+FLAGS.SILENT (\\Deleted)").size(), 1);
   // Never the CLOSE or plain EXPUNGE that would take others with them.

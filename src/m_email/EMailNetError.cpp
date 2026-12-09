@@ -247,6 +247,83 @@ auto ClassifySmtpCommand(const vmime::exceptions::command_error& e,
     return;
   }
 
+  // IMAP: "UID MOVE ..." is a move, not a UID; and a code in the refusal
+  // (RFC 5530) says more than the command does.
+  const auto words = QString::fromStdString(e.command()).trimmed().toUpper();
+  const auto imap_verb =
+      verb == "UID" ? words.section(u' ', 1, 1, QString::SectionSkipEmpty)
+                    : verb;
+  const auto said = QString::fromStdString(e.response()).toUpper();
+  const auto has_code = [&said](const char* code) {
+    return said.contains(QStringLiteral("[%1").arg(QLatin1String(code)));
+  };
+  if (has_code("TRYCREATE") || has_code("NONEXISTENT")) {
+    out.folder_missing = true;
+  }
+  const auto refusal_detail = [&]() -> QString {
+    if (out.folder_missing) {
+      return QCoreApplication::translate(
+          "EMailTransport",
+          "The folder is no longer on the server; another mail program may "
+          "have deleted or renamed it.");
+    }
+    if (has_code("ALREADYEXISTS")) {
+      return QCoreApplication::translate(
+          "EMailTransport", "A folder with this name is already there.");
+    }
+    if (has_code("NOPERM")) {
+      return QCoreApplication::translate("EMailTransport",
+                                         "The server does not allow it.");
+    }
+    if (has_code("OVERQUOTA") || has_code("LIMIT")) {
+      return QCoreApplication::translate("EMailTransport",
+                                         "A limit of the server was reached.");
+    }
+    if (has_code("INUSE")) {
+      return QCoreApplication::translate(
+          "EMailTransport",
+          "The server is busy with it. Try again in a moment.");
+    }
+    return {};
+  };
+
+  if (imap_verb == "MOVE" || imap_verb == "COPY") {
+    out.category = MailErrorCategory::kFOLDER;
+    out.title = QCoreApplication::translate("EMailTransport",
+                                            "The messages could not be moved");
+    out.detail = refusal_detail();
+    return;
+  }
+  if (imap_verb == "STORE") {
+    out.category = MailErrorCategory::kFOLDER;
+    out.title = QCoreApplication::translate(
+        "EMailTransport", "The change could not be saved on the server");
+    out.detail = refusal_detail();
+    return;
+  }
+  if (imap_verb == "EXPUNGE") {
+    out.category = MailErrorCategory::kFOLDER;
+    out.title = QCoreApplication::translate(
+        "EMailTransport", "The messages could not be deleted");
+    out.detail = refusal_detail();
+    return;
+  }
+  if (imap_verb == "CREATE" || imap_verb == "RENAME" || imap_verb == "DELETE") {
+    out.category = MailErrorCategory::kFOLDER;
+    if (imap_verb == "CREATE") {
+      out.title = QCoreApplication::translate(
+          "EMailTransport", "The folder could not be created");
+    } else if (imap_verb == "RENAME") {
+      out.title = QCoreApplication::translate(
+          "EMailTransport", "The folder could not be renamed");
+    } else {
+      out.title = QCoreApplication::translate(
+          "EMailTransport", "The folder could not be deleted");
+    }
+    out.detail = refusal_detail();
+    return;
+  }
+
   if (verb == "LIST" || verb == "SELECT" || verb == "EXAMINE") {
     out.category = MailErrorCategory::kFOLDER;
     out.title = QCoreApplication::translate("EMailTransport",
@@ -254,14 +331,14 @@ auto ClassifySmtpCommand(const vmime::exceptions::command_error& e,
     return;
   }
 
-  if (verb == "SEARCH" || verb == "UID") {
+  if (imap_verb == "SEARCH") {
     out.category = MailErrorCategory::kLISTING;
     out.title = QCoreApplication::translate(
         "EMailTransport", "The search could not be completed");
     return;
   }
 
-  if (verb == "FETCH") {
+  if (imap_verb == "FETCH") {
     out.category = MailErrorCategory::kFETCH;
     out.title = QCoreApplication::translate(
         "EMailTransport", "The message could not be retrieved");
@@ -493,4 +570,22 @@ auto MailInternalError(const QString& what) -> MailError {
       "EMailTransport", "Something went wrong inside this application");
   out.protocol_detail = what;
   return out;
+}
+
+auto EMailReasonText(const MailError& error) -> QString {
+  auto text = error.title.trimmed();
+  if (!text.isEmpty() && !text.endsWith(u'.') && !text.endsWith(u'?') &&
+      !text.endsWith(u'!')) {
+    text += u'.';
+  }
+  const auto detail = error.detail.trimmed();
+  if (detail.isEmpty()) return text;
+  return text.isEmpty() ? detail : text + u' ' + detail;
+}
+
+auto EMailWhyRefused(const MailError& error) -> QString {
+  if (error.category == MailErrorCategory::kFOLDER && !error.detail.isEmpty()) {
+    return error.detail;
+  }
+  return error.title;
 }

@@ -36,6 +36,7 @@
 #include <QString>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include "EMailAccountModel.h"
 #include "EMailCancelToken.h"
@@ -56,6 +57,9 @@ struct EMailFolderInfo {
   bool is_drafts{false};  ///< advertised \Drafts via SPECIAL-USE
   bool is_trash{false};   ///< advertised \Trash via SPECIAL-USE
   bool is_archive{false};  ///< advertised \Archive via SPECIAL-USE
+  /// The server's hierarchy separator, which no folder name may hold; null
+  /// when unknown.
+  QChar separator;
 };
 Q_DECLARE_METATYPE(EMailFolderInfo)
 
@@ -128,6 +132,78 @@ Q_DECLARE_METATYPE(EMailFolderValidators)
  */
 auto ImapQuotable(const QString& text, bool utf8 = false)
     -> std::optional<std::string>;
+
+/**
+ * @brief @p uids as an IMAP UID set, in order and with runs folded: "1:3,7".
+ *
+ * Emptying a large Trash names thousands of UIDs, which listed one by one
+ * would make a command line longer than some servers accept. Zero, which is
+ * no UID, is left out; empty when nothing is left.
+ */
+auto EMailUidSetText(const QList<quint64>& uids) -> std::string;
+
+/// The longest UID set one command carries, in bytes. RFC 7162 (3.2.1)
+/// asks clients to keep command lines under 8192 octets; Dovecot refuses
+/// lines over 64 KiB.
+inline constexpr std::size_t kMailMaxUidSetBytes = 7900;
+
+/**
+ * @brief @p uids split into groups whose EMailUidSetText() is at most
+ *        @p max_bytes long, in order.
+ *
+ * Emptying a Trash of thousands of scattered UIDs would otherwise send one
+ * line the server refuses, and nothing would be deleted.
+ */
+auto EMailUidSetChunks(const QList<quint64>& uids,
+                       std::size_t max_bytes = kMailMaxUidSetBytes)
+    -> QList<QList<quint64>>;
+
+/**
+ * @brief Why a folder may not be renamed or deleted from the Mailbox; empty
+ *        when it may.
+ *
+ * The Inbox and every folder the server names for a purpose (Sent, Drafts,
+ * Trash, Archive) stay: other mail programs and the server itself file mail
+ * there by that name.
+ */
+auto EMailFolderLockedReason(const EMailFolderInfo& folder) -> QString;
+
+/**
+ * @brief Why @p name cannot name a new folder; empty when it can.
+ *
+ * Neither "/", which this module uses between levels, nor the server's own
+ * @p separator may appear in it: either would make a folder inside another
+ * one rather than the folder asked for.
+ */
+auto EMailFolderNameProblem(const QString& name, QChar separator = QChar())
+    -> QString;
+
+/// What EMailCheckFolderName() found.
+enum class EMailFolderNameStatus : uint8_t {
+  kOK,
+  kEMPTY,           ///< no name typed
+  kINVALID,         ///< EMailFolderNameProblem() named a problem
+  kUNCHANGED,       ///< a rename to the name it has
+  kALREADY_EXISTS,  ///< another folder has that path
+};
+
+/**
+ * @brief Whether @p name can name a folder inside @p parent (empty: at the
+ *        top), among the folders at @p existing_paths.
+ *
+ * For a dialog to answer while the name is typed; the worker asks the
+ * server again before it writes. @p original_path is the folder being
+ * renamed, empty for a new one: renaming it to its own name only re-cased is
+ * allowed. INBOX is matched ignoring case, as IMAP does. @p separator is the
+ * server's hierarchy separator when known (see EMailFolderInfo::separator).
+ *
+ * @return the status, and the problem's text for kINVALID
+ */
+auto EMailCheckFolderName(const QString& name, const QString& parent,
+                          const QStringList& existing_paths,
+                          const QString& original_path = {},
+                          QChar separator = {})
+    -> std::pair<EMailFolderNameStatus, QString>;
 
 /**
  * @brief One row of the message list.
@@ -294,8 +370,12 @@ Q_DECLARE_METATYPE(MailSentSaveOutcome)
  * SaveDraft puts a draft in the Drafts folder; and SaveDraft and RemoveDraft
  * delete ONE draft, the one the caller's own tab saved earlier, by its UID
  * and only under the UIDVALIDITY it was saved under; MoveMessages moves the
- * messages the user named to Trash or Archive. Those are the exceptions to
- * "nothing is deleted": what leaves a folder is expunged with UID EXPUNGE
+ * messages the user named to another folder; DeleteMessages removes the
+ * messages the user named for good, and only from the account's Trash; and
+ * CreateFolder, RenameFolder and DeleteFolder change the folders themselves,
+ * DeleteFolder only an empty one with no folder inside it. Those are the
+ * exceptions to "nothing is deleted": what leaves a folder is expunged with
+ * UID EXPUNGE
  * (RFC 4315), which removes those messages alone, or moved with UID MOVE
  * (RFC 6851), and never with EXPUNGE or CLOSE, which would remove every
  * message anyone had marked \Deleted. All of
@@ -461,7 +541,7 @@ class EMailImapWorker : public QObject {
    *        does, or by COPY, \Deleted and UID EXPUNGE of exactly those
    *        messages.
    *
-   * For the account's own Trash or Archive. A server with neither MOVE nor
+   * To any folder of the account the user picks. A server with neither MOVE nor
    * UIDPLUS is not asked: expunging there would remove every message anyone
    * has marked \Deleted. When @p uid_validity is not 0 and the folder's is
    * another, nothing is moved.
@@ -471,6 +551,72 @@ class EMailImapWorker : public QObject {
   void MoveMessages(quint64 seq, const QString& folder,
                     const QList<quint64>& uids, const QString& target,
                     quint32 uid_validity);
+
+  /**
+   * @brief Removes @p uids of @p folder for good: \Deleted, then UID EXPUNGE
+   *        of exactly those messages.
+   *
+   * The one way this worker destroys mail the user can see, so it refuses
+   * more than it does:
+   * - @p folder must be the folder the server names \Trash. Mail anywhere
+   *   else goes there first, and can be taken back from there.
+   * - @p uid_validity must be given and still be the folder's: a UID read
+   *   before the folder was re-created may name another message now.
+   * - The server must have UIDPLUS. Without it the only way to remove a
+   *   message is EXPUNGE, which removes every message anyone has marked
+   *   \Deleted, read by the user or not.
+   *
+   * Should the expunge fail, the \Deleted just set is taken off again, so
+   * no other client expunges what the user was told is still there.
+   *
+   * Emits SignalDeleted, naming the UIDs removed (none when the folder had
+   * changed), or SignalFailed.
+   */
+  void DeleteMessages(quint64 seq, const QString& folder,
+                      const QList<quint64>& uids, quint32 uid_validity);
+
+  /**
+   * @brief Lists the UIDs of every message in @p folder not already marked
+   *        \Deleted, and the UIDVALIDITY they hold under.
+   *
+   * What emptying a folder asks first: the user is told how many there are
+   * and the deletion then names exactly these, so mail that arrives while
+   * the question is on screen is not deleted unseen. Read-only.
+   *
+   * Emits SignalFolderUids or SignalFailed.
+   */
+  void ListFolderUids(quint64 seq, const QString& folder);
+
+  /**
+   * @brief Creates the folder @p name inside @p parent, or at the top when
+   *        @p parent is empty.
+   *
+   * Emits SignalFolderCreated with the new folder's path, or SignalFailed.
+   */
+  void CreateFolder(quint64 seq, const QString& parent, const QString& name);
+
+  /**
+   * @brief Renames the folder @p path to @p name, in the same parent.
+   *
+   * Refused for the folders EMailFolderLockedReason() names. The folders
+   * inside it move with it, as IMAP's RENAME does.
+   *
+   * Emits SignalFolderRenamed or SignalFailed.
+   */
+  void RenameFolder(quint64 seq, const QString& path, const QString& name);
+
+  /**
+   * @brief Deletes the folder @p path, when it is empty.
+   *
+   * Asked again here, just before the DELETE and not from what the caller
+   * last saw: the folder must hold no message and no other folder, and must
+   * not be one EMailFolderLockedReason() names. IMAP deletes a folder with
+   * whatever is in it, so a folder with mail is never deleted; its messages
+   * go to the Trash first, where they can still be taken back.
+   *
+   * Emits SignalFolderDeleted or SignalFailed.
+   */
+  void DeleteFolder(quint64 seq, const QString& path);
 
   /// Close the session and release every vmime object, on this thread.
   void Disconnect();
@@ -529,6 +675,14 @@ class EMailImapWorker : public QObject {
   /// The messages moved to @p target; none when the folder had changed.
   void SignalMoved(quint64 seq, const QString& folder,
                    const QList<quint64>& uids, const QString& target);
+  /// The messages removed for good; none when the folder had changed.
+  void SignalDeleted(quint64 seq, const QString& folder,
+                     const QList<quint64>& uids);
+  void SignalFolderUids(quint64 seq, const QString& folder,
+                        const QList<quint64>& uids, quint32 uid_validity);
+  void SignalFolderCreated(quint64 seq, const QString& path);
+  void SignalFolderRenamed(quint64 seq, const QString& from, const QString& to);
+  void SignalFolderDeleted(quint64 seq, const QString& path);
 
  public:
   /// The token that stops whatever is running. Held by the controller, set
@@ -558,6 +712,20 @@ class EMailImapWorker : public QObject {
 
   /// The Drafts folder: the one advertised \Drafts, else one named Drafts.
   auto ResolveDraftsFolder() -> QString;
+
+  /// @p path as the server listed it just now, after a fresh LIST; nullopt
+  /// when it is not there.
+  auto ListedFolder(const QString& path) -> std::optional<EMailFolderInfo>;
+
+  /// Fails the deletion @p seq of @p folder, having said first which parts
+  /// of it, @p deleted, were expunged before @p error.
+  void fail_deleting(quint64 seq, const QString& folder,
+                     const QList<quint64>& deleted, const MailError& error);
+
+  /// Fails @p seq with @p title and @p detail, a refusal nothing was sent
+  /// for; @p folder_missing when the folder named is not on the server.
+  void refuse(quint64 seq, const QString& title, const QString& detail = {},
+              bool folder_missing = false);
 
   /// Deletes the draft @p uid of @p path; see EMailDraftSaved::Replaced.
   auto delete_draft(const QString& path, quint64 uid, quint32 uid_validity)

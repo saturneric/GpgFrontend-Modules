@@ -275,6 +275,129 @@ auto ImapQuotable(const QString& text, bool utf8)
   return out;
 }
 
+auto EMailUidSetText(const QList<quint64>& uids) -> std::string {
+  auto sorted = uids;
+  std::sort(sorted.begin(), sorted.end());
+  sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+
+  std::string out;
+  for (qsizetype i = 0; i < sorted.size(); ++i) {
+    const auto first = sorted.at(i);
+    if (first == 0) continue;
+    auto last = first;
+    while (i + 1 < sorted.size() && sorted.at(i + 1) == last + 1) {
+      last = sorted.at(++i);
+    }
+    if (!out.empty()) out += ',';
+    out += std::to_string(first);
+    if (last != first) out += ':' + std::to_string(last);
+  }
+  return out;
+}
+
+auto EMailUidSetChunks(const QList<quint64>& uids, std::size_t max_bytes)
+    -> QList<QList<quint64>> {
+  auto sorted = uids;
+  std::sort(sorted.begin(), sorted.end());
+  sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+
+  QList<QList<quint64>> out;
+  QList<quint64> group;
+  std::size_t length = 0;
+  for (qsizetype i = 0; i < sorted.size(); ++i) {
+    const auto first = sorted.at(i);
+    if (first == 0) continue;
+    // One run of consecutive UIDs, "first:last" or "first".
+    QList<quint64> run{first};
+    while (i + 1 < sorted.size() && sorted.at(i + 1) == run.back() + 1) {
+      run.append(sorted.at(++i));
+    }
+    auto text = std::to_string(first);
+    if (run.size() > 1) text += ':' + std::to_string(run.back());
+    const auto added = text.size() + (group.isEmpty() ? 0 : 1);
+    if (!group.isEmpty() && length + added > max_bytes) {
+      out.append(group);
+      group.clear();
+      length = 0;
+    }
+    length += text.size() + (group.isEmpty() ? 0 : 1);
+    group.append(run);
+  }
+  if (!group.isEmpty()) out.append(group);
+  return out;
+}
+
+auto EMailFolderLockedReason(const EMailFolderInfo& folder) -> QString {
+  if (folder.is_inbox ||
+      folder.path.compare(QStringView(u"INBOX"), Qt::CaseInsensitive) == 0) {
+    return QCoreApplication::translate(
+        "EMailImapWorker", "The Inbox cannot be renamed or deleted.");
+  }
+  if (folder.is_sent || folder.is_drafts || folder.is_trash ||
+      folder.is_archive) {
+    return QCoreApplication::translate(
+        "EMailImapWorker",
+        "The server keeps this folder for a purpose; it cannot be renamed or "
+        "deleted here.");
+  }
+  return {};
+}
+
+auto EMailFolderNameProblem(const QString& name, QChar separator) -> QString {
+  const auto trimmed = name.trimmed();
+  if (trimmed.isEmpty()) {
+    return QCoreApplication::translate("EMailImapWorker",
+                                       "A folder needs a name.");
+  }
+  if (trimmed.contains(u'/') ||
+      (!separator.isNull() && trimmed.contains(separator))) {
+    return QCoreApplication::translate("EMailImapWorker",
+                                       "A folder name cannot contain \"%1\".")
+        .arg(trimmed.contains(u'/') ? QChar(u'/') : separator);
+  }
+  for (const auto ch : trimmed) {
+    if (ch.unicode() < 0x20 || ch.unicode() == 0x7F) {
+      return QCoreApplication::translate(
+          "EMailImapWorker",
+          "A folder name cannot contain control characters.");
+    }
+  }
+  // IMAP's wildcards: a name holding them cannot be listed back reliably.
+  if (trimmed.contains(u'*') || trimmed.contains(u'%')) {
+    return QCoreApplication::translate(
+        "EMailImapWorker", "A folder name cannot contain \"*\" or \"%\".");
+  }
+  return {};
+}
+
+auto EMailCheckFolderName(const QString& name, const QString& parent,
+                          const QStringList& existing_paths,
+                          const QString& original_path, QChar separator)
+    -> std::pair<EMailFolderNameStatus, QString> {
+  using S = EMailFolderNameStatus;
+  const auto trimmed = name.trimmed();
+  if (trimmed.isEmpty()) return {S::kEMPTY, {}};
+  if (auto problem = EMailFolderNameProblem(trimmed, separator);
+      !problem.isEmpty()) {
+    return {S::kINVALID, problem};
+  }
+  const auto path = parent.isEmpty() ? trimmed : parent + u'/' + trimmed;
+  if (!original_path.isEmpty() && path == original_path) {
+    return {S::kUNCHANGED, {}};
+  }
+  const auto is_inbox = [](const QString& candidate) {
+    return candidate.compare(QStringView(u"INBOX"), Qt::CaseInsensitive) == 0;
+  };
+  for (const auto& existing : existing_paths) {
+    // The folder being renamed may take its own name in other letter case.
+    if (!original_path.isEmpty() && existing == original_path) continue;
+    if (existing == path || (is_inbox(existing) && is_inbox(path))) {
+      return {S::kALREADY_EXISTS, {}};
+    }
+  }
+  return {S::kOK, {}};
+}
+
 struct EMailImapWorker::Impl {
   vmime::shared_ptr<vmime::net::session> session;
   vmime::shared_ptr<vmime::net::store> store;
@@ -483,6 +606,13 @@ auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
   // the listing can be opened afterwards (see Impl::folder_cache).
   auto listed = store->getRootFolder()->getFolders(true);
 
+  QChar separator;
+  if (auto imap = vmime::dynamicCast<vmime::net::imap::IMAPStore>(store)) {
+    if (const auto connection = imap->getConnection()) {
+      separator = QChar::fromLatin1(connection->hierarchySeparator());
+    }
+  }
+
   QList<EMailFolderInfo> result;
   for (const auto& folder : listed) {
     const auto attributes = folder->getAttributes();
@@ -504,6 +634,7 @@ auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
     info.is_trash = special == vmime::net::folderAttributes::SPECIALUSE_TRASH;
     info.is_archive =
         special == vmime::net::folderAttributes::SPECIALUSE_ARCHIVE;
+    info.separator = separator;
     result.append(info);
   }
   return result;
@@ -1509,6 +1640,39 @@ auto StoreConnection(const vmime::shared_ptr<vmime::net::store>& store)
 }
 
 /// Sends one command on @p connection and fails unless it is answered OK.
+/**
+ * @brief What the server said refusing a command: "[CODE] text".
+ *
+ * The code (RFC 5530: TRYCREATE, ALREADYEXISTS, NONEXISTENT, ...) is what
+ * tells a folder gone from a command refused, so it is kept.
+ */
+auto RefusalText(const vmime::net::imap::IMAPParser::response& response)
+    -> std::string {
+  using Code = vmime::net::imap::IMAPParser::resp_text_code;
+  std::string out = response.getErrorLog();
+  const auto& done = response.response_done;
+  if (!done || !done->response_tagged ||
+      !done->response_tagged->resp_cond_state ||
+      !done->response_tagged->resp_cond_state->resp_text) {
+    return out;
+  }
+  const auto& said = *done->response_tagged->resp_cond_state->resp_text;
+  std::string code;
+  if (said.resp_text_code) {
+    if (said.resp_text_code->type == Code::TRYCREATE) {
+      code = "TRYCREATE";
+    } else if (said.resp_text_code->type == Code::OTHER &&
+               said.resp_text_code->atom) {
+      code = said.resp_text_code->atom->value;
+    }
+  }
+  std::string text;
+  if (!code.empty()) text = "[" + code + "] ";
+  text += said.text;
+  if (!out.empty()) text += " (" + out + ")";
+  return text;
+}
+
 auto RunCommand(const ImapConnection& connection, const std::string& text)
     -> ImapResponse {
   vmime::net::imap::IMAPCommand::createCommand(text)->send(connection);
@@ -1516,7 +1680,7 @@ auto RunCommand(const ImapConnection& connection, const std::string& text)
   if (response->isBad() ||
       response->response_done->response_tagged->resp_cond_state->status !=
           vmime::net::imap::IMAPParser::resp_cond_state::OK) {
-    throw vmime::exceptions::command_error(text, response->getErrorLog(),
+    throw vmime::exceptions::command_error(text, RefusalText(*response),
                                            "bad response");
   }
   return response;
@@ -1550,6 +1714,24 @@ auto UidValidityIn(const vmime::net::imap::IMAPParser::response& response)
     }
   }
   return 0;
+}
+
+/// The UIDs a UID SEARCH answered with, in the order given; zero left out.
+auto SearchedUids(const vmime::net::imap::IMAPParser::response& response)
+    -> QList<quint64> {
+  QList<quint64> out;
+  for (const auto& item : response.continue_req_or_response_data) {
+    const auto* data = item->response_data.get();
+    if (data == nullptr || !data->mailbox_data ||
+        data->mailbox_data->type !=
+            vmime::net::imap::IMAPParser::mailbox_data::SEARCH) {
+      continue;
+    }
+    for (const auto& number : data->mailbox_data->search_nz_number_list) {
+      if (number && number->value != 0) out.append(number->value);
+    }
+  }
+  return out;
 }
 
 /**
@@ -2058,16 +2240,17 @@ void EMailImapWorker::MoveMessages(quint64 seq, const QString& folder,
       error.category = MailErrorCategory::kFOLDER;
       error.title = tr("This server cannot move messages.");
       error.detail =
-          tr("It offers neither MOVE nor UIDPLUS, so a message could only be "
-             "moved by removing others with it. Nothing was moved.");
+          tr("The server offers neither MOVE nor UIDPLUS: moving a message "
+             "would also remove the others marked for deletion.");
       fail(seq, error);
       return;
     }
 
-    std::string set;
-    for (const auto uid : uids) {
-      if (!set.empty()) set += ',';
-      set += std::to_string(uid);
+    // Folded into runs: a page selected whole names 50 UIDs in one "a:b".
+    const auto set = EMailUidSetText(uids);
+    if (set.empty()) {
+      emit SignalMoved(seq, folder, {}, target);
+      return;
     }
     const auto destination = QuotedMailbox(connection, target);
 
@@ -2104,6 +2287,315 @@ void EMailImapWorker::RemoveDraft(quint64 seq, const QString& folder,
     emit SignalDraftRemoved(seq, delete_draft(folder, uid, uid_validity));
   } catch (const vmime::exception& e) {
     fail(seq, classify(e, MailStage::kLISTING));
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+// --------------------------------------------------------- deleting for good
+
+void EMailImapWorker::refuse(quint64 seq, const QString& title,
+                             const QString& detail, bool folder_missing) {
+  MailError error;
+  error.category = MailErrorCategory::kFOLDER;
+  error.title = title;
+  error.detail = detail;
+  error.folder_missing = folder_missing;
+  emit SignalFailed(seq, error);
+}
+
+auto EMailImapWorker::ListedFolder(const QString& path)
+    -> std::optional<EMailFolderInfo> {
+  // Asked now, not taken from an earlier listing: what a deletion relies on
+  // is what the server says at the moment it is asked.
+  impl_->folder_cache = ListAllFolders(impl_->store);
+  for (const auto& info : impl_->folder_cache) {
+    if (info.path == path) return info;
+  }
+  return std::nullopt;
+}
+
+void EMailImapWorker::DeleteMessages(quint64 seq, const QString& folder,
+                                     const QList<quint64>& uids,
+                                     quint32 uid_validity) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+  if (EMailUidSetText(uids).empty()) {
+    emit SignalDeleted(seq, folder, {});
+    return;
+  }
+  QList<quint64> deleted;
+  // Without the folder's identity a UID may name another message now.
+  if (uid_validity == 0) {
+    refuse(seq, tr("The server did not say which version of the folder "
+                   "these messages were listed from."));
+    return;
+  }
+  try {
+    const auto connection = StoreConnection(impl_->store);
+    if (!connection) {
+      fail(seq, MailInternalError("no connection"));
+      return;
+    }
+    if (!connection->hasCapability("UIDPLUS")) {
+      refuse(seq, tr("This server cannot delete single messages."),
+             tr("Without UIDPLUS, a message could only be deleted together "
+                "with every other message marked for deletion."));
+      return;
+    }
+    const auto listed = ListedFolder(folder);
+    if (!listed || !listed->is_trash) {
+      refuse(seq, tr("Messages are deleted for good only from the Trash."));
+      return;
+    }
+
+    // The folder written is selected on the store's connection: the cached
+    // read-only one of the same path would only see the change later. A
+    // large set goes in parts, each short enough for one command line.
+    const bool same = WriteInFolder(
+        connection, folder, uid_validity,
+        [&deleted, &uids](const ImapConnection& c) {
+          for (const auto& part : EMailUidSetChunks(uids)) {
+            const auto part_set = EMailUidSetText(part);
+            RunCommand(c,
+                       "UID STORE " + part_set + " +FLAGS.SILENT (\\Deleted)");
+            try {
+              // These messages and no others: a plain EXPUNGE, or a CLOSE,
+              // would also remove whatever another client had marked
+              // \Deleted.
+              RunCommand(c, "UID EXPUNGE " + part_set);
+            } catch (...) {
+              // Left marked, another client's EXPUNGE would remove what the
+              // user is told is still there.
+              try {
+                RunCommand(
+                    c, "UID STORE " + part_set + " -FLAGS.SILENT (\\Deleted)");
+              } catch (...) {
+              }
+              throw;
+            }
+            deleted.append(part);
+          }
+        });
+    emit SignalDeleted(seq, folder, same ? deleted : QList<quint64>{});
+  } catch (const vmime::exception& e) {
+    fail_deleting(seq, folder, deleted, classify(e, MailStage::kFOLDER));
+  } catch (const std::exception& e) {
+    fail_deleting(seq, folder, deleted,
+                  MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail_deleting(seq, folder, deleted, MailInternalError("unknown error"));
+  }
+}
+
+void EMailImapWorker::fail_deleting(quint64 seq, const QString& folder,
+                                    const QList<quint64>& deleted,
+                                    const MailError& error) {
+  // Parts already expunged are gone whatever failed after them: said as
+  // deleted, so the user is not told nothing was, and the folder is listed
+  // again. Not on a link that is gone, though: connecting again lists the
+  // folder, and a listing asked for now would only fail a second time.
+  if (!deleted.isEmpty() && !connection_gone(error)) {
+    emit SignalDeleted(seq, folder, deleted);
+  }
+  fail(seq, error);
+}
+
+void EMailImapWorker::ListFolderUids(quint64 seq, const QString& folder_path) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+  try {
+    // On the store's own connection, freshly examined: a folder opened for
+    // it would cost a login, and so would opening the folder being read
+    // again afterwards; and a folder held open since earlier may answer
+    // from what its connection last saw.
+    const auto connection = StoreConnection(impl_->store);
+    if (!connection) {
+      fail(seq, MailInternalError("no connection"));
+      return;
+    }
+    const auto validity = UidValidityIn(*RunCommand(
+        connection, "EXAMINE " + QuotedMailbox(connection, folder_path)));
+    emit SignalFolderUids(
+        seq, folder_path,
+        SearchedUids(*RunCommand(connection, "UID SEARCH UNDELETED")),
+        validity);
+  } catch (const vmime::exception& e) {
+    fail(seq, classify(e, MailStage::kFOLDER));
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+// ------------------------------------------------------------------ folders
+
+void EMailImapWorker::CreateFolder(quint64 seq, const QString& parent,
+                                   const QString& name) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+  try {
+    const auto connection = StoreConnection(impl_->store);
+    if (!connection) {
+      fail(seq, MailInternalError("no connection"));
+      return;
+    }
+    const auto separator = QChar::fromLatin1(connection->hierarchySeparator());
+    if (const auto problem = EMailFolderNameProblem(name, separator);
+        !problem.isEmpty()) {
+      refuse(seq, tr("No folder was created."), problem);
+      return;
+    }
+    const auto path =
+        parent.isEmpty() ? name.trimmed() : parent + u'/' + name.trimmed();
+    if (ListedFolder(path)) {
+      refuse(seq, tr("No folder was created."),
+             tr("A folder with this name is already there."));
+      return;
+    }
+    RunCommand(connection, "CREATE " + QuotedMailbox(connection, path));
+    impl_->folder_cache.clear();
+    emit SignalFolderCreated(seq, path);
+  } catch (const vmime::exception& e) {
+    fail(seq, classify(e, MailStage::kFOLDER));
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+void EMailImapWorker::RenameFolder(quint64 seq, const QString& path,
+                                   const QString& name) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+  try {
+    const auto connection = StoreConnection(impl_->store);
+    if (!connection) {
+      fail(seq, MailInternalError("no connection"));
+      return;
+    }
+    const auto separator = QChar::fromLatin1(connection->hierarchySeparator());
+    if (const auto problem = EMailFolderNameProblem(name, separator);
+        !problem.isEmpty()) {
+      refuse(seq, tr("The folder was not renamed."), problem);
+      return;
+    }
+    const auto listed = ListedFolder(path);
+    if (!listed) {
+      refuse(seq, tr("The folder was not renamed."),
+             tr("The server no longer lists this folder."), true);
+      return;
+    }
+    if (const auto locked = EMailFolderLockedReason(*listed);
+        !locked.isEmpty()) {
+      refuse(seq, tr("The folder was not renamed."), locked);
+      return;
+    }
+    const auto slash = path.lastIndexOf(u'/');
+    const auto target =
+        slash < 0 ? name.trimmed() : path.left(slash + 1) + name.trimmed();
+    if (target == path) {
+      emit SignalFolderRenamed(seq, path, path);
+      return;
+    }
+    if (ListedFolder(target)) {
+      refuse(seq, tr("The folder was not renamed."),
+             tr("A folder with this name is already there."));
+      return;
+    }
+    // The read-only handle names the old path; it is let go of first.
+    forget_folder();
+    RunCommand(connection, "RENAME " + QuotedMailbox(connection, path) + " " +
+                               QuotedMailbox(connection, target));
+    impl_->folder_cache.clear();
+    emit SignalFolderRenamed(seq, path, target);
+  } catch (const vmime::exception& e) {
+    fail(seq, classify(e, MailStage::kFOLDER));
+  } catch (const std::exception& e) {
+    fail(seq, MailInternalError(QString::fromUtf8(e.what())));
+  } catch (...) {
+    fail(seq, MailInternalError("unknown error"));
+  }
+}
+
+void EMailImapWorker::DeleteFolder(quint64 seq, const QString& path) {
+  const CancelScope cancel_scope(token_, seq, impl_->timeouts);
+  if (cancel_scope.Cancelled()) {
+    fail(seq, MailCancelledError());
+    return;
+  }
+  try {
+    const auto connection = StoreConnection(impl_->store);
+    if (!connection) {
+      fail(seq, MailInternalError("no connection"));
+      return;
+    }
+    const auto listed = ListedFolder(path);
+    if (!listed) {
+      refuse(seq, tr("The folder was not deleted."),
+             tr("The server no longer lists this folder."), true);
+      return;
+    }
+    if (const auto locked = EMailFolderLockedReason(*listed);
+        !locked.isEmpty()) {
+      refuse(seq, tr("The folder was not deleted."), locked);
+      return;
+    }
+    const auto inside = path + u'/';
+    for (const auto& info : impl_->folder_cache) {
+      if (info.path.startsWith(inside)) {
+        refuse(seq, tr("The folder was not deleted."),
+               tr("It holds other folders. Delete or move those first."));
+        return;
+      }
+    }
+
+    // Not selected anywhere while it is counted and deleted: STATUS on a
+    // selected folder may answer from what that connection last saw, and
+    // some servers refuse to delete a selected folder.
+    forget_folder();
+    RunCommand(connection, "EXAMINE \"INBOX\"");
+    auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
+        path.toStdString(), "/", vmime::charsets::UTF_8));
+    const auto status = folder->getStatus();
+    folder.reset();
+    if (!status) {
+      refuse(seq, tr("The folder was not deleted."),
+             tr("The server did not say whether the folder is empty."));
+      return;
+    }
+    // A plain variable: lupdate drops every string of a file whose %n count
+    // is a call.
+    const int held = static_cast<int>(status->getMessageCount());
+    if (held != 0) {
+      refuse(seq, tr("The folder was not deleted."),
+             tr("It still holds %Ln message(s). Move them to the Trash "
+                "first.",
+                nullptr, held));
+      return;
+    }
+
+    RunCommand(connection, "DELETE " + QuotedMailbox(connection, path));
+    impl_->folder_cache.clear();
+    emit SignalFolderDeleted(seq, path);
+  } catch (const vmime::exception& e) {
+    fail(seq, classify(e, MailStage::kFOLDER));
   } catch (const std::exception& e) {
     fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {
