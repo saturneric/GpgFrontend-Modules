@@ -78,6 +78,44 @@ auto SecurityLabel(MailTlsMode mode) -> QString {
   return {};
 }
 
+/**
+ * @brief A transport to the configured SMTP server, set up but not connected.
+ *
+ * The prologue the connection test and the submission share, so the two
+ * cannot drift: the same protocol, port, timeouts, certificate verifier and
+ * authenticator.
+ *
+ * @param config the SMTP server
+ * @param password the account password
+ * @param cleartext whether the account chose no TLS at all
+ * @param timeouts the timeout handler of this attempt
+ * @param seen set to the slot the verifier records the certificate in, as soon
+ *   as the verifier is attached, so a failure later in the attempt can read it
+ */
+auto OpenSmtpTransport(
+    const MailTransportConfig& config, const EMailSecretPtr& password,
+    bool cleartext,
+    const vmime::shared_ptr<EMailTimeoutHandlerFactory>& timeouts,
+    EMailTlsSetup::SeenCertificatePtr& seen)
+    -> vmime::shared_ptr<vmime::net::transport> {
+  auto session = vmime::net::session::create();
+  const auto protocol = EMailTlsSetup::ProtocolName(false, config.tls);
+
+  vmime::utility::url url(protocol.toStdString(), config.host.toStdString());
+  url.setPort(config.EffectivePort(false));
+
+  auto transport = session->getTransport(url);
+  transport->setTimeoutHandlerFactory(timeouts);
+
+  seen = EMailTlsSetup::Apply(
+      session, transport, QString("transport.%1").arg(protocol), config, false);
+
+  transport->setAuthenticator(
+      vmime::make_shared<EMailTlsSetup::SecureAuthenticator>(
+          config.username, password, cleartext));
+  return transport;
+}
+
 }  // namespace
 
 EMailSmtpWorker::EMailSmtpWorker(QObject* parent)
@@ -123,23 +161,8 @@ void EMailSmtpWorker::TestConnection(quint64 seq,
   auto timeouts = vmime::make_shared<EMailTimeoutHandlerFactory>(token_, 30);
 
   try {
-    auto session = vmime::net::session::create();
-    const auto protocol = EMailTlsSetup::ProtocolName(false, config.tls);
-
-    vmime::utility::url url(protocol.toStdString(), config.host.toStdString());
-    url.setPort(config.EffectivePort(false));
-
-    auto transport = session->getTransport(url);
-    transport->setTimeoutHandlerFactory(timeouts);
-
-    seen = EMailTlsSetup::Apply(session, transport,
-                                QString("transport.%1").arg(protocol), config,
-                                false);
-
-    transport->setAuthenticator(
-        vmime::make_shared<EMailTlsSetup::SecureAuthenticator>(
-            config.username, password, cleartext));
-
+    auto transport =
+        OpenSmtpTransport(config, password, cleartext, timeouts, seen);
     transport->connect();
 
     if (!cleartext && !EMailTlsSetup::IsSecured(transport)) {
@@ -223,22 +246,7 @@ void EMailSmtpWorker::Submit(quint64 seq, const MailAccountConfig& account,
   vmime::shared_ptr<vmime::net::transport> transport;
 
   try {
-    auto session = vmime::net::session::create();
-    const auto protocol = EMailTlsSetup::ProtocolName(false, config.tls);
-
-    vmime::utility::url url(protocol.toStdString(), config.host.toStdString());
-    url.setPort(config.EffectivePort(false));
-
-    transport = session->getTransport(url);
-    transport->setTimeoutHandlerFactory(timeouts);
-
-    seen = EMailTlsSetup::Apply(session, transport,
-                                QString("transport.%1").arg(protocol), config,
-                                false);
-
-    transport->setAuthenticator(
-        vmime::make_shared<EMailTlsSetup::SecureAuthenticator>(
-            config.username, password, cleartext));
+    transport = OpenSmtpTransport(config, password, cleartext, timeouts, seen);
 
     stage = MailStage::kCONNECT;
     transport->connect();

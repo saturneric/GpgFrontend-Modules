@@ -45,6 +45,7 @@
 
 #include "EMailHelper.h"
 #include "EMailViewStyle.h"
+#include "GFModule.h"
 
 namespace {
 
@@ -211,8 +212,12 @@ void EMailStructureView::save_part(const EMailPart& part) {
       part.filename.isEmpty() ? QString("part") : part.filename,
       part.content_type);
 
+  // The same starting folder as the attachment save in the page view.
+  auto default_dir = gf::sdk::UserFilePath(GFModuleSdkContext());
+  if (default_dir.isEmpty()) default_dir = QDir::homePath();
+
   const auto path = QFileDialog::getSaveFileName(
-      this, tr("Save Part"), QDir(QDir::homePath()).filePath(suggested));
+      this, tr("Save Part"), QDir(default_dir).filePath(suggested));
   if (path.isEmpty()) return;
 
   // The part's bytes as they are in the message, decoded but not reinterpreted.
