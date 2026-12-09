@@ -135,14 +135,6 @@ test("table cells take inline content only", () => {
   assert.equal(editor.commands.setCodeBlock(), false);
 });
 
-test("front matter is split off and put back verbatim", () => {
-  const front = "---\ntitle: x\ntags: [a, b]\n---\n";
-  const { front: f, body } = md.splitFrontMatter(`${front}\n# Body\n`);
-  assert.equal(f, front);
-  assert.equal(body, "\n# Body\n");
-  assert.equal(md.splitFrontMatter("# no front matter").front, "");
-});
-
 test("what the editor cannot keep is detected", () => {
   assert.deepEqual(md.unsupportedConstructs("a[^1]\n\n[^1]: n"), ["footnotes"]);
   assert.deepEqual(md.unsupportedConstructs("<details>x</details>"), ["html"]);

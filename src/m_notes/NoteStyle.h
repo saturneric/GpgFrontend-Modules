@@ -51,24 +51,12 @@ class NoteGlyph : public QWidget {
  public:
   enum class Kind : uint8_t {
     kLOCK,
-    kKEY,
-    kPASSPHRASE,
-    kPERSON,
-    kHIDDEN,
     kWARNING,
-    kINFO,
-    kCLOSE,
   };
 
   /// A glyph @p size pixels square; on a tinted disc when @p disc is set.
   NoteGlyph(Kind kind, int size, bool disc = false, QWidget* parent = nullptr);
 
-  void SetKind(Kind kind);
-  /// An explicit colour; invalid follows the palette's accent.
-  void SetColor(const QColor& color);
-
-  /// The same drawing as an icon, for buttons.
-  static auto Icon(Kind kind, const QColor& color, int size) -> QIcon;
   /// Draws @p kind into @p r.
   static void Paint(QPainter& p, const QRectF& r, Kind kind,
                     const QColor& color, const QColor& cutout);

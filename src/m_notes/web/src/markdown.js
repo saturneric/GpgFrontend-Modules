@@ -167,13 +167,6 @@ export function sanitize(node) {
   return out;
 }
 
-// Front matter is not editable: split off before loading, put back verbatim.
-const kFrontMatter = /^---\r?\n[\s\S]*?\r?\n(---|\.\.\.)\r?\n?/;
-export function splitFrontMatter(markdown) {
-  const m = markdown.match(kFrontMatter);
-  return m ? { front: m[0], body: markdown.slice(m[0].length) } : { front: "", body: markdown };
-}
-
 // What the editor cannot keep, so the user is told before editing.
 export function unsupportedConstructs(markdown) {
   const found = [];

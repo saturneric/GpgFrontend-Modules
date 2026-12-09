@@ -77,10 +77,6 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   explicit NotePageView(QWidget* parent = nullptr);
   ~NotePageView() override;
 
-  /// Removes revisions no running note tab owns (left by a crash; they are
-  /// encrypted, and the Host's recovery cache holds the same work).
-  static void RemoveOrphanedRevisions();
-
   // DocumentWidget
   void Load(const QByteArray& bytes) override;
   auto Save() -> std::optional<QByteArray> override;
@@ -105,6 +101,10 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void changeEvent(QEvent* event) override;
 
  private:
+  /// Removes revisions no running note tab owns (left by a crash; they are
+  /// encrypted, and the Host's recovery cache holds the same work).
+  static void RemoveOrphanedRevisions();
+
   enum class State : uint8_t {
     kNEW,
     kENCRYPTED,   ///< an encrypted file, waiting for Decrypt

@@ -90,7 +90,6 @@ struct KeyFacts {
   QString label;
   bool found = false;
   bool can_encrypt = false;
-  bool has_secret = false;
   bool expired = false;
   bool revoked = false;
   bool disabled = false;
