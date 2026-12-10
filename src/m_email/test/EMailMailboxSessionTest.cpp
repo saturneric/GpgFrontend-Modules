@@ -1256,6 +1256,43 @@ TEST_F(EMailMailboxSessionTest, ACheckNeverStopsAMoveOnTheWire) {
   server_.delay_ms.clear();
 }
 
+// A stop that lands on a STATUS sent on the account's own connection does not
+// cost that connection: the next write goes through.
+TEST_F(EMailMailboxSessionTest, StoppingACheckOfAnotherFolderKeepsTheLink) {
+  Open();
+  session_->SelectFolder("Sent Mail");
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && session_->Folder() == "Sent Mail";
+  }));
+  // The other folders' counts are done.
+  WaitFor([] { return false; }, 300);
+
+  bool write_failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFlagWriteFailed,
+                   &scope,
+                   [&write_failed](const MailError&) { write_failed = true; });
+
+  server_.ResetCommands();
+  server_.delay_ms.insert("STATUS", 800);
+  session_->SelectFolder("INBOX");
+  ASSERT_TRUE(session_->Busy()) << "the cached page is being checked";
+  ASSERT_TRUE(
+      WaitFor([this] { return CountVerb(server_.Commands(), "STATUS") >= 1; }));
+  session_->CancelListing();
+  server_.delay_ms.clear();
+  WaitFor([] { return false; }, 1000);
+
+  failed_ = {};
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  EXPECT_TRUE(WaitFor([this] {
+    return server_.flags.value(1).contains("\\Flagged");
+  })) << server_.Commands().join("\n").toStdString();
+  WaitFor([] { return false; }, 300);
+  EXPECT_FALSE(write_failed);
+  EXPECT_TRUE(failed_.title.isEmpty()) << failed_.title.toStdString();
+}
+
 // Servers list folders in no particular order, and Dovecot's changes from one
 // visit to the next: the list is always shown the same way.
 TEST(EMailSortFoldersTest, TheInboxAndSpecialFoldersComeFirstThenByName) {

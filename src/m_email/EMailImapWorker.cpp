@@ -527,6 +527,8 @@ void EMailImapWorker::ListFolders(quint64 seq) {
   }
 
   try {
+    // On the account's own connection, which a stop mid-reply would close.
+    token_->Shield();
     const auto result = ListAllFolders(impl_->store);
     impl_->folder_cache = result;
 
@@ -898,6 +900,9 @@ void EMailImapWorker::FolderStatus(quint64 seq, const QString& folder_path) {
     } else {
       folder = impl_->store->getFolder(vmime::utility::path::fromString(
           folder_path.toStdString(), "/", vmime::charsets::UTF_8));
+      // Asked on the account's own connection, which a stop mid-reply would
+      // close: one short exchange, left to finish.
+      token_->Shield();
     }
 
     emit SignalFolderStatus(seq, folder_path, ReadFolderValidators(folder));
@@ -1613,6 +1618,9 @@ void EMailImapWorker::write_flags(quint64 seq, const QString& folder_path,
       fail(seq, MailInternalError("no connection"));
       return;
     }
+    // A write once sent is seen through: stopped mid-reply, its outcome
+    // would be unknown and the account's connection closed.
+    token_->Shield();
 
     std::vector<vmime::net::message::uid> set;
     set.reserve(static_cast<size_t>(uids.size()));
@@ -2051,6 +2059,8 @@ void EMailImapWorker::MoveMessages(quint64 seq, const QString& folder,
       fail(seq, MailInternalError("no connection"));
       return;
     }
+    // See write_flags.
+    token_->Shield();
     const bool can_move = connection->hasCapability("MOVE");
     const bool uidplus = connection->hasCapability("UIDPLUS");
     if (!can_move && !uidplus) {

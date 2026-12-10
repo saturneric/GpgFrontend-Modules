@@ -763,6 +763,25 @@ TEST_F(EMailImapNetTest, ACancelledOperationDoesNotPoisonTheSession) {
   EXPECT_FALSE(page_.rows.isEmpty());
 }
 
+// A shielded exchange is seen through whatever a stop says, until teardown;
+// the next operation is stoppable again.
+TEST(EMailCancelTokenTest, AShieldHoldsUntilTheNextOperation) {
+  EMailCancelToken token;
+  token.Begin(4);
+  token.Shield();
+  token.Cancel(4);
+  EXPECT_FALSE(token.IsCancelled());
+
+  token.Begin(5);
+  token.Cancel(5);
+  EXPECT_TRUE(token.IsCancelled());
+
+  token.Begin(6);
+  token.Shield();
+  token.CancelAll();
+  EXPECT_TRUE(token.IsCancelled()) << "teardown still stops it";
+}
+
 TEST_F(EMailImapNetTest, AStopBeforeARequestStartsStillStopsIt) {
   // The request is cancelled while it is still queued -- nothing has begun.
   // The old token cleared itself at slot entry, so this stop was silently
