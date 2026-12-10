@@ -43,8 +43,7 @@ class QWebEngineView;
  * @brief One HTML view on QtWebEngine, locked down by the engine itself.
  *
  * Knows nothing of the SDK: what it may ask of the Host arrives as four
- * functions, so the policy enforcement can be driven by a probe exactly as
- * the module drives it.
+ * functions.
  *
  * What enforces what:
  *  - nothing leaves the process: a request interceptor blocks every URL
@@ -93,8 +92,6 @@ class WebEngineView : public QWidget {
   /// For the page: whether @p url is the one main-frame load expected now,
   /// which it is at most once per Load().
   auto TakeExpectedMainLoad(const QUrl& url) -> bool;
-  /// For the policy probe, which clicks the links in it.
-  [[nodiscard]] auto Page() const -> QWebEnginePage* { return page_; }
 
  private:
   Host host_;
