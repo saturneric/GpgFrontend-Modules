@@ -487,18 +487,31 @@ auto EMailAccountSettingsPage::ApplySettings() -> bool {
   // A password typed here is stored, full stop. There is no prompt anywhere
   // else and no per-account opt-out, so storing is the only way an account can
   // ever be used.
+  QStringList unsaved;
   for (const auto& account : accounts_) {
     const auto password = pending_passwords_.value(account.id);
     if (!password || password->IsEmpty()) continue;
-    EMailCredentialStore::Save(account.id, *password);
+    if (!EMailCredentialStore::Save(account.id, *password)) {
+      unsaved.append(account.ShownName());
+    }
   }
 
   wipe_pending_passwords();
   dirty_ = false;
 
+  // Said now: every later message would read as if no password was ever
+  // entered.
+  if (!unsaved.isEmpty()) {
+    QMessageBox::warning(
+        this, tr("Password Not Saved"),
+        tr("The password for %1 could not be stored, so the account cannot "
+           "sign in. Enter it again in Settings, under Mail Accounts.")
+            .arg(unsaved.join(", ")));
+  }
+
   // An open Mailbox still holds the accounts as they were.
   EMailMailboxNotifyAccountsChanged();
-  return true;
+  return unsaved.isEmpty();
 }
 
 auto EMailAccountSettingsPage::selected_index() const -> int {

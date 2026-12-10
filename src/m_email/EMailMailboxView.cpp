@@ -1503,8 +1503,13 @@ void EMailMailboxView::add_account() {
   if (default_id.isEmpty() || wizard.MakeDefault()) default_id = account.id;
   EMailAccountStore::Store(accounts, default_id);
   if (const auto password = wizard.Password();
-      password && !password->IsEmpty()) {
-    EMailCredentialStore::Save(account.id, *password);
+      password && !password->IsEmpty() &&
+      !EMailCredentialStore::Save(account.id, *password)) {
+    QMessageBox::warning(
+        this, tr("Password Not Saved"),
+        tr("The password for %1 could not be stored, so the account cannot "
+           "sign in. Enter it again in Settings, under Mail Accounts.")
+            .arg(account.ShownName()));
   }
   SetEMailViewSetting(kAccountSetting, account.id);
 
@@ -2094,11 +2099,6 @@ void EMailMailboxView::NotifySent(const QString& account_id,
   if (account_id == session_->AccountId()) set_status(note);
 }
 
-void EMailMailboxView::apply_pending_show() {
-  if (!pending_show_ || !session_->Connected()) return;
-  if (pending_show_->account_id != session_->AccountId()) return;
-
-  const auto& wanted = *pending_show_;
 void EMailMailboxView::NotifyAccountsChanged() {
   const auto open_id = session_->AccountId();
   std::optional<MailAccountConfig> before;
@@ -2139,6 +2139,11 @@ void EMailMailboxView::NotifyAccountsChanged() {
   }
 }
 
+void EMailMailboxView::apply_pending_show() {
+  if (!pending_show_ || !session_->Connected()) return;
+  if (pending_show_->account_id != session_->AccountId()) return;
+
+  const auto& wanted = *pending_show_;
   if (session_->Folder() != wanted.folder) {
     for (const auto& folder : session_->Folders()) {
       if (folder.path != wanted.folder) continue;

@@ -106,7 +106,9 @@ auto Save(const QString& account_id, const EMailSecret& password) -> bool {
       ctx, GF_STORE_SECURE_DURABLE,
       CredentialKey(account_id).toUtf8().constData(), view, 0);
 
-  if (result != 0) LOG_ERROR("failed to store mail credential");
+  if (result != 0) {
+    LOG_ERROR(QString("failed to store mail credential: %1").arg(result));
+  }
   return result == 0;
 }
 
