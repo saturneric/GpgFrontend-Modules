@@ -69,8 +69,20 @@ auto GetAlgorithmName(const QString& algo_id) -> QString {
 
 auto GetKeySizeDescription(const QString& algo_id, const QString& key_size)
     -> QString {
-  // For ECC algorithms, show curve instead of size
-  if (algo_id == "18" || algo_id == "19" || algo_id == "22") {
+  // EdDSA has two curves, which servers give as their size (255 or 256 for
+  // Ed25519, 448, 456 or 457 for Ed448); its 256 is not NIST P-256.
+  if (algo_id == "22") {
+    static const QMap<QString, QString> eddsa_map = {
+        {"255", "Ed25519"}, {"256", "Ed25519"}, {"ed25519", "Ed25519"},
+        {"448", "Ed448"},   {"456", "Ed448"},   {"457", "Ed448"},
+        {"ed448", "Ed448"}};
+
+    const auto curve = eddsa_map.constFind(key_size);
+    if (curve != eddsa_map.constEnd()) return curve.value();
+  }
+
+  // For ECDH and ECDSA, show the curve instead of the size
+  if (algo_id == "18" || algo_id == "19") {
     static const QMap<QString, QString> curve_map = {
         {"256", "NIST P-256"},      {"384", "NIST P-384"},
         {"521", "NIST P-521"},      {"255", "Curve25519"},
@@ -127,24 +139,28 @@ auto ParseHkpIndex(const QByteArray& response) -> QList<KeyServerKeyInfo> {
 
       // Parse public key line:
       // pub:keyid:algo:keylen:creationdate:expirationdate:flags
+      // Only the key ID is required; the fields after it are optional, and
+      // servers leave trailing ones out.
       QStringList parts = line.split(':');
       current_key = KeyServerKeyInfo();
       current_key.uids.clear();
 
-      if (parts.size() >= 7) {
-        current_key.keyid = parts[1];
-        current_key.algorithm = parts[2];
-        current_key.key_size = parts[3];
-        current_key.creation_date = parts[4];
-        current_key.expiration_date = parts[5];
-        current_key.flags = parts[6];
+      // A key without an ID cannot be fetched: it and its uids are skipped.
+      has_current_key = parts.size() >= 2 && !parts[1].trimmed().isEmpty();
+      if (!has_current_key) continue;
 
-        // Add human-readable descriptions
-        current_key.algorithm_desc = GetAlgorithmName(parts[2]);
-        current_key.key_size_desc = GetKeySizeDescription(parts[2], parts[3]);
-        current_key.flags_desc = GetFlagsDescription(parts[6]);
-      }
-      has_current_key = true;
+      while (parts.size() < 7) parts.append(QString{});
+      current_key.keyid = parts[1];
+      current_key.algorithm = parts[2];
+      current_key.key_size = parts[3];
+      current_key.creation_date = parts[4];
+      current_key.expiration_date = parts[5];
+      current_key.flags = parts[6];
+
+      // Add human-readable descriptions
+      current_key.algorithm_desc = GetAlgorithmName(parts[2]);
+      current_key.key_size_desc = GetKeySizeDescription(parts[2], parts[3]);
+      current_key.flags_desc = GetFlagsDescription(parts[6]);
 
     } else if (line.startsWith("uid:")) {
       // Parse UID line: uid:escaped uid

@@ -88,3 +88,43 @@ TEST(KeyServerIndexTest, AlgorithmsAndSizesAreDescribed) {
   EXPECT_EQ(keys[3].algorithm_desc, "ECDH");
   EXPECT_EQ(keys[3].key_size_desc, "Curve25519");
 }
+
+TEST(KeyServerIndexTest, EdDsaSizesNameTheirCurve) {
+  const auto keys = ParseHkpIndex(
+      "pub:A:22:256:1::\n"
+      "pub:B:22:255:1::\n"
+      "pub:C:22:456:1::\n"
+      "pub:D:22:448:1::\n"
+      "pub:E:19:256:1::\n");
+
+  ASSERT_EQ(keys.size(), 5);
+  EXPECT_EQ(keys[0].key_size_desc, "Ed25519");  // not "NIST P-256"
+  EXPECT_EQ(keys[1].key_size_desc, "Ed25519");
+  EXPECT_EQ(keys[2].key_size_desc, "Ed448");
+  EXPECT_EQ(keys[3].key_size_desc, "Ed448");
+  EXPECT_EQ(keys[4].key_size_desc, "NIST P-256");
+}
+
+TEST(KeyServerIndexTest, AShortPubLineKeepsItsKeyAndAnEmptyIdDropsIt) {
+  const auto keys = ParseHkpIndex(
+      "pub:0123456789ABCDEF:1\n"
+      "uid:Short:1::\n"
+      "pub::1:3072:1::\n"
+      "uid:No%20Id:1::\n"
+      "pub\n"
+      "uid:Bare:1::\n"
+      "pub:FEDCBA9876543210:1:3072:1::\n"
+      "uid:Full:1::\n");
+
+  ASSERT_EQ(keys.size(), 2);
+  EXPECT_EQ(keys[0].keyid, "0123456789ABCDEF");
+  EXPECT_EQ(keys[0].algorithm_desc, "RSA");
+  EXPECT_EQ(keys[0].key_size_desc, "-");
+  EXPECT_TRUE(keys[0].flags.isEmpty());
+  ASSERT_EQ(keys[0].uids.size(), 1);
+  EXPECT_EQ(keys[0].uids[0].uid, "Short");
+
+  EXPECT_EQ(keys[1].keyid, "FEDCBA9876543210");
+  ASSERT_EQ(keys[1].uids.size(), 1);
+  EXPECT_EQ(keys[1].uids[0].uid, "Full");
+}
