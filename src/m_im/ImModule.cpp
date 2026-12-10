@@ -134,7 +134,9 @@ auto ConfirmDefaultBook() -> bool {
     return true;
   }
 
-  QMessageBox box;
+  // Over the window it was asked from, not wherever the system puts a
+  // window without one.
+  QMessageBox box(QApplication::activeWindow());
   box.setIcon(QMessageBox::Information);
   box.setWindowTitle(GTrC::tr("No Message Book Phrase Set"));
   box.setText(GTrC::tr("You have not set a Message Book phrase."));
@@ -234,8 +236,23 @@ auto DoEncryptIm(const gf::cmd::CommandContext&, const TargetArgs& a)
   if (!ConfirmDefaultBook()) {
     return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
   }
-  Commands().Invoke<host::CryptoEncryptEncoded>(
-      {a.target, QStringLiteral(GF_MODULE_ID ".encode"), kSign});
+  // A refusal (no document, an encoder the Host does not know) is said:
+  // otherwise the menu entry seems to do nothing at all.
+  const auto refused = [](const QString& why) {
+    auto text = GTrC::tr("The message could not be encrypted.");
+    if (!why.isEmpty()) text += QStringLiteral("\n\n") + why;
+    Commands().Invoke<host::AppMessage>(
+        {Severity::kWarning, GTrC::tr("IM Encrypt"), text});
+  };
+  const auto ticket = Commands().Invoke<host::CryptoEncryptEncoded>(
+      {a.target, QStringLiteral(GF_MODULE_ID ".encode"), kSign},
+      QCoreApplication::instance(),
+      [refused](const gf::cmd::Outcome<gf::cmd::Unit>& outcome) {
+        if (!outcome.Ok() && outcome.status != GF_CMD_E_CANCELLED) {
+          refused(outcome.error);
+        }
+      });
+  if (!ticket.Ok()) refused({});
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
