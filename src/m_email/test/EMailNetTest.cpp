@@ -305,7 +305,8 @@ TEST(EMailSmtpNetTest, AnOAuthOnlyServerGetsNoPassword) {
   EXPECT_FALSE(attempt.accepted);
   EXPECT_FALSE(SentAuthCommand(attempt.commands));
   EXPECT_TRUE(attempt.seen_password.isEmpty());
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kAUTH);
+  // Not "the password was refused": the server was never asked.
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kNO_SIGN_IN);
 }
 
 TEST(EMailSmtpNetTest, NoCredentialIsSentOverACleartextLink) {
@@ -316,6 +317,8 @@ TEST(EMailSmtpNetTest, NoCredentialIsSentOverACleartextLink) {
   ASSERT_FALSE(attempt.commands.isEmpty());
   EXPECT_TRUE(attempt.seen_password.isEmpty());
   EXPECT_TRUE(attempt.seen_username.isEmpty());
+  // Said as what it is, not as a password the server refused.
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_REQUIRED);
 }
 
 // ---------------------------------------------------------------------------

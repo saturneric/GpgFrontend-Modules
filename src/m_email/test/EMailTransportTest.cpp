@@ -39,6 +39,7 @@
 #include <vmime/security/cert/serverIdentityException.hpp>
 
 #include "EMailAccountModel.h"
+#include "EMailAuthNotAttempted.h"
 #include "EMailCertificateDistrusted.h"
 #include "EMailHelper.h"
 #include "EMailNetError.h"
@@ -1195,6 +1196,34 @@ TEST(EMailNetErrorTest, ARefusedStartTlsIsAPolicyFailureNotAGenericOne) {
   EXPECT_TRUE(error.title.contains("mail.example.org"));
   // The reassurance that matters most after this failure.
   EXPECT_TRUE(error.detail.contains("never sent"));
+}
+
+// Sign-in this side would not attempt is not a password the server refused:
+// telling the user to check it sends them after the wrong thing.
+TEST(EMailNetErrorTest, ASignInNotAttemptedIsNotAWrongPassword) {
+  const AuthNotAttemptedException cleartext(
+      AuthNotAttemptedException::Reason::kCLEARTEXT);
+  const AuthNotAttemptedException no_mechanism(
+      AuthNotAttemptedException::Reason::kNO_MECHANISM);
+  const vmime::exceptions::plaintext_authentication_not_allowed plaintext;
+  const vmime::exceptions::authentication_error none_known(
+      "No SASL mechanism available.");
+  const vmime::exceptions::authentication_error refused("535 bad password");
+
+  const auto classify = [](const vmime::exception& e) {
+    return ClassifyVmimeException(e, MailStage::kAUTH, false);
+  };
+  EXPECT_EQ(classify(cleartext).category, MailErrorCategory::kTLS_REQUIRED);
+  EXPECT_TRUE(classify(cleartext).detail.contains("never sent"));
+  EXPECT_EQ(classify(plaintext).category, MailErrorCategory::kTLS_REQUIRED);
+  EXPECT_EQ(classify(no_mechanism).category, MailErrorCategory::kNO_SIGN_IN);
+  EXPECT_TRUE(classify(no_mechanism).detail.contains("never sent"));
+  EXPECT_EQ(classify(none_known).category, MailErrorCategory::kNO_SIGN_IN);
+  EXPECT_EQ(classify(refused).category, MailErrorCategory::kAUTH);
+
+  // Its type survives the copy vmime makes when it chains an exception.
+  const std::unique_ptr<vmime::exception> copy(no_mechanism.clone());
+  EXPECT_EQ(classify(*copy).category, MailErrorCategory::kNO_SIGN_IN);
 }
 
 TEST(EMailNetErrorTest, NothingCollapsesIntoAGenericNetworkError) {

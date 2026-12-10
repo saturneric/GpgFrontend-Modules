@@ -2326,6 +2326,9 @@ void EMailMailboxView::show_error(const MailError& error) {
     case MailErrorCategory::kAUTH:
       reason = tr("the password was refused");
       break;
+    case MailErrorCategory::kNO_SIGN_IN:
+      reason = tr("the server does not take a password");
+      break;
     case MailErrorCategory::kDNS:
       reason = tr("the server was not found");
       break;

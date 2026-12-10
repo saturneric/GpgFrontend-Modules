@@ -53,6 +53,7 @@ enum class MailErrorCategory : uint8_t {
   kTLS_HOSTNAME,   ///< certificate is for a different host (never pinnable)
   kTLS_REQUIRED,   ///< the server would not start TLS and we refuse to go on
   kAUTH,           ///< the server rejected the credentials
+  kNO_SIGN_IN,     ///< no way to sign in with a password; none was sent
   kFOLDER,         ///< a folder could not be listed or opened
   kLISTING,        ///< listing or searching failed
   kFETCH,          ///< a message could not be retrieved
