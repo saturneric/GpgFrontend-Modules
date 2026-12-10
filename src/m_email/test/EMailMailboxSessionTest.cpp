@@ -189,12 +189,14 @@ class EMailMailboxSessionTest : public ::testing::Test {
   void Check(bool* key_here, int* verified) {
     EMailMessageChecker checker;
     checker.signers = [this, key_here](const QByteArray& signature) {
-      ++sniffed_;
       EXPECT_TRUE(signature.startsWith("-----BEGIN PGP SIGNATURE-----"));
       EMailEncRecipient signer;
       signer.key_id = "0123456789ABCDEF";
       signer.key_found = *key_here;
       signer.uid = "Alice <alice@example.org>";
+      // Counted last: a test that waits for the count may return at once,
+      // and *key_here lives on its stack.
+      ++sniffed_;
       return QList<EMailEncRecipient>{signer};
     };
     checker.recipients = [](const QByteArray&) {
