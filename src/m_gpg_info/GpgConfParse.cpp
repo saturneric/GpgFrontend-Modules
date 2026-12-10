@@ -36,6 +36,13 @@ auto GpgConfField(const QString &field) -> QString {
   return QString::fromUtf8(QByteArray::fromPercentEncoding(field.toUtf8()));
 }
 
+/// An option's default or value. A string's comes after one '"' that only
+/// says it is a string; there is no closing one.
+auto GpgConfValue(QString field) -> QString {
+  if (field.startsWith('"')) field.remove(0, 1);
+  return GpgConfField(field);
+}
+
 }  // namespace
 
 auto ParseGpgConfComponents(const QString &out) -> QList<GpgConfComponent> {
@@ -73,13 +80,13 @@ auto ParseGpgConfOptions(const QString &out) -> QList<GpgOptionsInfo> {
     info.name = fields[0].trimmed();
     info.flags = fields[1].trimmed();
     info.level = fields[2].trimmed();
-    info.description = fields[3].trimmed();
+    info.description = GpgConfField(fields[3].trimmed());
     info.type = fields[4].trimmed();
     info.alt_type = fields[5].trimmed();
-    info.argname = fields[6].trimmed();
-    info.default_value = fields[7].trimmed();
-    info.argdef = fields[8].trimmed();
-    info.value = fields[9].trimmed();
+    info.argname = GpgConfField(fields[6].trimmed());
+    info.default_value = GpgConfValue(fields[7].trimmed());
+    info.argdef = GpgConfValue(fields[8].trimmed());
+    info.value = GpgConfValue(fields[9].trimmed());
     if (info.flags == "1") {
       group = info.name;
     } else {

@@ -90,7 +90,24 @@ TEST(GpgConfParseTest, OptionsFallUnderTheGroupListedBeforeThem) {
   EXPECT_EQ(options[3].name, "keyserver");
   EXPECT_EQ(options[3].group, "Keyserver");
   EXPECT_EQ(options[3].description, "use keyserver at URL");
-  EXPECT_EQ(options[3].value, "\"hkps%3a//x") << "as gpgconf escapes it";
+  EXPECT_EQ(options[3].value, "hkps://x");
+}
+
+// What the Options tab shows: no escapes, and no '"' that only marks a string.
+TEST(GpgConfParseTest, OptionFieldsAreUnescaped) {
+  const auto options = ParseGpgConfOptions(
+      "keyserver:0:0:use keyserver at URL%3a 100%25 sure:1:1:URL:"
+      "\"hkps%3a//keys.openpgp.org:\"hkps%3a//a:\"hkps%3a//b\n"
+      "verbose:16:0:verbose:0:0::5::7\n");
+  ASSERT_EQ(options.size(), 2);
+  EXPECT_EQ(options[0].description, "use keyserver at URL: 100% sure");
+  EXPECT_EQ(options[0].argname, "URL");
+  EXPECT_EQ(options[0].default_value, "hkps://keys.openpgp.org");
+  EXPECT_EQ(options[0].argdef, "hkps://a");
+  EXPECT_EQ(options[0].value, "hkps://b");
+  // A number has no quote to take off.
+  EXPECT_EQ(options[1].default_value, "5");
+  EXPECT_EQ(options[1].value, "7");
 }
 
 TEST(GpgConfParseTest, NothingIsReadFromNothing) {
