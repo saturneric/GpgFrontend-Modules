@@ -168,6 +168,23 @@ TEST(ImTokenTest, NormalRoundTrip) {
   EXPECT_EQ(r.pgp_message, blob);
 }
 
+// A phrase given up leaves no book behind, and the next token derives its
+// book again.
+TEST(ImTokenTest, ForgottenBooksAreDerivedAgain) {
+  const QByteArray blob = PgpLikeBlob();
+  const auto token = Encode(blob, u"a phrase for this test"_s);
+  ASSERT_FALSE(token.isEmpty());
+  EXPECT_GE(ImToken::RememberedBookCount(), 1);
+
+  ImToken::ForgetBooks();
+  EXPECT_EQ(ImToken::RememberedBookCount(), 0);
+
+  const auto r = Decode(token, u"a phrase for this test"_s);
+  EXPECT_TRUE(r.ok);
+  EXPECT_EQ(r.pgp_message, blob);
+  EXPECT_EQ(ImToken::RememberedBookCount(), 1);
+}
+
 TEST(ImTokenTest, EncodeEmptyIsEmpty) {
   EXPECT_TRUE(Encode(QByteArray()).isEmpty());
 }

@@ -34,6 +34,7 @@
 #include <QHash>
 #include <QList>
 #include <QMutex>
+#include <QScopeGuard>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -402,12 +403,28 @@ auto PhraseCacheKey(const QString& phrase) -> QByteArray {
 // runs Argon2id, so results are memoized: Decode() calls this on every token.
 // With @p remember false (the settings page's preview of what is typed), a
 // book not already known is derived and not kept.
+struct BookCache {
+  QMutex mutex;
+  QHash<QByteArray, QByteArray> books;
+};
+
+auto Books() -> BookCache& {
+  static BookCache cache;
+  return cache;
+}
+
+// Every book let go of is wiped, or left to its last holder to wipe.
+void WipeBooksLocked(BookCache& cache) {
+  for (auto& b : cache.books) gf::sdk::WipeIfDetached(b);
+  cache.books.clear();
+}
+
 auto BookBytesFor(const QString& phrase, bool remember = true) -> QByteArray {
-  static QMutex mutex;
-  static QHash<QByteArray, QByteArray> cache;
+  auto& books = Books();
+  auto& cache = books.books;
 
   const auto key = PhraseCacheKey(phrase);
-  QMutexLocker locker(&mutex);
+  QMutexLocker locker(&books.mutex);
   if (const auto it = cache.constFind(key); it != cache.constEnd()) {
     return *it;
   }
@@ -426,10 +443,7 @@ auto BookBytesFor(const QString& phrase, bool remember = true) -> QByteArray {
 
   // Bounded: a user tries a handful of phrases per session, and every entry
   // holds a derived secret we would rather not keep around indefinitely.
-  if (cache.size() >= 8) {
-    for (auto& b : cache) gf::sdk::WipeIfDetached(b);
-    cache.clear();
-  }
+  if (cache.size() >= 8) WipeBooksLocked(books);
   cache.insert(key, book);
   return book;
 }
@@ -627,6 +641,13 @@ class WipeOnExit {
   QList<QByteArray*> bytes_;
 };
 
+// The permutation is derived from the book: overwritten once used.
+void WipePermutation(QList<int>& p) {
+  if (!p.isEmpty()) {
+    sodium_memzero(p.data(), static_cast<size_t>(p.size()) * sizeof(int));
+  }
+}
+
 // Keyed Fisher-Yates permutation P of [0, m) driven by 4 bytes per step.
 auto BuildPermutation(const QByteArray& material, int m) -> QList<int> {
   QList<int> p(m);
@@ -737,7 +758,8 @@ auto WriteFrame(const QByteArray& pgp, const QString& phrase, uint8_t version,
     t[i] = static_cast<char>(inner[i] ^ xor_ks.at(i));
   }
 
-  const QList<int> p = BuildPermutation(perm_material, m);
+  QList<int> p = BuildPermutation(perm_material, m);
+  const auto wipe_p = qScopeGuard([&p]() { WipePermutation(p); });
   QByteArray cipher(m, Qt::Uninitialized);
   for (int i = 0; i < m; ++i) cipher[i] = t[p[i]];
 
@@ -794,7 +816,8 @@ auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
   QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
   QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
 
-  const QList<int> p = BuildPermutation(perm_material, m);
+  QList<int> p = BuildPermutation(perm_material, m);
+  const auto wipe_p = qScopeGuard([&p]() { WipePermutation(p); });
   QByteArray t(m, Qt::Uninitialized);
   const WipeOnExit wipe_stream(
       {&stream, &tag_expected, &perm_material, &xor_ks, &t});
@@ -819,6 +842,18 @@ auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
   r.pgp_message = inner.mid(kHeaderLen, static_cast<int>(payload_len));
   r.ok = true;
   return r;
+}
+
+void ForgetBooks() {
+  auto& books = Books();
+  const QMutexLocker locker(&books.mutex);
+  WipeBooksLocked(books);
+}
+
+auto RememberedBookCount() -> int {
+  auto& books = Books();
+  const QMutexLocker locker(&books.mutex);
+  return static_cast<int>(books.books.size());
 }
 
 auto FormatVersion() -> int { return kVersion; }

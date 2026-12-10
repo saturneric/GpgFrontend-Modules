@@ -225,14 +225,23 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
   ImSettingsPage::LoadSettings();
 }
 
+ImSettingsPage::~ImSettingsPage() {
+  // The text box's own copies are Qt's and cannot be reached; this one can.
+  gf::sdk::WipeIfDetached(phrase_);
+}
+
 void ImSettingsPage::LoadSettings() {
-  set_phrase(ImBookPhrase());
+  auto stored = ImBookPhrase();
+  set_phrase(stored);
+  gf::sdk::WipeIfDetached(stored);
   // Nothing to hide when there is no phrase yet.
   set_revealed(phrase_.isEmpty());
 }
 
 auto ImSettingsPage::ApplySettings() -> bool {
-  if (phrase_ != ImBookPhrase()) ImSetBookPhrase(phrase_);
+  auto stored = ImBookPhrase();
+  if (phrase_ != stored) ImSetBookPhrase(phrase_);
+  gf::sdk::WipeIfDetached(stored);
   return true;
 }
 
@@ -248,6 +257,8 @@ void ImSettingsPage::set_revealed(bool revealed) {
 }
 
 void ImSettingsPage::set_phrase(const QString& phrase) {
+  // The phrase it replaces, unless another copy still holds it.
+  if (phrase_ != phrase) gf::sdk::WipeIfDetached(phrase_);
   phrase_ = phrase;
 
   // Masked, a pasted phrase stays masked.
@@ -321,6 +332,8 @@ auto ImBookPhrase() -> QString {
 }
 
 void ImSetBookPhrase(const QString& phrase) {
+  // The old phrase's book goes with it.
+  ImToken::ForgetBooks();
   auto* ctx = GFModuleSdkContext();
   auto blob = ImCodec::EncodePhraseBlob(phrase);
   {

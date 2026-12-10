@@ -34,6 +34,7 @@
 
 #include "GFModuleIdentity.h"
 #include "GFModuleTr.h"
+#include "GFModuleWipe.h"
 #include "ImCodec.h"
 #include "ImSettingsPage.h"
 #include "ImToken.h"
@@ -111,14 +112,18 @@ struct Encode {
 
 auto DoDecode(const gf::cmd::CommandContext&, const host::CodecArgs& a)
     -> gf::cmd::Outcome<host::CodecResult> {
-  return gf::cmd::Outcome<host::CodecResult>::Success(
-      ToResult(ImCodec::DecodeInput(BytesOf(a.input), ImBookPhrase())));
+  auto phrase = ImBookPhrase();
+  auto result = ToResult(ImCodec::DecodeInput(BytesOf(a.input), phrase));
+  gf::sdk::WipeIfDetached(phrase);
+  return gf::cmd::Outcome<host::CodecResult>::Success(std::move(result));
 }
 
 auto DoEncode(const gf::cmd::CommandContext&, const host::CodecArgs& a)
     -> gf::cmd::Outcome<host::CodecResult> {
-  return gf::cmd::Outcome<host::CodecResult>::Success(
-      ToResult(ImCodec::EncodeOutput(BytesOf(a.input), ImBookPhrase())));
+  auto phrase = ImBookPhrase();
+  auto result = ToResult(ImCodec::EncodeOutput(BytesOf(a.input), phrase));
+  gf::sdk::WipeIfDetached(phrase);
+  return gf::cmd::Outcome<host::CodecResult>::Success(std::move(result));
 }
 
 /**
@@ -127,7 +132,10 @@ auto DoEncode(const gf::cmd::CommandContext&, const host::CodecArgs& a)
  * @return whether to go on
  */
 auto ConfirmDefaultBook() -> bool {
-  if (!ImBookPhrase().isEmpty()) return true;
+  auto phrase = ImBookPhrase();
+  const bool own_book = !phrase.isEmpty();
+  gf::sdk::WipeIfDetached(phrase);
+  if (own_book) return true;
   auto* ctx = GFModuleSdkContext();
   if (!gf::sdk::Setting(ctx, GF_SETTING_MODULE, kWarnDefaultBookKey, true)
            .toBool()) {

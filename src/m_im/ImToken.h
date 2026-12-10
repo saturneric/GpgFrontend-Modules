@@ -94,6 +94,18 @@ auto Encode(const QByteArray& pgp_message, const QString& phrase) -> QString;
 auto Decode(const QString& text, const QString& phrase) -> DecodeResult;
 
 /// The current container format version (the inner tag's version).
+/**
+ * @brief Wipes and forgets every book derived so far, so a phrase that is no
+ *        longer in use leaves no book behind; the next token derives its
+ *        book again. A book still held by a call under way is wiped by it.
+ */
+void ForgetBooks();
+
+/**
+ * @brief How many derived books are kept for reuse; for tests.
+ */
+auto RememberedBookCount() -> int;
+
 auto FormatVersion() -> int;
 
 /**

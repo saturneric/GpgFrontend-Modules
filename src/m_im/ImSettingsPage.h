@@ -51,6 +51,7 @@ class QPushButton;
 class ImSettingsPage : public QWidget, public gf::ui::SettingsWidget {
  public:
   explicit ImSettingsPage(QWidget* parent = nullptr);
+  ~ImSettingsPage() override;
 
   void LoadSettings() override;
   auto ApplySettings() -> bool override;
