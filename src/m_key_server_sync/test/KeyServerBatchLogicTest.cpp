@@ -98,6 +98,19 @@ TEST(KeyServerBatchLogicTest, SummariesCountAndListFailures) {
   EXPECT_TRUE(published.contains("keys.openpgp.org"));
 }
 
+// keys.openpgp.org hands out a key whose addresses were never confirmed,
+// without them: that it has the key does not make the key findable.
+TEST(KeyServerBatchLogicTest, AVksServerHavingTheKeyIsNotCalledPublished) {
+  const auto hkp =
+      KeyServerBatchLogic::PublishedText("keys.example.org", false);
+  EXPECT_TRUE(hkp.contains("published on keys.example.org"));
+
+  const auto vks = KeyServerBatchLogic::PublishedText("keys.openpgp.org", true);
+  EXPECT_TRUE(vks.contains("keys.openpgp.org"));
+  EXPECT_FALSE(vks.contains("published"));
+  EXPECT_TRUE(vks.contains("confirmed"));
+}
+
 TEST(KeyServerBatchLogicTest, AnInterruptedBatchSaysHowFarItGot) {
   const auto text = KeyServerBatchLogic::InterruptedSummary(2, 5);
   EXPECT_TRUE(text.contains("2 of 5"));

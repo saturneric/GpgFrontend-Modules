@@ -107,6 +107,16 @@ auto NotFoundText() -> QString;
 /// Whether @p error is NotFoundText().
 auto IsNotFound(const QString& error) -> bool;
 
+/**
+ * @brief What Check Publication Status says when @p host had the key.
+ *
+ * A VKS server such as keys.openpgp.org hands a key out by fingerprint
+ * before any of its email addresses is confirmed, with the addresses taken
+ * out: having the key says nothing about whether anyone can find it by
+ * address, so it is not called published there.
+ */
+auto PublishedText(const QString& host, bool vks) -> QString;
+
 /// What a finished refresh says, e.g. "3 of 4 keys fetched" plus failures.
 auto RefreshSummary(int fetched, int total, const QStringList& failures)
     -> QString;

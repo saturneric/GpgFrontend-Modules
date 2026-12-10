@@ -698,9 +698,9 @@ auto DoCheckPublication(const gf::cmd::CommandContext& /*ctx*/,
   const auto title = GTrC::tr("Publication Status");
   FetchKey(
       route, fpr, true,
-      [title, host](const QString&) {
+      [title, host, vks = route.vks](const QString&) {
         Tell(Severity::kInfo, title,
-             GTrC::tr("The public key has been published on %1.").arg(host));
+             KeyServerBatchLogic::PublishedText(host, vks));
       },
       [title, host](const QString& error, const QString&) {
         if (KeyServerBatchLogic::IsNotFound(error)) {

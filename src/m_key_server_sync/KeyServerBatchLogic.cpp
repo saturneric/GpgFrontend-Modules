@@ -102,6 +102,17 @@ auto IsNotFound(const QString& error) -> bool {
   return error == NotFoundText();
 }
 
+auto PublishedText(const QString& host, bool vks) -> QString {
+  if (!vks) {
+    return GTrC::tr("The public key has been published on %1.").arg(host);
+  }
+  return GTrC::tr(
+             "%1 has this public key. It shows the email addresses in a "
+             "key only after each one has been confirmed, so whether "
+             "the key can be found by its addresses is not known here.")
+      .arg(host);
+}
+
 auto RefreshSummary(int fetched, int total, const QStringList& failures)
     -> QString {
   return WithFailures(GTrC::tr("%1 of %2 keys were fetched from the key "
