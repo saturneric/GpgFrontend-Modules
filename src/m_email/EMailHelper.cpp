@@ -2232,15 +2232,26 @@ auto DecryptedUnderEnvelope(const QByteArray& outer,
   const auto outer_split = SplitAtHeaderEnd(outer);
   const auto outer_fields = SplitRawHeaderFields(outer_split.header);
 
-  // A plaintext that does not open with a header field is not a MIME entity
-  // at all: all of it is the text.
+  // A plaintext that does not open with a header block is not a MIME entity
+  // at all: all of it is the text. A block is one only when every line in it
+  // is a field and one of them says what the body is: "Note: call me" over
+  // more text is a sentence, and taking it for a header dropped every line
+  // up to the first blank one.
   auto inner_split = SplitAtHeaderEnd(plaintext);
   auto inner_fields = SplitRawHeaderFields(inner_split.header);
+  const auto is_field = [](const EMailRawHeaderField& f) {
+    return !f.name.isEmpty() && !f.name.contains(' ');
+  };
+  const auto describes_body = [](const EMailRawHeaderField& f) {
+    return IsContentField(f.name) ||
+           f.name.compare(u"MIME-Version"_s, Qt::CaseInsensitive) == 0;
+  };
   const bool is_entity =
       !plaintext.isEmpty() &&
       (WithoutEnding(plaintext.left(plaintext.indexOf('\n') + 1)).isEmpty() ||
-       (!inner_fields.isEmpty() && !inner_fields.front().name.isEmpty() &&
-        !inner_fields.front().name.contains(' ')));
+       (std::all_of(inner_fields.cbegin(), inner_fields.cend(), is_field) &&
+        std::any_of(inner_fields.cbegin(), inner_fields.cend(),
+                    describes_body)));
   if (!is_entity) {
     inner_fields =
         SplitRawHeaderFields("Content-Type: text/plain; charset=utf-8\r\n");

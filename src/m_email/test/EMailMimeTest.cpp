@@ -994,6 +994,25 @@ TEST(EMailMimeTest, APlaintextThatIsNotMimeIsShownAsText) {
       << shown.constData();
 }
 
+TEST(EMailMimeTest, APlaintextOpeningLikeAFieldIsShownWhole) {
+  const QByteArray outer =
+      "From: alice@example.org\r\n"
+      "Content-Type: multipart/encrypted; boundary=b\r\n\r\nx\r\n";
+
+  // A first line that reads as "Name: value", then a line that is not a
+  // field: a sentence, kept whole rather than cut to the last paragraph.
+  const QByteArray note = "Note: call me\nat 5pm\n\nThanks\n";
+  auto shown = DecryptedUnderEnvelope(outer, note);
+  EXPECT_TRUE(shown.endsWith("\r\n\r\n" + note)) << shown.constData();
+
+  // Every line a field, but none that says what the body is.
+  const QByteArray agenda = "Agenda: budget\nTime: 5pm\n\nSee you\n";
+  shown = DecryptedUnderEnvelope(outer, agenda);
+  EXPECT_TRUE(shown.endsWith("\r\n\r\n" + agenda)) << shown.constData();
+  EXPECT_TRUE(shown.contains("Content-Type: text/plain; charset=utf-8"))
+      << shown.constData();
+}
+
 // --- content that is not a message yet -------------------------------------
 //
 // The sign/encrypt handlers take a different path when the tab's content does
