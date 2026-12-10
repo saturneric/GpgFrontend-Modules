@@ -1491,9 +1491,17 @@ auto DoDecryptVerifyEMLData(int channel, const QByteArray& data,
   //
   // The outer From goes along: when the plaintext names no sender, that is
   // the one the message is shown under, so it is the one to check against.
-  if (DoVerifyEMLData(channel, eml_data, event, error_string, verification,
-                      meta_data.from) != kSUCCESS) {
-    return -1;
+  if (const auto ret = VerifyEMLMessage(channel, eml_data, verification,
+                                        error_string, meta_data.from);
+      ret != kSUCCESS) {
+    // A signed layer that cannot be checked is said, as a verify would say
+    // it; it is no reason to lose what was just decrypted.
+    plan = EMailPostDecryptPlan::kVERIFY_REFUSED;
+    verification = {};
+    result_status = WorseStatus(-1, result_status);
+    result_detail = ErrorHelper(ret, error_string) + "\n" + result_detail;
+    result_cards = decrypt_cards;
+    return kSUCCESS;
   }
 
   MergeVerifiedMetaData(meta_data, verification.meta);
@@ -1541,7 +1549,12 @@ auto OnEditTabTypeEmailOpDecryptVerify(const GFEvent& event) -> GFEventResult {
   // signed entity and no declared hash, and printing those labels with
   // nothing after them reads as a missing answer rather than as the
   // absence of a question.
-  if (!verified) {
+  if (plan == EMailPostDecryptPlan::kVERIFY_REFUSED) {
+    email_info.append(QString("- %1\n").arg(QApplication::translate(
+        "EMailModule",
+        "This message was decrypted, but its signature could not be checked, "
+        "so nothing here says who sent it.")));
+  } else if (!verified) {
     email_info.append(QString("- %1\n").arg(QApplication::translate(
         "EMailModule",
         "This message was decrypted. It carries no signature, so nothing "

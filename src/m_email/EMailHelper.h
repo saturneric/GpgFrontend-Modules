@@ -356,6 +356,9 @@ enum class EMailPostDecryptPlan : uint8_t {
   kVERIFY = 0,  ///< outermost layer is multipart/signed: verify it
   kNOT_SIGNED,  ///< a readable message with no signature layer on top
   kUNREADABLE,  ///< not parseable as a message; nothing can be verified
+  /// Never planned: the verify then refused the signed layer, malformed or
+  /// past the parse limits. The plaintext is kept all the same.
+  kVERIFY_REFUSED,
 };
 
 /**
