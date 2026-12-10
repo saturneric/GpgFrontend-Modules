@@ -488,9 +488,24 @@ auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
     const auto attributes = folder->getAttributes();
     const auto special = attributes.getSpecialUse();
 
+    // Every later use splits the path on '/' to name the folder again. A
+    // name holding a '/' itself, which a server whose delimiter is another
+    // character allows, would come back as a different mailbox, and a
+    // write meant for it would go there: it is not offered at all.
+    const auto full_path = folder->getFullPath();
+    bool has_slash = false;
+    for (size_t i = 0; i < full_path.getSize(); ++i) {
+      has_slash =
+          has_slash || full_path[i].getBuffer().find('/') != std::string::npos;
+    }
+    if (has_slash) {
+      LOG_WARN("a folder whose name holds a '/' is not listed");
+      continue;
+    }
+
     EMailFolderInfo info;
-    info.path = QString::fromStdString(
-        folder->getFullPath().toString("/", vmime::charsets::UTF_8));
+    info.path =
+        QString::fromStdString(full_path.toString("/", vmime::charsets::UTF_8));
     if (info.path.isEmpty()) continue;
     info.display_name = QString::fromStdString(folder->getName().getBuffer());
     info.selectable =

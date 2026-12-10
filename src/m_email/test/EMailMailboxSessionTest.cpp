@@ -1164,6 +1164,22 @@ TEST_F(EMailMailboxSessionTest, AServerThatCannotMoveIsNotAsked) {
   EXPECT_EQ(CountVerb(commands, "EXPUNGE"), 0);
 }
 
+// On a server whose delimiter is '.', "a/b" is one name. Joined with '/'
+// and split on it again, it named the mailbox "INBOX.a.b": a different one,
+// which a write meant for it would reach.
+TEST_F(EMailMailboxSessionTest, AFolderNameWithASlashIsNotTakenForAnother) {
+  server_.delimiter = ".";
+  server_.more_folders = {"INBOX.a", "INBOX.a.b", "INBOX.a/b"};
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Folders().isEmpty(); }));
+
+  QStringList named;
+  for (const auto& folder : session_->Folders()) {
+    if (folder.path == "INBOX/a/b") named.append(folder.display_name);
+  }
+  EXPECT_EQ(named, QStringList{"b"});
+}
+
 TEST_F(EMailMailboxSessionTest, TheServersTrashAndArchiveAreKnown) {
   server_.list_trash = true;
   Open();

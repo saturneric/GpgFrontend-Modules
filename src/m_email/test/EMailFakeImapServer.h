@@ -147,6 +147,12 @@ class FakeImapServer : public QTcpServer {
   /// LIST also reports "Archive" and, inside it, "Archive/2025".
   bool nested_folders = false;
 
+  /// The hierarchy delimiter LIST names: "." for a Courier or Cyrus layout.
+  QByteArray delimiter = "/";
+
+  /// LIST also names these mailboxes, as the server spells them.
+  QStringList more_folders;
+
   /// A listing of these messages is answered with an ENVELOPE the parser
   /// cannot read; a fetch of only their UID, FLAGS and size is answered
   /// normally. A server that describes one message badly.
@@ -369,18 +375,25 @@ class FakeImapServer : public QTcpServer {
       } else if (verb == "LOGIN") {
         out += (tag + " OK logged in\r\n").toUtf8();
       } else if (verb == "LIST" || verb == "LSUB") {
-        out += "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n";
-        out += "* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent Mail\"\r\n";
+        const QByteArray sep = "\"" + delimiter + "\" ";
+        out += "* LIST (\\HasNoChildren) " + sep + "\"INBOX\"\r\n";
+        out += "* LIST (\\HasNoChildren \\Sent) " + sep + "\"Sent Mail\"\r\n";
         if (nested_folders) {
-          out += "* LIST (\\HasChildren) \"/\" \"Archive\"\r\n";
-          out += "* LIST (\\HasNoChildren) \"/\" \"Archive/2025\"\r\n";
+          out += "* LIST (\\HasChildren) " + sep + "\"Archive\"\r\n";
+          out += "* LIST (\\HasNoChildren) " + sep + "\"Archive" + delimiter +
+                 "2025\"\r\n";
         }
         if (list_drafts) {
-          out += "* LIST (\\HasNoChildren \\Drafts) \"/\" \"Drafts\"\r\n";
+          out += "* LIST (\\HasNoChildren \\Drafts) " + sep + "\"Drafts\"\r\n";
         }
         if (list_trash) {
-          out += "* LIST (\\HasNoChildren \\Trash) \"/\" \"Trash\"\r\n";
-          out += "* LIST (\\HasNoChildren \\Archive) \"/\" \"Archive\"\r\n";
+          out += "* LIST (\\HasNoChildren \\Trash) " + sep + "\"Trash\"\r\n";
+          out +=
+              "* LIST (\\HasNoChildren \\Archive) " + sep + "\"Archive\"\r\n";
+        }
+        for (const auto& name : more_folders) {
+          out += "* LIST (\\HasNoChildren) " + sep + "\"" + name.toUtf8() +
+                 "\"\r\n";
         }
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "STATUS" && !line.contains("\"No Such") &&
