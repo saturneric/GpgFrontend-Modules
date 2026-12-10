@@ -515,8 +515,14 @@ const QStringList kReservedDeviceNames = {
     "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
 
 // Long enough for real filenames, short enough to leave room for a directory
-// and a " (12)" suffix inside the usual 255-byte limit.
-constexpr int kMaxFileNameLength = 180;
+// and a " (12)" suffix inside the usual 255-byte limit. Counted in UTF-8
+// bytes, which is what that limit counts: a CJK character is three. No fewer
+// than the UTF-16 units Windows counts, so its limit holds as well.
+constexpr qsizetype kMaxFileNameBytes = 180;
+
+// Longer than any real one: a sender's "a." followed by 300 characters is a
+// name with a dot in it, not a name with an extension.
+constexpr qsizetype kMaxExtensionLength = 16;
 
 auto ExtensionForMimeType(const QString& mime_type) -> QString {
   static const QMap<QString, QString> kMap = {
@@ -534,6 +540,24 @@ auto SplitExtension(const QString& name) -> QPair<QString, QString> {
   const auto dot = name.lastIndexOf('.');
   if (dot <= 0 || dot == name.size() - 1) return {name, {}};
   return {name.left(dot), name.mid(dot)};
+}
+
+// The longest start of @p text that is at most @p max_bytes in UTF-8, cut
+// between code points: QString::left() can split a surrogate pair, and the
+// half left over is written as '?'.
+auto LeftUtf8Bytes(const QString& text, qsizetype max_bytes) -> QString {
+  qsizetype bytes = 0;
+  qsizetype end = 0;
+  while (end < text.size()) {
+    const bool pair = text.at(end).isHighSurrogate() && end + 1 < text.size() &&
+                      text.at(end + 1).isLowSurrogate();
+    const auto units = pair ? 2 : 1;
+    const auto size = text.mid(end, units).toUtf8().size();
+    if (bytes + size > max_bytes) break;
+    bytes += size;
+    end += units;
+  }
+  return text.left(end);
 }
 
 }  // namespace
@@ -620,6 +644,10 @@ auto SanitizeAttachmentFileName(const QString& raw, const QString& mime_type)
   }
 
   auto [stem, ext] = SplitExtension(cleaned);
+  if (ext.size() > kMaxExtensionLength) {
+    stem = cleaned;
+    ext.clear();
+  }
 
   // Reserved names are rejected on everything before the FIRST dot: Windows
   // opens the device for "NUL.txt" and "NUL.tar.gz" alike, and a check on
@@ -630,8 +658,9 @@ auto SanitizeAttachmentFileName(const QString& raw, const QString& mime_type)
     stem.insert(first < 0 ? stem.size() : first, '_');
   }
 
-  if (stem.size() + ext.size() > kMaxFileNameLength) {
-    stem = stem.left(qMax(1, kMaxFileNameLength - ext.size()));
+  if (const auto ext_bytes = ext.toUtf8().size();
+      stem.toUtf8().size() + ext_bytes > kMaxFileNameBytes) {
+    stem = LeftUtf8Bytes(stem, kMaxFileNameBytes - ext_bytes);
   }
 
   return stem + ext;

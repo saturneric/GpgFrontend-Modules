@@ -563,6 +563,38 @@ TEST(EMailMimeTest, SanitizerTruncatesButKeepsTheExtension) {
   EXPECT_TRUE(safe.endsWith(".pdf"));
 }
 
+// The filesystem's limit is 255 bytes, not 255 characters: 120 CJK
+// characters are 360 bytes, and the save failed.
+TEST(EMailMimeTest, SanitizerCapsTheNameInBytes) {
+  const auto safe =
+      SanitizeAttachmentFileName(QString(120, QChar(0x6587)) + ".pdf");
+
+  EXPECT_LE(safe.toUtf8().size(), 180);
+  EXPECT_TRUE(safe.endsWith(".pdf")) << safe.toStdString();
+  EXPECT_TRUE(safe.startsWith(QChar(0x6587)));
+}
+
+TEST(EMailMimeTest, SanitizerNeverSplitsACharacter) {
+  // U+1F600: two UTF-16 units, four bytes. After 175 'a' it no longer fits,
+  // and a cut by units kept its first half.
+  const auto emoji = QStringLiteral("\U0001F600");
+  const auto safe = SanitizeAttachmentFileName(QString(175, 'a') +
+                                               emoji.repeated(10) + ".txt");
+
+  EXPECT_LE(safe.toUtf8().size(), 180);
+  for (const auto ch : safe) {
+    EXPECT_FALSE(ch.isSurrogate()) << safe.toStdString();
+  }
+  EXPECT_FALSE(safe.toUtf8().contains('?')) << safe.toStdString();
+}
+
+TEST(EMailMimeTest, SanitizerCapsAnOverlongExtension) {
+  const auto safe = SanitizeAttachmentFileName("a." + QString(300, 'x'));
+
+  EXPECT_LE(safe.toUtf8().size(), 180);
+  EXPECT_TRUE(safe.startsWith("a.x")) << safe.toStdString();
+}
+
 TEST(EMailMimeTest, DuplicateNamesAreNumberedDeterministically) {
   const QList<EMailAttachment> attachments{
       MakeAttachment("foo.pdf", "application/pdf", "1"),
