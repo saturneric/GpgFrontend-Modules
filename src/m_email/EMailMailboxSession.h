@@ -317,6 +317,8 @@ class EMailMailboxSession : public QObject {
   };
 
   /// Where a row is, for a session id or a UID of the current folder.
+    /// The whole folder, whose answer names no UIDs either way.
+    bool whole_folder{false};
   struct Place {
     QString folder;
     quint64 uid{0};

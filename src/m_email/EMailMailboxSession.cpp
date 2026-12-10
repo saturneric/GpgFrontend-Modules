@@ -701,7 +701,7 @@ void EMailMailboxSession::MarkFolderRead(const QString& folder) {
   const quint32 validity =
       folder == folder_ && !all_folders_ ? validators_.uid_validity : 0;
   const auto seq = next_seq();
-  flag_writes_.insert(seq, {folder, listed, EMailFlag::kSEEN, true});
+  flag_writes_.insert(seq, {folder, listed, EMailFlag::kSEEN, true, true});
   QMetaObject::invokeMethod(worker_, "MarkFolderSeen", Qt::QueuedConnection,
                             Q_ARG(quint64, seq), Q_ARG(QString, folder),
                             Q_ARG(quint32, validity));
@@ -757,6 +757,12 @@ void EMailMailboxSession::handle_moved(quint64 seq, const QString& folder,
   emit SignalMoved(static_cast<int>(uids.size()), target);
   pump_checks();
 }
+  // No UIDs for a request that named some: the folder was re-created since
+  // it was listed, and nothing was moved.
+  if (uids.isEmpty()) {
+    handle_failed(seq, MailFolderChangedError());
+    return;
+  }
 
 auto EMailMailboxSession::Fetch(quint64 uid) -> quint64 {
   if (worker_ == nullptr || folder_.isEmpty()) return 0;
@@ -1080,7 +1086,7 @@ void EMailMailboxSession::handle_fetch_progress(quint64 seq, qint64 current,
 }
 
 void EMailMailboxSession::handle_flags_set(quint64 seq, const QString& folder,
-                                           const QList<quint64>& /*uids*/,
+                                           const QList<quint64>& uids,
                                            EMailFlag flag, bool /*on*/) {
   // Already on screen since it was asked; the server has agreed.
   flag_writes_.remove(seq);
@@ -1088,6 +1094,16 @@ void EMailMailboxSession::handle_flags_set(quint64 seq, const QString& folder,
   // when the folder is queued already, so the checks are pumped here.
   if (flag == EMailFlag::kSEEN) RecountFolder(folder);
   pump_checks();
+  // No UIDs for a write that named some: the folder was re-created since it
+  // was listed, and nothing was written.
+  if (const auto it = flag_writes_.constFind(seq);
+      uids.isEmpty() && it != flag_writes_.constEnd() && !it->whole_folder &&
+      !it->uids.isEmpty()) {
+    handle_failed(seq, MailFolderChangedError());
+    // The rows shown name the old UIDs: listed again, as the error says.
+    if (folder == folder_ && !searching_ && !all_folders_) Reload();
+    return;
+  }
 }
 
 void EMailMailboxSession::handle_failed(quint64 seq, const MailError& error) {

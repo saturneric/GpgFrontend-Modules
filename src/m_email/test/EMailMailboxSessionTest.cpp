@@ -1161,6 +1161,50 @@ TEST_F(EMailMailboxSessionTest, MailReadElsewhereIsListedAgain) {
   EXPECT_FALSE(session_->Row(2)->seen);
 }
 
+// The folder was re-created between listing and moving: nothing was moved,
+// and the rows taken off the list come back with the reason.
+TEST_F(EMailMailboxSessionTest, AMoveIntoARecreatedFolderSaysSoAndListsAgain) {
+  server_.search_uids = {1, 2, 3};
+  server_.move = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+
+  int moved = -1;
+  MailError failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+
+  server_.uid_validity = 7;
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor(
+      [&failed] { return failed.category == MailErrorCategory::kFOLDER; }));
+  EXPECT_EQ(moved, -1) << "no \"Moved 0 messages\"";
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(2) != nullptr; }));
+  EXPECT_EQ(server_.Commands().filter(" MOVE ").size(), 0);
+}
+
+TEST_F(EMailMailboxSessionTest, AFlagWriteToARecreatedFolderIsPutBack) {
+  Open();
+  MailError failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFlagWriteFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+
+  server_.uid_validity = 7;
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  EXPECT_TRUE(session_->Row(1)->flagged);
+  ASSERT_TRUE(WaitFor(
+      [&failed] { return failed.category == MailErrorCategory::kFOLDER; }));
+  ASSERT_TRUE(WaitFor([this] {
+    return session_->Row(1) != nullptr && !session_->Row(1)->flagged;
+  }));
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+}
+
 // Servers list folders in no particular order, and Dovecot's changes from one
 // visit to the next: the list is always shown the same way.
 TEST(EMailSortFoldersTest, TheInboxAndSpecialFoldersComeFirstThenByName) {
