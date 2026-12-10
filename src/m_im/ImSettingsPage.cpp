@@ -41,17 +41,6 @@ namespace {
 /// Typing pause before the (memory-hard) fingerprint derivation is worth doing.
 constexpr int kFingerprintDebounceMs = 500;
 
-/// A phrase pasted from a chat app may arrive wrapped across lines; it is one
-/// unbroken word, so every kind of whitespace simply comes back out.
-auto CleanPhrase(const QString& text) -> QString {
-  QString out;
-  out.reserve(text.size());
-  for (const auto c : text) {
-    if (!c.isSpace()) out.append(c);
-  }
-  return out;
-}
-
 /// Starts from the widget's own font on purpose, so the token and the
 /// fingerprint keep the size of the page around them and only change family.
 auto MonospaceFont(const QWidget* widget) -> QFont {
@@ -118,7 +107,7 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
                                12);
   connect(phrase_edit_, &QPlainTextEdit::textChanged, this, [this]() {
     if (syncing_ || !revealed_) return;
-    set_phrase(CleanPhrase(phrase_edit_->toPlainText()));
+    set_phrase(ImCodec::CleanPhrase(phrase_edit_->toPlainText()));
   });
   book_layout->addWidget(phrase_edit_);
 
@@ -155,7 +144,7 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
   paste_button->setToolTip(
       GTrC::tr("Replace the phrase with the one on the clipboard."));
   connect(paste_button, &QPushButton::clicked, this, [this]() {
-    const auto text = CleanPhrase(QApplication::clipboard()->text());
+    const auto text = ImCodec::CleanPhrase(QApplication::clipboard()->text());
     if (!text.isEmpty()) set_phrase(text);
   });
 

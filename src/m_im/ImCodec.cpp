@@ -160,6 +160,15 @@ auto EncodePhraseBlob(const QString& phrase) -> QByteArray {
   return blob;
 }
 
+auto CleanPhrase(const QString& text) -> QString {
+  QString out;
+  out.reserve(text.size());
+  for (const auto c : text) {
+    if (c == u' ' || !c.isSpace()) out.append(c);
+  }
+  return out;
+}
+
 auto DecodePhraseBlob(const QByteArray& blob) -> QString {
   if (blob.isEmpty() || blob.at(0) != kPhraseBlobVersion) return {};
   auto utf8 = blob.mid(1);

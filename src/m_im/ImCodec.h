@@ -77,4 +77,15 @@ auto EncodeOutput(const QByteArray& pgp, const QString& phrase) -> Answer;
 auto EncodePhraseBlob(const QString& phrase) -> QByteArray;
 auto DecodePhraseBlob(const QByteArray& blob) -> QString;
 
+/**
+ * @brief A phrase as typed or pasted on the settings page.
+ *
+ * A phrase pasted from a chat app may arrive wrapped across lines, so line
+ * breaks, tabs and the other whitespace a wrap leaves come back out. Plain
+ * spaces stay: a phrase set before phrases were generated could hold them,
+ * and taking them out changed the book under the user, so peers could no
+ * longer read what was sent. A generated phrase has none.
+ */
+auto CleanPhrase(const QString& text) -> QString;
+
 }  // namespace ImCodec
