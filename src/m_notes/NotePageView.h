@@ -176,6 +176,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// Read which keys the Key ToolBox has checked now; the strip says when
   /// they are not the snapshot's.
   void refresh_checked_keys();
+  /// This tab's revision folder, made once its lock is held; empty when the
+  /// lock could not be taken.
   auto revision_dir() -> QString;
   /// Keep only @p current of this tab's revision files.
   void keep_only_revision(const QString& current);

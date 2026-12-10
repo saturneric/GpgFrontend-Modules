@@ -1096,8 +1096,15 @@ void NotePageView::encrypt() {
               payload->config = readers;
               s->readers = readers;
               s->payload = std::move(payload);
+              const auto dir = w->revision_dir();
+              if (dir.isEmpty()) {
+                give_up(
+                    GTrC::tr("The folder for its encrypted copy could not "
+                             "be made."));
+                return;
+              }
               // Named by time, so the newest sorts last.
-              const auto file = w->revision_dir() + u"/"_s +
+              const auto file = dir + u"/"_s +
                                 QDateTime::currentDateTimeUtc().toString(
                                     u"yyyyMMdd-HHmmsszzz"_s) +
                                 QString::fromLatin1(kSuffix);
@@ -1253,12 +1260,17 @@ auto NotePageView::revision_dir() -> QString {
                                      QFileDevice::ExeOwner);
     };
     make_owner_only(root);
-    revision_dir_ =
+    const auto dir =
         root + u"/"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    make_owner_only(revision_dir_);
-    auto lock = std::make_unique<QLockFile>(revision_dir_ + u".lock"_s);
+    // The lock first, then the folder: a folder without a held lock is an
+    // orphan to another instance's sweep, which would remove the encrypted
+    // copy Save is about to write out. Without the lock there is no folder.
+    auto lock = std::make_unique<QLockFile>(dir + u".lock"_s);
     lock->setStaleLockTime(0);
-    if (lock->tryLock(0)) revision_lock_ = std::move(lock);
+    if (!lock->tryLock(0)) return {};
+    make_owner_only(dir);
+    revision_lock_ = std::move(lock);
+    revision_dir_ = dir;
   }
   return revision_dir_;
 }
