@@ -225,9 +225,18 @@ class FakeImapServer : public QTcpServer {
   /// Dovecot does when the open mailbox was deleted by another client.
   bool bye_on_body_fetch = false;
 
-  /// Commands, by verb, whose answer is held back this many milliseconds: a
-  /// stop can then land while the client waits for it.
-  QHash<QString, int> delay_ms;
+  /// Hold back the answer to @p verb this many milliseconds: a stop can then
+  /// land while the client waits for it. Set from the test's thread while the
+  /// server's runs, so it goes through the lock.
+  void SetDelay(const QString& verb, int ms) {
+    QMutexLocker locker(&mutex_);
+    delay_ms_.insert(verb, ms);
+  }
+
+  void ClearDelays() {
+    QMutexLocker locker(&mutex_);
+    delay_ms_.clear();
+  }
 
   /// Raw message returned for a fetch of the whole body.
   QByteArray message_body =
@@ -266,6 +275,13 @@ class FakeImapServer : public QTcpServer {
 
  private:
   mutable QMutex mutex_;
+  /// Commands, by verb, whose answer is held back; see SetDelay().
+  QHash<QString, int> delay_ms_;
+
+  [[nodiscard]] auto Delay(const QString& verb) const -> int {
+    QMutexLocker locker(&mutex_);
+    return delay_ms_.value(verb);
+  }
   QStringList commands_;
 
   /// Bytes still owed by an APPEND literal, and the tag that is waiting on it.
@@ -596,7 +612,7 @@ class FakeImapServer : public QTcpServer {
         out += (tag + " OK done\r\n").toUtf8();
       }
 
-      if (const auto delay = delay_ms.value(verb); delay > 0) {
+      if (const auto delay = Delay(verb); delay > 0) {
         // Nothing else comes on this connection until it is answered.
         QTimer::singleShot(delay, socket, [socket, out]() {
           socket->write(out);

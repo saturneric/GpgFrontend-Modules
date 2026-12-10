@@ -1261,7 +1261,7 @@ TEST_F(EMailMailboxSessionTest, ACheckNeverStopsAMoveOnTheWire) {
   QObject scope;
   QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
                    [&moved](int count, const QString&) { moved = count; });
-  server_.delay_ms.insert("MOVE", 1000);
+  server_.SetDelay("MOVE", 1000);
   ASSERT_TRUE(session_->MoveMessages({3}, "Trash"));
   ASSERT_TRUE(WaitFor(
       [this] { return server_.Commands().filter(" MOVE ").size() == 1; }));
@@ -1271,7 +1271,7 @@ TEST_F(EMailMailboxSessionTest, ACheckNeverStopsAMoveOnTheWire) {
 
   session_->Fetch(2);
   EXPECT_TRUE(WaitFor([&moved] { return moved == 1; }, 4000));
-  server_.delay_ms.clear();
+  server_.ClearDelays();
 }
 
 // A stop that lands on a STATUS sent on the account's own connection does not
@@ -1292,13 +1292,13 @@ TEST_F(EMailMailboxSessionTest, StoppingACheckOfAnotherFolderKeepsTheLink) {
                    [&write_failed](const MailError&) { write_failed = true; });
 
   server_.ResetCommands();
-  server_.delay_ms.insert("STATUS", 800);
+  server_.SetDelay("STATUS", 800);
   session_->SelectFolder("INBOX");
   ASSERT_TRUE(session_->Busy()) << "the cached page is being checked";
   ASSERT_TRUE(
       WaitFor([this] { return CountVerb(server_.Commands(), "STATUS") >= 1; }));
   session_->CancelListing();
-  server_.delay_ms.clear();
+  server_.ClearDelays();
   WaitFor([] { return false; }, 1000);
 
   failed_ = {};
