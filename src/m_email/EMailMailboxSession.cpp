@@ -413,7 +413,7 @@ void EMailMailboxSession::ForgetCache() {
   // running is not kept when it ends.
   ++check_generation_;
   if (check_seq_ != 0 && check_stage_ == CheckStage::kMESSAGE) {
-    worker_->Token()->Cancel(check_seq_);
+    cancel_superseded(check_seq_);
   }
   check_seq_ = 0;
   check_uid_ = 0;
@@ -1253,7 +1253,7 @@ void EMailMailboxSession::SetCheck(quint64 uid, const EMailRowCheck& check) {
   if (key == check_key_ && check.state != EMailRowCheck::State::kPENDING) {
     ++check_generation_;
     if (check_seq_ != 0 && check_stage_ == CheckStage::kMESSAGE) {
-      worker_->Token()->Cancel(check_seq_);
+      cancel_superseded(check_seq_);
     }
     check_seq_ = 0;
     check_uid_ = 0;
@@ -1295,7 +1295,8 @@ auto EMailMailboxSession::idle_for_checks() const -> bool {
   return worker_ != nullptr && checker_.signers && checker_.recipients &&
          checker_.verify && !folder_.isEmpty() && !provisional_ &&
          check_uid_ == 0 && count_seq_ == 0 && listing_seq_ == 0 &&
-         fetch_seq_ == 0 && poll_seq_ == 0 && flag_writes_.isEmpty();
+         fetch_seq_ == 0 && poll_seq_ == 0 && move_seq_ == 0 &&
+         flag_writes_.isEmpty();
 }
 
 auto EMailMailboxSession::FolderNameOf(const EMailFolderInfo& folder)
@@ -1483,7 +1484,7 @@ void EMailMailboxSession::handle_sniffed(bool ciphertext,
   // The user asked for something meanwhile: this waits, and is asked again
   // once that is done, rather than holding the connection with a download.
   if (listing_seq_ != 0 || fetch_seq_ != 0 || poll_seq_ != 0 ||
-      !flag_writes_.isEmpty()) {
+      move_seq_ != 0 || !flag_writes_.isEmpty()) {
     const auto uid = check_uid_;
     const bool here = check_key_ == check_key(uid);
     checks_.remove(check_key_);
@@ -1536,5 +1537,5 @@ void EMailMailboxSession::yield_check() {
   // A part is small and quick: it is left to finish. A message download is
   // stopped, and checked again when the user's request is done.
   if (check_seq_ == 0 || check_stage_ != CheckStage::kMESSAGE) return;
-  worker_->Token()->Cancel(check_seq_);
+  cancel_superseded(check_seq_);
 }

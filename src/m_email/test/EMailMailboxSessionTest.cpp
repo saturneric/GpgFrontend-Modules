@@ -1205,6 +1205,57 @@ TEST_F(EMailMailboxSessionTest, AFlagWriteToARecreatedFolderIsPutBack) {
   EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
 }
 
+// A background check waits for a move still on the wire, and moving on to
+// another message stops only the check's own download, never the move.
+TEST_F(EMailMailboxSessionTest, ACheckNeverStopsAMoveOnTheWire) {
+  ServeASignedMessage();
+  server_.search_uids = {1, 2, 3};
+  server_.move = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+
+  // The key lookup is held until the move has been sent. Shared: the pool
+  // thread may still look at it once this body has returned.
+  const auto release = std::make_shared<std::atomic<bool>>(false);
+  const std::unique_ptr<void, std::function<void(void*)>> let_go(
+      release.get(), [release](void*) { *release = true; });
+  EMailMessageChecker checker;
+  checker.signers = [this, release](const QByteArray&) {
+    ++sniffed_;
+    while (!*release) QThread::msleep(5);
+    EMailEncRecipient signer;
+    signer.key_id = "0123456789ABCDEF";
+    signer.key_found = true;
+    return QList<EMailEncRecipient>{signer};
+  };
+  checker.recipients = [](const QByteArray&) {
+    return QList<EMailEncRecipient>{};
+  };
+  checker.verify = [](const QByteArray&,
+                      const std::function<void(const EMailRowCheck&)>& done) {
+    done({EMailRowCheck::State::kGOOD, "Alice"});
+  };
+  session_->SetChecker(checker);
+  ASSERT_TRUE(WaitFor([this] { return sniffed_ == 1; }));
+
+  int moved = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  server_.delay_ms.insert("MOVE", 1000);
+  ASSERT_TRUE(session_->MoveMessages({3}, "Trash"));
+  ASSERT_TRUE(WaitFor(
+      [this] { return server_.Commands().filter(" MOVE ").size() == 1; }));
+  *release = true;
+  // The key lookup's answer comes back to the session.
+  WaitFor([] { return false; }, 200);
+
+  session_->Fetch(2);
+  EXPECT_TRUE(WaitFor([&moved] { return moved == 1; }, 4000));
+  server_.delay_ms.clear();
+}
+
 // Servers list folders in no particular order, and Dovecot's changes from one
 // visit to the next: the list is always shown the same way.
 TEST(EMailSortFoldersTest, TheInboxAndSpecialFoldersComeFirstThenByName) {
