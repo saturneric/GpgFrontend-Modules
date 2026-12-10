@@ -37,6 +37,7 @@
 #include <QStringList>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <algorithm>
 
 #include "EMailFakeSmtpServer.h"
@@ -223,6 +224,10 @@ class FakeImapServer : public QTcpServer {
   /// A fetch of a whole message is answered with BYE and a clean close, as
   /// Dovecot does when the open mailbox was deleted by another client.
   bool bye_on_body_fetch = false;
+
+  /// Commands, by verb, whose answer is held back this many milliseconds: a
+  /// stop can then land while the client waits for it.
+  QHash<QString, int> delay_ms;
 
   /// Raw message returned for a fetch of the whole body.
   QByteArray message_body =
@@ -591,6 +596,14 @@ class FakeImapServer : public QTcpServer {
         out += (tag + " OK done\r\n").toUtf8();
       }
 
+      if (const auto delay = delay_ms.value(verb); delay > 0) {
+        // Nothing else comes on this connection until it is answered.
+        QTimer::singleShot(delay, socket, [socket, out]() {
+          socket->write(out);
+          socket->flush();
+        });
+        continue;
+      }
       socket->write(out);
       socket->flush();
     }
