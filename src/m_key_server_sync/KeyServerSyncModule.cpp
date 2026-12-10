@@ -29,7 +29,9 @@
 #include "KeyServerSyncModule.h"
 
 #include <GFSDKGpg.h>
+#include <GFSDKPgp.h>
 
+#include <GFSDKBuffer.hpp>
 #include <QtCore>
 #include <QtNetwork>
 #include <QtWidgets>
@@ -686,6 +688,18 @@ auto DoRefreshKey(const gf::cmd::CommandContext& /*ctx*/, const KeyArgs& a)
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
+/// The User IDs in the key a server handed out, as the Host frames its
+/// packets; nullopt when that cannot be told.
+auto UserIdsInKey(const QString& key) -> std::optional<int> {
+  if (key.isEmpty()) return std::nullopt;
+  auto* ctx = GFModuleSdkContext();
+  auto in = GFBuf::Copy(ctx, key.toUtf8());
+  GFBuf json(ctx);
+  if (GFPgpInspectData(ctx, in.View(), json.Out()) != 0) return std::nullopt;
+  return KeyServerBatchLogic::UserIdCountIn(
+      QJsonDocument::fromJson(json.UnwipeableCopy()).object());
+}
+
 auto DoCheckPublication(const gf::cmd::CommandContext& /*ctx*/,
                         const KeyArgs& a) -> gf::cmd::Outcome<gf::cmd::Unit> {
   // Asked for, never automatic: looking a key up tells the server which key
@@ -698,9 +712,10 @@ auto DoCheckPublication(const gf::cmd::CommandContext& /*ctx*/,
   const auto title = GTrC::tr("Publication Status");
   FetchKey(
       route, fpr, true,
-      [title, host, vks = route.vks](const QString&) {
+      [title, host, vks = route.vks](const QString& key) {
         Tell(Severity::kInfo, title,
-             KeyServerBatchLogic::PublishedText(host, vks));
+             KeyServerBatchLogic::PublishedText(
+                 host, vks, vks ? UserIdsInKey(key) : std::nullopt));
       },
       [title, host](const QString& error, const QString&) {
         if (KeyServerBatchLogic::IsNotFound(error)) {

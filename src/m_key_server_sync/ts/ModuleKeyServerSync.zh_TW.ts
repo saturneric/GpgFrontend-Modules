@@ -542,6 +542,18 @@ Error: %2</source>
         <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
         <translation>%1 擁有此公鑰。它只在每個電子郵件地址都確認後才顯示金鑰中的地址，因此此處無法得知能否透過地址找到該金鑰。</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 有此公開金鑰，但其電子郵件地址均未在該處確認，因此無法透過地址找到此金鑰。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 有此公開金鑰，其中 %n 個電子郵件地址已確認，可透過這些地址找到此金鑰。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

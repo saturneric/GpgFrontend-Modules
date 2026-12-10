@@ -516,6 +516,20 @@ Błąd: %2</translation>
         <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
         <translation>%1 ma ten klucz publiczny. Pokazuje adresy e-mail klucza dopiero po potwierdzeniu każdego z nich, więc nie wiadomo tutaj, czy klucz można znaleźć po jego adresach.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 ma ten klucz publiczny, ale żaden z jego adresów e-mail nie został tam potwierdzony, więc klucza nie można znaleźć po adresie.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 ma ten klucz publiczny z %n potwierdzonym adresem e-mail, po którym można znaleźć klucz.</numerusform>
+            <numerusform>%1 ma ten klucz publiczny z %n potwierdzonymi adresami e-mail, po których można znaleźć klucz.</numerusform>
+            <numerusform>%1 ma ten klucz publiczny z %n potwierdzonymi adresami e-mail, po których można znaleźć klucz.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

@@ -540,6 +540,20 @@ Error: %2</source>
         <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
         <translation>У %1 есть этот открытый ключ. Адреса электронной почты ключа показываются только после подтверждения каждого, поэтому здесь неизвестно, можно ли найти ключ по его адресам.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>На %1 есть этот открытый ключ, но ни один из его адресов электронной почты там не подтверждён, поэтому ключ нельзя найти по адресу.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>На %1 есть этот открытый ключ с %n подтверждённым адресом электронной почты, по которому ключ можно найти.</numerusform>
+            <numerusform>На %1 есть этот открытый ключ с %n подтверждёнными адресами электронной почты, по которым ключ можно найти.</numerusform>
+            <numerusform>На %1 есть этот открытый ключ с %n подтверждёнными адресами электронной почты, по которым ключ можно найти.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

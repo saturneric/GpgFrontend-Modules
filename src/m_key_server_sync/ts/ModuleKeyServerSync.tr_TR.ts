@@ -510,6 +510,18 @@ Hata: %2</translation>
         <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
         <translation>%1 bu ortak anahtara sahip. Bir anahtardaki e-posta adreslerini yalnızca her biri onaylandıktan sonra gösterir, bu yüzden anahtarın adresleriyle bulunup bulunamayacağı burada bilinmiyor.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 bu açık anahtara sahip, ancak e-posta adreslerinin hiçbiri orada onaylanmadı; bu yüzden anahtar bir adresle bulunamaz.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 bu açık anahtara %n onaylanmış e-posta adresiyle sahip; anahtar bu adreslerle bulunabilir.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

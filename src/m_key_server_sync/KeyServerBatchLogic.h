@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -113,9 +114,20 @@ auto IsNotFound(const QString& error) -> bool;
  * A VKS server such as keys.openpgp.org hands a key out by fingerprint
  * before any of its email addresses is confirmed, with the addresses taken
  * out: having the key says nothing about whether anyone can find it by
- * address, so it is not called published there.
+ * address, so it is not called published there. @p confirmed is the number
+ * of User IDs in the copy the server handed out, which on such a server are
+ * the confirmed addresses; without it the text says that is not known.
  */
-auto PublishedText(const QString& host, bool vks) -> QString;
+auto PublishedText(const QString& host, bool vks,
+                   std::optional<int> confirmed = std::nullopt) -> QString;
+
+/**
+ * @brief The User IDs in the keys @p inspected describes: the JSON
+ *        GFPgpInspectData gives for a server's answer.
+ *
+ * nullopt when the answer was not read as OpenPGP data without errors.
+ */
+auto UserIdCountIn(const QJsonObject& inspected) -> std::optional<int>;
 
 /// What a finished refresh says, e.g. "3 of 4 keys fetched" plus failures.
 auto RefreshSummary(int fetched, int total, const QStringList& failures)
