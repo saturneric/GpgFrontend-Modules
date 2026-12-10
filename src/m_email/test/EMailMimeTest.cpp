@@ -364,6 +364,45 @@ TEST(EMailMimeTest, NonAsciiAttachmentNameSurvives) {
   EXPECT_EQ(parsed.attachments[0].filename, name);
 }
 
+// Names as other mail programs write them: RFC 2231 in a legacy charset, and
+// an RFC 2047 word in a name= parameter.
+TEST(EMailMimeTest, AttachmentNamesInOtherCharsetsAreDecoded) {
+  const QByteArray eml =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "Subject: x\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/mixed; boundary=\"b\"\r\n"
+      "\r\n"
+      "--b\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "body\r\n"
+      "--b\r\n"
+      "Content-Type: application/pdf\r\n"
+      "Content-Disposition: attachment; "
+      "filename*=iso-8859-1''r%E9sum%E9.pdf\r\n"
+      "Content-Transfer-Encoding: base64\r\n"
+      "\r\n"
+      "eA==\r\n"
+      "--b\r\n"
+      "Content-Type: application/octet-stream; "
+      "name=\"=?gb2312?B?sai45i5kb2N4?=\"\r\n"
+      "Content-Disposition: attachment\r\n"
+      "Content-Transfer-Encoding: base64\r\n"
+      "\r\n"
+      "eA==\r\n"
+      "--b--\r\n";
+
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(CheckIfEMLMessage(eml, message));
+  EMailMetaData parsed;
+  ASSERT_EQ(ExtractParts(message, parsed), 0);
+  ASSERT_EQ(parsed.attachments.size(), 2);
+  EXPECT_EQ(parsed.attachments[0].filename, QString::fromUtf8("résumé.pdf"));
+  EXPECT_EQ(parsed.attachments[1].filename, QString::fromUtf8("报告.docx"));
+}
+
 // --- attachment filenames are attacker-controlled ---------------------------
 //
 // Saving an attachment writes a file at a path derived from a string the

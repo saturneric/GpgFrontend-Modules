@@ -689,6 +689,8 @@ auto PartContentType(const vmime::shared_ptr<const vmime::bodyPart>& part)
   auto value = field->getValue<vmime::mediaType>();
   if (!value) return "text/plain";
   return Q_SC(value->generate()).trimmed().toLower();
+    // Converted, not read raw: RFC 2231 and 2047 names arrive decoded but
+    // still in the sender's charset.
 }
 
 auto PartDisposition(const vmime::shared_ptr<const vmime::bodyPart>& part)
@@ -708,7 +710,7 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
           part->getHeader()->findField(vmime::fields::CONTENT_DISPOSITION)) {
     auto disp = vmime::dynamicCast<const vmime::contentDispositionField>(field);
     if (disp && disp->hasParameter("filename")) {
-      return Q_SC(disp->getFilename().getBuffer());
+      return Q_SC(disp->getFilename().getConvertedText(vmime::charsets::UTF_8));
     }
   }
 
@@ -718,7 +720,7 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
     // insert the parameter when it is missing.
     if (ct) {
       if (auto name = ct->findParameter("name")) {
-        return Q_SC(name->getValue().getBuffer());
+        return Q_SC(name->getValue().getConvertedText(vmime::charsets::UTF_8));
       }
     }
   }
