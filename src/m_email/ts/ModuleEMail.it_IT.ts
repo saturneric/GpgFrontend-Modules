@@ -562,6 +562,21 @@ Vuoi fidarti di questo esatto certificato per questo account? Qualsiasi altro ce
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Password non salvata</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Non è stato possibile salvare la password di %1, quindi l&apos;account non può accedere. Inseriscila di nuovo in Impostazioni, sotto Account di posta.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>L&apos;invio accede con un nome utente, e una password non viene mai inviata senza cifratura. Scegli TLS o STARTTLS, oppure cancella il nome utente per inviare senza accedere.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -1893,6 +1908,16 @@ Vuoi fidarti di questo esatto certificato per questo account? Qualsiasi altro ce
         <source>Copy Message-ID</source>
         <translation>Copia Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Password non salvata</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Non è stato possibile salvare la password di %1, quindi l&apos;account non può accedere. Inseriscila di nuovo in Impostazioni, sotto Account di posta.</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2791,6 +2816,11 @@ Se il problema persiste, si consiglia di contattare il supporto tecnico o consul
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>non elencato nelle intestazioni</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Questo messaggio è stato decifrato, ma non è stato possibile verificarne la firma, quindi nulla qui indica chi lo ha inviato.</translation>
     </message>
 </context>
 <context>

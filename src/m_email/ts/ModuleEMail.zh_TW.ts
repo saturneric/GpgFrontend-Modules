@@ -562,6 +562,21 @@ SHA-256: %2
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>密碼未儲存</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>無法儲存 %1 的密碼，因此該帳戶無法登入。請在「設定」的「郵件帳戶」中重新輸入。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>傳送時會以使用者名稱登入，而密碼絕不會在未加密的情況下傳送。請選擇 TLS 或 STARTTLS，或清除使用者名稱以不登入傳送。</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -1880,6 +1895,16 @@ SHA-256: %2
         <source>Copy Message-ID</source>
         <translation>複製 Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>密碼未儲存</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>無法儲存 %1 的密碼，因此該帳戶無法登入。請在「設定」的「郵件帳戶」中重新輸入。</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2776,6 +2801,11 @@ If the issue persists, consider seeking technical support or consulting the docu
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>未列於標頭中</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>此郵件已解密，但無法檢查其簽章，因此這裡無法說明寄件者是誰。</translation>
     </message>
 </context>
 <context>

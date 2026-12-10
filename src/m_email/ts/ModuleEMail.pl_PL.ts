@@ -562,6 +562,21 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Hasło nie zostało zapisane</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Nie udało się zapisać hasła do %1, więc konto nie może się zalogować. Wpisz je ponownie w Ustawieniach, w sekcji Konta pocztowe.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>Wysyłanie loguje się nazwą użytkownika, a hasło nigdy nie jest wysyłane bez szyfrowania. Wybierz TLS lub STARTTLS albo wyczyść nazwę użytkownika, aby wysyłać bez logowania.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -1906,6 +1921,16 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <source>Copy Message-ID</source>
         <translation>Kopiuj Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Hasło nie zostało zapisane</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Nie udało się zapisać hasła do %1, więc konto nie może się zalogować. Wpisz je ponownie w Ustawieniach, w sekcji Konta pocztowe.</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2806,6 +2831,11 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>nie wymieniono w nagłówkach</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Ta wiadomość została odszyfrowana, ale nie udało się sprawdzić jej podpisu, więc nic tutaj nie wskazuje, kto ją wysłał.</translation>
     </message>
 </context>
 <context>

@@ -562,6 +562,21 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Mot de passe non enregistré</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Le mot de passe de %1 n&apos;a pas pu être enregistré, le compte ne peut donc pas se connecter. Saisissez-le à nouveau dans Paramètres, sous Comptes de messagerie.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>L&apos;envoi se connecte avec un nom d&apos;utilisateur, et un mot de passe n&apos;est jamais envoyé sans chiffrement. Choisissez TLS ou STARTTLS, ou effacez le nom d&apos;utilisateur pour envoyer sans vous connecter.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -1893,6 +1908,16 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>Copy Message-ID</source>
         <translation>Copier le Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Mot de passe non enregistré</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Le mot de passe de %1 n&apos;a pas pu être enregistré, le compte ne peut donc pas se connecter. Saisissez-le à nouveau dans Paramètres, sous Comptes de messagerie.</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2791,6 +2816,11 @@ Si le problème persiste, envisagez de contacter le support technique ou de cons
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>non listé dans les en-têtes</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Ce message a été déchiffré, mais sa signature n&apos;a pas pu être vérifiée : rien ici n&apos;indique qui l&apos;a envoyé.</translation>
     </message>
 </context>
 <context>

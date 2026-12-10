@@ -562,6 +562,21 @@ SHA-256: %2
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Contraseña no guardada</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>No se pudo guardar la contraseña de %1, así que la cuenta no puede iniciar sesión. Vuelva a introducirla en Configuración, en Cuentas de correo.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>El envío inicia sesión con un nombre de usuario, y una contraseña nunca se envía sin cifrar. Elija TLS o STARTTLS, o borre el nombre de usuario para enviar sin iniciar sesión.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -1893,6 +1908,16 @@ SHA-256: %2
         <source>Copy Message-ID</source>
         <translation>Copiar Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Contraseña no guardada</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>No se pudo guardar la contraseña de %1, así que la cuenta no puede iniciar sesión. Vuelva a introducirla en Configuración, en Cuentas de correo.</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2791,6 +2816,11 @@ Si el problema persiste, considere buscar soporte técnico o consultar la docume
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>no incluido en las cabeceras</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Este mensaje se descifró, pero no se pudo comprobar su firma, así que nada aquí indica quién lo envió.</translation>
     </message>
 </context>
 <context>

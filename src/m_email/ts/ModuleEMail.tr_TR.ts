@@ -558,6 +558,21 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Parola kaydedilmedi</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>%1 için parola kaydedilemedi, bu yüzden hesap oturum açamıyor. Ayarlar&apos;da, Posta Hesapları altında yeniden girin.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>Gönderim bir kullanıcı adıyla oturum açar ve parola asla şifrelenmeden gönderilmez. TLS veya STARTTLS seçin ya da oturum açmadan göndermek için kullanıcı adını temizleyin.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -1876,6 +1891,16 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <source>Copy Message-ID</source>
         <translation>Message-ID&apos;yi kopyala</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Parola kaydedilmedi</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>%1 için parola kaydedilemedi, bu yüzden hesap oturum açamıyor. Ayarlar&apos;da, Posta Hesapları altında yeniden girin.</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2643,6 +2668,11 @@ Sorun sürerse teknik desteğe başvurmayı veya belgelere bakmayı değerlendir
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>başlıklarda listelenmemiş</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Bu ileti şifresi çözüldü, ancak imzası denetlenemedi; bu yüzden burada onu kimin gönderdiğini gösteren bir şey yok.</translation>
     </message>
 </context>
 <context>
