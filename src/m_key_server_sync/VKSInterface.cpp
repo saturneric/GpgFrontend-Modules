@@ -63,10 +63,10 @@ VKSInterface::VKSInterface(QString key_server, QObject* parent,
       network_manager_(manager != nullptr ? manager
                                           : new QNetworkAccessManager(this)) {}
 
-void VKSInterface::watch(QNetworkReply* reply) {
+void VKSInterface::watch(QNetworkReply* reply, Request request) {
   CapReply(reply, KeyServerBatchLogic::kMaxReplyBytes);
   connect(reply, &QNetworkReply::finished, this,
-          [this, reply]() { on_reply_finished(reply); });
+          [this, reply, request]() { on_reply_finished(reply, request); });
 }
 
 void VKSInterface::GetByFingerprint(const QString& fingerprint) {
@@ -85,7 +85,7 @@ void VKSInterface::GetByFingerprint(const QString& fingerprint) {
   QUrl url(QString("%1/vks/v1/by-fingerprint/%2")
                .arg(target_key_server_)
                .arg(QString::fromLatin1(QUrl::toPercentEncoding(fingerprint))));
-  watch(network_manager_->get(make_request(url)));
+  watch(network_manager_->get(make_request(url)), Request::kLOOKUP);
 }
 
 void VKSInterface::GetByKeyId(const QString& key_id) {
@@ -102,7 +102,7 @@ void VKSInterface::GetByKeyId(const QString& key_id) {
   QUrl url(QString("%1/vks/v1/by-keyid/%2")
                .arg(target_key_server_)
                .arg(QString::fromLatin1(QUrl::toPercentEncoding(key_id))));
-  watch(network_manager_->get(make_request(url)));
+  watch(network_manager_->get(make_request(url)), Request::kLOOKUP);
 }
 
 void VKSInterface::UploadKey(const QString& key_text) {
@@ -113,10 +113,11 @@ void VKSInterface::UploadKey(const QString& key_text) {
   QJsonObject json;
   json["keytext"] = key_text;
 
-  watch(network_manager_->post(request, QJsonDocument(json).toJson()));
+  watch(network_manager_->post(request, QJsonDocument(json).toJson()),
+        Request::kUPLOAD);
 }
 
-void VKSInterface::on_reply_finished(QNetworkReply* reply) {
+void VKSInterface::on_reply_finished(QNetworkReply* reply, Request request) {
   if (reply->error() != QNetworkReply::NoError) {
     // A 404 from a lookup is an answer, not a failure: the server has no
     // such key. Said plainly, rather than as Qt's transfer error.
@@ -131,12 +132,14 @@ void VKSInterface::on_reply_finished(QNetworkReply* reply) {
     return;
   }
 
-  QUrl url = reply->url();
   QByteArray response_data = reply->read(KeyServerBatchLogic::kMaxReplyBytes);
   QJsonDocument json_response = QJsonDocument::fromJson(response_data);
 
-  if (url.path().contains("/vks/v1/by-fingerprint") ||
-      url.path().contains("/vks/v1/by-keyid")) {
+  // Every reply must end in one of the two signals: the caller releases this
+  // object, and a batch moves on, only when one of them arrives. Told apart
+  // by what was asked, not by reply->url(): after a redirect that is wherever
+  // the server sent it, and a path naming neither ended in no signal at all.
+  if (request == Request::kLOOKUP) {
     // A 200 that is not a key (a captive portal's page, say) is neither
     // kept nor taken for the key.
     if (!KeyServerBatchLogic::LooksLikePublicKey(response_data)) {
@@ -151,19 +154,15 @@ void VKSInterface::on_reply_finished(QNetworkReply* reply) {
                           (cache_key_).toUtf8().constData(),
                           (QString(response_data)).toUtf8().constData(), 300);
     emit SignalKeyRetrieved(QString(response_data));
-  } else if (url.path().contains("/vks/v1/upload")) {
-    // Every reply must end in one of the two signals: the caller releases
-    // this object, and a batch moves on, only when one of them arrives.
-    if (json_response.isObject()) {
-      QJsonObject response_object = json_response.object();
-      emit SignalKeyUploaded(response_object["key_fpr"].toString(),
-                             response_object["status"].toObject(),
-                             response_object["token"].toString());
-    } else {
-      emit SignalErrorOccurred(
-          GTrC::tr("The key server sent a reply that could not be read."),
-          QString::fromUtf8(response_data));
-    }
+  } else if (json_response.isObject()) {
+    QJsonObject response_object = json_response.object();
+    emit SignalKeyUploaded(response_object["key_fpr"].toString(),
+                           response_object["status"].toObject(),
+                           response_object["token"].toString());
+  } else {
+    emit SignalErrorOccurred(
+        GTrC::tr("The key server sent a reply that could not be read."),
+        QString::fromUtf8(response_data));
   }
 
   reply->deleteLater();

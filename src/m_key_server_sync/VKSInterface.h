@@ -61,10 +61,14 @@ class VKSInterface : public QObject {
   void SignalErrorOccurred(const QString& error_string,
                            const QString& reply_data);
 
- private slots:
-  void on_reply_finished(QNetworkReply* reply);
-
  private:
+  /// What a request asked for, kept with it: the reply's own URL is where a
+  /// redirect ended, which may name neither.
+  enum class Request : uint8_t { kLOOKUP, kUPLOAD };
+
+  /// Ends every reply in exactly one of the signals.
+  void on_reply_finished(QNetworkReply* reply, Request request);
+
   /**
    * @brief A request carrying this application's user agent and timeout.
    *
@@ -76,7 +80,7 @@ class VKSInterface : public QObject {
   /// Cap @p reply and hand it to on_reply_finished() when it is done. Per
   /// reply rather than the manager's finished(), which a shared manager
   /// emits for every interface's replies.
-  void watch(QNetworkReply* reply);
+  void watch(QNetworkReply* reply, Request request);
 
   QString cache_key_;
   QString target_key_server_;
