@@ -43,7 +43,10 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QThread>
+#include <algorithm>
 #include <atomic>
+#include <functional>
+#include <memory>
 
 #include "EMailFakeImapServer.h"
 #include "EMailMailboxCache.h"
@@ -1138,6 +1141,24 @@ TEST_F(EMailMailboxSessionTest, EveryFewChecksTheOtherFoldersAreCountedAgain) {
   }
   EXPECT_TRUE(WaitFor([this] { return session_->UnseenOf("Sent Mail") == 4; }))
       << server_.Commands().join("\n").toStdString();
+}
+
+// A message read on another client changes no field but the unread count on a
+// server without CONDSTORE: the newest page is listed again for it.
+TEST_F(EMailMailboxSessionTest, MailReadElsewhereIsListedAgain) {
+  server_.search_uids = {1, 2};
+  server_.unseen.insert("INBOX", 2);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->UnseenOf("INBOX") == 2; }));
+  Settle();
+  server_.ResetCommands();
+  server_.flags[1] = {"\\Seen"};
+  server_.unseen.insert("INBOX", 1);
+
+  session_->CheckForNew();
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(1)->seen; }))
+      << server_.Commands().join("\n").toStdString();
+  EXPECT_FALSE(session_->Row(2)->seen);
 }
 
 // Servers list folders in no particular order, and Dovecot's changes from one

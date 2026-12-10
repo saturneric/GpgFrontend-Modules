@@ -708,6 +708,21 @@ TEST(EMailFolderValidatorsTest, NewMailAndExpungesAreBothNoticed) {
   EXPECT_FALSE(before.SameAs(expunged));
 }
 
+// Without CONDSTORE, a message read or marked unread in another client moves
+// only the unread count; the rows show it, so the page is not reusable.
+TEST(EMailFolderValidatorsTest, MailReadElsewhereIsNoticed) {
+  EMailFolderValidators before;
+  before.known = true;
+  before.uid_validity = 1;
+  before.uid_next = 10;
+  before.message_count = 9;
+  before.unseen = 3;
+
+  auto read = before;
+  read.unseen = 2;
+  EXPECT_FALSE(before.SameAs(read));
+}
+
 // CONDSTORE is optional. A server that does not offer it reports 0, and that
 // must read as "no opinion" rather than as a change -- otherwise the cache
 // could never be reused against such a server at all.
