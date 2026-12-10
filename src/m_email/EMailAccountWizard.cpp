@@ -421,7 +421,8 @@ void EMailAccountWizard::build_servers_page() {
     abandon_checks();
     for (const bool imap : {true, false}) {
       auto& f = fields(imap);
-      EMailRefreshSecurityCombo(f.security, f.host->text());
+      // Sending signs in with the address, never over a cleartext link.
+      EMailRefreshSecurityCombo(f.security, f.host->text(), imap);
     }
     refresh_servers();
     servers_page_->Recheck();
@@ -736,7 +737,7 @@ void EMailAccountWizard::fill_servers() {
       auto& f = fields(imap);
       const auto& choice = imap ? suggestion_.imap : suggestion_.smtp;
       f.host->setText(choice.host);
-      EMailFillSecurityCombo(f.security, choice.host);
+      EMailFillSecurityCombo(f.security, choice.host, imap);
       EMailSelectSecurity(f.security, choice.tls);
     }
     // New servers start from the summary; the fields are for changing them.

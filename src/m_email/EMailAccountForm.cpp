@@ -31,7 +31,8 @@
 #include <QComboBox>
 #include <QCoreApplication>
 
-void EMailFillSecurityCombo(QComboBox* combo, const QString& host) {
+void EMailFillSecurityCombo(QComboBox* combo, const QString& host,
+                            bool offer_none) {
   const auto previous = combo->currentData();
 
   const QSignalBlocker blocker(combo);
@@ -43,7 +44,7 @@ void EMailFillSecurityCombo(QComboBox* combo, const QString& host) {
       QCoreApplication::translate("EMailAccountSettingsPage", "STARTTLS"),
       static_cast<int>(MailTlsMode::kSTARTTLS));
 
-  if (MailHostAllowsCleartext(host)) {
+  if (offer_none && MailHostAllowsCleartext(host)) {
     combo->addItem(QCoreApplication::translate("EMailAccountSettingsPage",
                                                "None (this machine only)"),
                    static_cast<int>(MailTlsMode::kNONE));
@@ -66,9 +67,10 @@ void EMailSelectSecurity(QComboBox* combo, MailTlsMode mode) {
   combo->setCurrentIndex(index < 0 ? 0 : index);
 }
 
-void EMailRefreshSecurityCombo(QComboBox* combo, const QString& host) {
+void EMailRefreshSecurityCombo(QComboBox* combo, const QString& host,
+                               bool offer_none) {
   const auto current = EMailSecurityOf(combo);
-  EMailFillSecurityCombo(combo, host.trimmed());
+  EMailFillSecurityCombo(combo, host.trimmed(), offer_none);
   EMailSelectSecurity(combo, current);
 }
 

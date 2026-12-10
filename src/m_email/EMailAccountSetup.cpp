@@ -347,6 +347,12 @@ auto MailAccountProblems(const MailAccountConfig& account,
   if (!account.imap.enabled && !account.smtp.enabled) {
     problems.append(MailAccountProblem::kNOTHING_ENABLED);
   }
+  // A user name means signing in, and the password is never sent over a link
+  // without TLS, loopback included: every send would be refused.
+  if (account.smtp.enabled && account.smtp.tls == MailTlsMode::kNONE &&
+      !account.smtp.username.trimmed().isEmpty()) {
+    problems.append(MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS);
+  }
 
   // Two accounts with the same address are indistinguishable in every list
   // that offers them, and the one that gets picked is whichever comes first.
@@ -418,6 +424,7 @@ auto MailSetupCanAdvance(MailSetupStep step, const MailSetupState& state)
       return !has(MailAccountProblem::kRECEIVE_WITHOUT_SERVER) &&
              !has(MailAccountProblem::kSEND_WITHOUT_SERVER) &&
              !has(MailAccountProblem::kNOTHING_ENABLED) &&
+             !has(MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS) &&
              (state.servers_confirmed ||
               MailServersToConfirm(state.account, state.suggestion).isEmpty());
     case MailSetupStep::kCHECK: {

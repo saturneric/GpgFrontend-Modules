@@ -382,6 +382,32 @@ TEST(EMailAccountSetupTest, ADuplicateAddressIsFoundButNotItself) {
             QList<MailAccountProblem>{MailAccountProblem::kDUPLICATE_ADDRESS});
 }
 
+// SMTP signs in only over TLS, loopback included: a cleartext relay works
+// only without a user name, so one with a user name is said to fail.
+TEST(EMailAccountSetupTest, SigningInToSendWithoutTlsIsAProblem) {
+  auto account = Account(u"1"_s, u"a@example.org"_s);
+  account.smtp.host = u"127.0.0.1"_s;
+  account.smtp.tls = MailTlsMode::kNONE;
+  account.smtp.username = u"a@example.org"_s;
+  EXPECT_EQ(
+      MailAccountProblems(account, {}),
+      QList<MailAccountProblem>{MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS});
+
+  MailSetupState state;
+  state.account = account;
+  EXPECT_FALSE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+
+  // A relay that takes mail without signing in.
+  account.smtp.username.clear();
+  EXPECT_TRUE(MailAccountProblems(account, {}).isEmpty());
+
+  // Receiving still logs in over a cleartext loopback link.
+  account.imap.host = u"127.0.0.1"_s;
+  account.imap.tls = MailTlsMode::kNONE;
+  account.imap.username = u"a@example.org"_s;
+  EXPECT_TRUE(MailAccountProblems(account, {}).isEmpty());
+}
+
 TEST(EMailAccountSetupTest, TheAccountStepNeedsAnAddressAndAPassword) {
   MailSetupState state;
   state.account = Account(u"new"_s, u"a@example.org"_s);

@@ -840,6 +840,12 @@ void EMailAccountSettingsPage::refresh_validation() {
             tr("Another account already uses this address. They cannot be "
                "told apart wherever accounts are offered."));
         break;
+      case MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS:
+        lines.append(
+            tr("Sending signs in with a user name, and a password is never "
+               "sent without encryption. Choose TLS or STARTTLS, or clear "
+               "the user name to send without signing in."));
+        break;
     }
   }
 

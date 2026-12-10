@@ -223,6 +223,8 @@ enum class MailAccountProblem : uint8_t {
   kSEND_WITHOUT_SERVER,
   kNOTHING_ENABLED,
   kDUPLICATE_ADDRESS,
+  /// Sending signs in on a connection without TLS, which is never done.
+  kSEND_SIGN_IN_WITHOUT_TLS,
 };
 
 /**
