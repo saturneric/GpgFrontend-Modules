@@ -125,7 +125,11 @@ add_executable(gf_mod_email_net_test
   EMailTabRegistryTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailTabRegistry.cpp
   EMailMailboxTaskTest.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxTask.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxTask.cpp
+  # The account list and the credentials, against the harness's settings.
+  EMailAccountStoreTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailAccountStore.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailCredentialStore.cpp)
 
 target_include_directories(gf_mod_email_net_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
