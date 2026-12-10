@@ -465,6 +465,25 @@ TEST(PGPInspectModelTest, ArmorLooksLikeOpenPgpWhereverItStarts) {
   EXPECT_FALSE(PGPInspectLooksLikeOpenPgp({}));
 }
 
+// What the file browser reads: an armor block after a preamble longer than
+// the 64 octets it used to read, and a message that opens with a Marker
+// packet, which the inspector itself reads.
+TEST(PGPInspectModelTest, WhatTheInspectorReadsIsOffered) {
+  const QByteArray preamble =
+      "From: alice@example.org\nSubject: the key you asked for\n"
+      "Date: Tue, 08 Dec 2026 10:00:00 +0100\n\nHere it is:\n\n";
+  ASSERT_GT(preamble.size(), 64);
+  const auto mail = preamble + "-----BEGIN PGP PUBLIC KEY BLOCK-----\n";
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(mail.left(kPGPInspectProbeSize)));
+
+  // Old and new format, then a literal data packet.
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(
+      QByteArray::fromHex("a803504750cb0662000000000041")));
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(QByteArray::fromHex("ca03504750")));
+  // The same tag with anything but "PGP" in it is not a marker.
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp(QByteArray::fromHex("ca03504e47")));
+}
+
 TEST(PGPInspectModelTest, OtherBinaryFilesDoNotLookLikeOpenPgp) {
   // Each starts with an octet that frames as a packet header; it is the
   // version, or the type, that gives it away.

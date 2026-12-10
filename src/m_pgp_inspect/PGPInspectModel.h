@@ -165,8 +165,9 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index) -> QString;
  */
 auto PGPInspectHasStructure(const PGPInspectDocument& document) -> bool;
 
-/// How many leading octets of a file PGPInspectLooksLikeOpenPgp() needs.
-constexpr qsizetype kPGPInspectProbeSize = 64;
+/// How many leading octets of a file PGPInspectLooksLikeOpenPgp() reads:
+/// room for a comment or a mail's headers before an armor block.
+constexpr qsizetype kPGPInspectProbeSize = 4096;
 
 /**
  * @brief Whether a file that starts with @p head looks like OpenPGP data.
@@ -175,8 +176,9 @@ constexpr qsizetype kPGPInspectProbeSize = 64;
  * no more than kPGPInspectProbeSize octets and parses nothing: an armor
  * header, or a first packet header whose type can start a message, key or
  * signature and whose first body octet is a version (or format) that type
- * has. A PNG, a JPEG or a Java class file starts with an octet that frames
- * as a packet; the version check is what tells them apart.
+ * has, or a Marker packet, which may come first and is skipped. A PNG, a
+ * JPEG or a Java class file starts with an octet that frames as a packet;
+ * the version check is what tells them apart.
  */
 auto PGPInspectLooksLikeOpenPgp(const QByteArray& head) -> bool;
 

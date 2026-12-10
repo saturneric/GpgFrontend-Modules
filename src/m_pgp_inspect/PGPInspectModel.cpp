@@ -277,6 +277,8 @@ auto PGPInspectLooksLikeOpenPgp(const QByteArray& head) -> bool {
       return one_of({'b', 't', 'u', 'l', '1', 'm'});
     case 18:  // symmetrically encrypted and integrity protected data
       return one_of({1, 2});
+    case 10:  // marker: always the three octets "PGP" (RFC 9580, 5.8)
+      return head.mid(header, 3) == "PGP";
     case 20:  // OCB encrypted data
       return one_of({1});
     default:
