@@ -35,6 +35,7 @@
 
 #include "GFModule.h"
 #include "GFSDKUI.h"
+#include "KeyServerRouting.h"
 
 using namespace Qt::StringLiterals;
 
@@ -47,7 +48,7 @@ constexpr auto kServersKey = "servers";
 constexpr auto kDefaultServerKey = "default_server";
 constexpr auto kSchemaVersion = 1;
 
-constexpr auto kOpenPGPServer = "https://keys.openpgp.org";
+constexpr auto kOpenPGPServer = KeyServerList::kBuiltInDefaultServer;
 
 /// A read-modify-write of the list is two calls; the mutex keeps two of this
 /// module's own threads from interleaving them. Every call reaches the Host's
@@ -100,25 +101,7 @@ auto ResolveDefaultUrl(const QList<KeyServerEntry>& entries) -> QString {
     QMutexLocker locker(settings_mutex());
     stored = Get(kDefaultServerKey).toString();
   }
-
-  const auto listed = std::any_of(
-      entries.cbegin(), entries.cend(),
-      [&stored](const KeyServerEntry& e) { return e.url == stored; });
-  if (listed) return stored;
-
-  // The stored default was removed, or nothing was ever stored.
-  return entries.isEmpty() ? QString(kOpenPGPServer) : entries.first().url;
-}
-
-auto HasCapability(const KeyServerEntry& entry,
-                   KeyServerList::Capability capability) -> bool {
-  switch (capability) {
-    case KeyServerList::Capability::kHKP:
-      return entry.hkp;
-    case KeyServerList::Capability::kAny:
-      return true;
-  }
-  return true;
+  return KeyServerList::ResolveDefaultUrlIn(entries, stored);
 }
 
 }  // namespace
@@ -238,68 +221,20 @@ void Store(const QList<KeyServerEntry>& entries, const QString& default_url) {
 
 auto DefaultUrl() -> QString { return ResolveDefaultUrl(Load()); }
 
-auto Urls() -> QStringList {
-  QStringList urls;
-  for (const auto& entry : Load()) urls << entry.url;
-  return urls;
-}
-
 auto UrlFor(Capability capability) -> QString {
   const auto entries = Load();
-  const auto default_url = ResolveDefaultUrl(entries);
-
-  if (capability == Capability::kAny) return default_url;
-
-  const auto find = [&entries](const auto& predicate) -> QString {
-    const auto it = std::find_if(entries.cbegin(), entries.cend(), predicate);
-    return it == entries.cend() ? QString() : it->url;
-  };
-
-  // The user's own choice comes first, and an unverified server still counts:
-  // not having probed it yet is our gap, not a reason to route around them.
-  for (const auto& entry : entries) {
-    if (entry.url != default_url) continue;
-    if (HasCapability(entry, capability) || !entry.verified) return entry.url;
-    break;
-  }
-
-  auto url = find([capability](const KeyServerEntry& e) {
-    return HasCapability(e, capability);
-  });
-  if (!url.isEmpty()) return url;
-
-  url = find([](const KeyServerEntry& e) { return !e.verified; });
-  if (!url.isEmpty()) return url;
-
-  // Nothing matched. Going ahead with the default surfaces a real error the
-  // user can act on, where doing nothing would just look broken.
-  return default_url;
+  return UrlForIn(entries, ResolveDefaultUrl(entries), capability);
 }
 
 auto SyncRoute() -> Route {
   const auto entries = Load();
-  const auto default_url = ResolveDefaultUrl(entries);
+  return SyncRouteIn(entries, ResolveDefaultUrl(entries));
+}
 
-  for (const auto& entry : entries) {
-    if (entry.url != default_url) continue;
-
-    // VKS first where the server has it: it confirms the address by email and
-    // keeps third-party signatures out. HKP is the fallback, not the
-    // preference -- but it does carry both operations, so a server that only
-    // speaks HKP is a reason to change protocol, never a reason to go
-    // somewhere else.
-    if (entry.vks) return {entry.url, true};
-    if (entry.hkp) return {entry.url, false};
-
-    // Never successfully probed, so nothing is known either way. Try the
-    // better protocol rather than assume the worse one; a failure here names
-    // the server the user picked, which is something they can act on.
-    return {entry.url, true};
-  }
-
-  // Only reachable when settings are unavailable, in which case
-  // ResolveDefaultUrl names a server that does speak VKS.
-  return {default_url, true};
+auto Urls() -> QStringList {
+  QStringList urls;
+  for (const auto& entry : Load()) urls << entry.url;
+  return urls;
 }
 
 }  // namespace KeyServerList
