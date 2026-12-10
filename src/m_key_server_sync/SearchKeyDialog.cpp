@@ -66,12 +66,12 @@ auto FormatKeyServerDate(const QString& seconds, const QString& absent)
 }  // namespace
 
 SearchKeyDialog::SearchKeyDialog(QWidget* parent)
-    : QDialog(parent), ui_(SdkCreateSharedObject<Ui_SearchKeyDialog>()) {
+    : QDialog(parent), ui_(std::make_shared<Ui_SearchKeyDialog>()) {
   init_ui();
 }
 
 SearchKeyDialog::SearchKeyDialog(const QString& fingerprint, QWidget* parent)
-    : QDialog(parent), ui_(SdkCreateSharedObject<Ui_SearchKeyDialog>()) {
+    : QDialog(parent), ui_(std::make_shared<Ui_SearchKeyDialog>()) {
   init_ui();
   SetPresetFingerprint(fingerprint);
 }

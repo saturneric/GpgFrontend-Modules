@@ -39,7 +39,7 @@
 #include "ui_GnuPGInfo.h"
 
 GnupgTab::GnupgTab(QWidget* parent)
-    : QWidget(parent), ui_(SdkCreateSharedObject<Ui_GnuPGInfo>()) {
+    : QWidget(parent), ui_(std::make_shared<Ui_GnuPGInfo>()) {
   ui_->setupUi(this);
 
   QStringList components_column_titles;
