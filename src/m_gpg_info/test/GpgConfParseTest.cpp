@@ -58,6 +58,22 @@ TEST(GpgConfParseTest, DirsAreNameAndValue) {
   EXPECT_EQ(dirs[1].second, "/home/u/.gnupg");
 }
 
+// gpgconf escapes ':' and '%' in every field, on every platform, not only
+// the colon of a Windows drive.
+TEST(GpgConfParseTest, PathsAreUnescapedEverywhere) {
+  const auto components = ParseGpgConfComponents(
+      "gpg:OpenPGP%3a signing:/home/u/100%25keys/bin/gpg\n"
+      "gpgsm:S/MIME:C%3a\\Program Files\\GnuPG\\bin\\gpgsm.exe\n");
+  ASSERT_EQ(components.size(), 2);
+  EXPECT_EQ(components[0].desc, "OpenPGP: signing");
+  EXPECT_EQ(components[0].path, "/home/u/100%keys/bin/gpg");
+  EXPECT_EQ(components[1].path, "C:\\Program Files\\GnuPG\\bin\\gpgsm.exe");
+
+  const auto dirs = ParseGpgConfDirs("homedir:/home/u/100%25keys%3aold\n");
+  ASSERT_EQ(dirs.size(), 1);
+  EXPECT_EQ(dirs[0].second, "/home/u/100%keys:old");
+}
+
 TEST(GpgConfParseTest, OptionsFallUnderTheGroupListedBeforeThem) {
   const auto options = ParseGpgConfOptions(
       "Monitor:1:0:Options controlling the diagnostic output::::::\n"

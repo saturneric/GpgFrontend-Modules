@@ -30,12 +30,10 @@
 
 namespace {
 
-/// A path as gpgconf prints it. On Windows its colons come escaped.
-auto GpgConfPath(QString path) -> QString {
-#if defined(_WIN32) || defined(WIN32)
-  path.replace("%3a", ":");
-#endif
-  return path;
+/// A field as gpgconf prints it: on every platform its ':' and '%' come
+/// percent-escaped, as "%3a" and "%25".
+auto GpgConfField(const QString &field) -> QString {
+  return QString::fromUtf8(QByteArray::fromPercentEncoding(field.toUtf8()));
 }
 
 }  // namespace
@@ -45,8 +43,8 @@ auto ParseGpgConfComponents(const QString &out) -> QList<GpgConfComponent> {
   for (const auto &line : out.split("\n")) {
     const auto fields = line.split(":");
     if (fields.size() != 3) continue;
-    components.append({fields[0].trimmed(), fields[1].trimmed(),
-                       GpgConfPath(fields[2].trimmed())});
+    components.append({fields[0].trimmed(), GpgConfField(fields[1].trimmed()),
+                       GpgConfField(fields[2].trimmed())});
   }
   return components;
 }
@@ -56,7 +54,7 @@ auto ParseGpgConfDirs(const QString &out) -> QList<QPair<QString, QString>> {
   for (const auto &line : out.split("\n")) {
     const auto fields = line.split(":");
     if (fields.size() != 2) continue;
-    dirs.append({fields[0].trimmed(), GpgConfPath(fields[1].trimmed())});
+    dirs.append({fields[0].trimmed(), GpgConfField(fields[1].trimmed())});
   }
   return dirs;
 }
