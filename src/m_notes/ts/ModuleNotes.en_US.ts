@@ -695,5 +695,10 @@ To keep it encrypted, cancel and press Encrypt first.</source>
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>

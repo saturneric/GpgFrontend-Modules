@@ -705,5 +705,10 @@ Para mantenerla cifrada, cancele y pulse Cifrar primero.</translation>
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation>Nota cifrada (*.textpack.gpg);;TextPack (*.textpack);;Todos los archivos (*)</translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation>No se pudo crear la carpeta para su copia cifrada.</translation>
+    </message>
 </context>
 </TS>

@@ -98,6 +98,11 @@ SHA-256: %2
         <source>Stopped.</source>
         <translation>Detenido.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation>El servidor no ofrece iniciar sesión con contraseña, así que no se envió ninguna. Compruebe si el proveedor tiene otro servidor para programas de correo.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -1917,6 +1922,16 @@ SHA-256: %2
         <location filename="../EMailMailboxView.cpp" line="1510"/>
         <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
         <translation>No se pudo guardar la contraseña de %1, así que la cuenta no puede iniciar sesión. Vuelva a introducirla en Configuración, en Cuentas de correo.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation>Copiado, pero no quitado de esta carpeta: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation>el servidor no acepta contraseña</translation>
     </message>
 </context>
 <context>
@@ -5106,6 +5121,26 @@ Este mensaje viene de otro lugar; a menos que ya se hayan guardado, esta es la �
         <location filename="../EMailNetError.cpp" line="492"/>
         <source>Something went wrong inside this application</source>
         <translation>Algo salió mal dentro de esta aplicación</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation>No se intentó iniciar sesión</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation>La conexión no está cifrada, así que su contraseña nunca se envió. Elija una opción de seguridad que cifre la conexión.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation>El servidor no ofrece iniciar sesión con contraseña</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
+        <translation>Esta aplicación inicia sesión con contraseña y el servidor no lo ofrece aquí, así que su contraseña nunca se envió. Algunos proveedores solo permiten iniciar sesión en su propia página web.</translation>
     </message>
 </context>
 <context>

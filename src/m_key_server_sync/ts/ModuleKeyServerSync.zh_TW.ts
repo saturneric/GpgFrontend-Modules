@@ -537,6 +537,11 @@ Error: %2</source>
         <source>The key server&apos;s reply was too large.</source>
         <translation>金鑰伺服器的回覆過大。</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="110"/>
+        <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
+        <translation>%1 擁有此公鑰。它只在每個電子郵件地址都確認後才顯示金鑰中的地址，因此此處無法得知能否透過地址找到該金鑰。</translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

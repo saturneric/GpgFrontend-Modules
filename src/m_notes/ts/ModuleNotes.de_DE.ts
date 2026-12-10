@@ -705,5 +705,10 @@ Um die Verschlüsselung beizubehalten, brechen Sie ab und klicken Sie zuerst auf
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation>Verschlüsselte Notiz (*.textpack.gpg);;TextPack (*.textpack);;Alle Dateien (*)</translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation>Der Ordner für die verschlüsselte Kopie konnte nicht angelegt werden.</translation>
+    </message>
 </context>
 </TS>

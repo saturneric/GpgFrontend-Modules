@@ -284,5 +284,10 @@ Per ottenere ciò, imposta una frase e condividila privatamente con la persona a
         <source>Could not be calculated</source>
         <translation>Impossibile calcolare</translation>
     </message>
+    <message>
+        <location filename="../ImModule.cpp" line="242"/>
+        <source>The message could not be encrypted.</source>
+        <translation>Impossibile cifrare il messaggio.</translation>
+    </message>
 </context>
 </TS>

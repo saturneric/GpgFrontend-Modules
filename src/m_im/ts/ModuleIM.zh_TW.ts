@@ -284,5 +284,10 @@ To get that, set a phrase and share it privately with the person you are writing
         <source>Could not be calculated</source>
         <translation>無法計算</translation>
     </message>
+    <message>
+        <location filename="../ImModule.cpp" line="242"/>
+        <source>The message could not be encrypted.</source>
+        <translation>無法加密該訊息。</translation>
+    </message>
 </context>
 </TS>

@@ -98,6 +98,11 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>Stopped.</source>
         <translation>Arrêté.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation>Le serveur ne propose pas de connexion par mot de passe, aucun n&apos;a donc été envoyé. Vérifiez si le fournisseur a un autre serveur pour les logiciels de messagerie.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -1917,6 +1922,16 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <location filename="../EMailMailboxView.cpp" line="1510"/>
         <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
         <translation>Le mot de passe de %1 n&apos;a pas pu être enregistré, le compte ne peut donc pas se connecter. Saisissez-le à nouveau dans Paramètres, sous Comptes de messagerie.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation>Copié, mais pas retiré de ce dossier : %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation>le serveur n&apos;accepte pas de mot de passe</translation>
     </message>
 </context>
 <context>
@@ -5106,6 +5121,26 @@ Ce message provient d&apos;ailleurs ; à moins que ces fichiers aient déjà ét
         <location filename="../EMailNetError.cpp" line="492"/>
         <source>Something went wrong inside this application</source>
         <translation>Un problème est survenu dans cette application.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation>Connexion non tentée</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation>La connexion n&apos;est pas chiffrée, votre mot de passe n&apos;a donc jamais été envoyé. Choisissez un réglage de sécurité qui chiffre la connexion.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation>Le serveur ne propose pas de connexion par mot de passe</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
+        <translation>Cette application se connecte avec un mot de passe, ce que le serveur ne propose pas ici : votre mot de passe n&apos;a donc jamais été envoyé. Certains fournisseurs n&apos;autorisent la connexion que depuis leur propre page web.</translation>
     </message>
 </context>
 <context>

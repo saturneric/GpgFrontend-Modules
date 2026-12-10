@@ -538,6 +538,11 @@ Erreur : %2</translation>
         <source>The key server&apos;s reply was too large.</source>
         <translation>La réponse du serveur de clés était trop volumineuse.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="110"/>
+        <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
+        <translation>%1 possède cette clé publique. Il n&apos;affiche les adresses e-mail d&apos;une clé qu&apos;une fois chacune confirmée : on ne sait donc pas ici si la clé peut être trouvée par ses adresses.</translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>

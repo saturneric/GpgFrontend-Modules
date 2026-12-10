@@ -704,5 +704,10 @@ To keep it encrypted, cancel and press Encrypt first.</source>
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation>Şifreli Not (*.textpack.gpg);;TextPack (*.textpack);;Tüm Dosyalar (*)</translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation>Şifreli kopyası için klasör oluşturulamadı.</translation>
+    </message>
 </context>
 </TS>
