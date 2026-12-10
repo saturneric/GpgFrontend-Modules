@@ -134,6 +134,9 @@ class EMailMailboxSession : public QObject {
   /// Disconnects and forgets the account, its folders and its rows. What is
   /// shown goes to the cache first.
   void Close();
+  /// As Close(), for an account that was removed: nothing of it is written
+  /// to the cache, whose entries went with the account.
+  void Discard();
 
   [[nodiscard]] auto AccountId() const -> const QString& { return account_id_; }
   /// Whether the account is open and its connection still usable. False once
@@ -314,11 +317,11 @@ class EMailMailboxSession : public QObject {
     QList<quint64> uids;
     EMailFlag flag{EMailFlag::kSEEN};
     bool on{false};
+    /// The whole folder, whose answer names no UIDs either way.
+    bool whole_folder{false};
   };
 
   /// Where a row is, for a session id or a UID of the current folder.
-    /// The whole folder, whose answer names no UIDs either way.
-    bool whole_folder{false};
   struct Place {
     QString folder;
     quint64 uid{0};

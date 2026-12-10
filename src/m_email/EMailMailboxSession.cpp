@@ -243,6 +243,12 @@ void EMailMailboxSession::Close() {
   }
 }
 
+void EMailMailboxSession::Discard() {
+  // Without an account, Close() keeps nothing.
+  account_id_.clear();
+  Close();
+}
+
 auto EMailMailboxSession::Row(quint64 uid) const -> const EMailMessageSummary* {
   const auto it = row_index_.constFind(uid);
   return it == row_index_.constEnd() ? nullptr : &rows_.at(it.value());
@@ -751,18 +757,18 @@ void EMailMailboxSession::handle_moved(quint64 seq, const QString& folder,
                                        const QList<quint64>& uids,
                                        const QString& target) {
   if (seq != move_seq_) return;
-  move_seq_ = 0;
-  RecountFolder(folder);
-  RecountFolder(target);
-  emit SignalMoved(static_cast<int>(uids.size()), target);
-  pump_checks();
-}
   // No UIDs for a request that named some: the folder was re-created since
   // it was listed, and nothing was moved.
   if (uids.isEmpty()) {
     handle_failed(seq, MailFolderChangedError());
     return;
   }
+  move_seq_ = 0;
+  RecountFolder(folder);
+  RecountFolder(target);
+  emit SignalMoved(static_cast<int>(uids.size()), target);
+  pump_checks();
+}
 
 auto EMailMailboxSession::Fetch(quint64 uid) -> quint64 {
   if (worker_ == nullptr || folder_.isEmpty()) return 0;
@@ -1088,12 +1094,6 @@ void EMailMailboxSession::handle_fetch_progress(quint64 seq, qint64 current,
 void EMailMailboxSession::handle_flags_set(quint64 seq, const QString& folder,
                                            const QList<quint64>& uids,
                                            EMailFlag flag, bool /*on*/) {
-  // Already on screen since it was asked; the server has agreed.
-  flag_writes_.remove(seq);
-  // The folder's unread count moved with it. RecountFolder() does not pump
-  // when the folder is queued already, so the checks are pumped here.
-  if (flag == EMailFlag::kSEEN) RecountFolder(folder);
-  pump_checks();
   // No UIDs for a write that named some: the folder was re-created since it
   // was listed, and nothing was written.
   if (const auto it = flag_writes_.constFind(seq);
@@ -1104,6 +1104,12 @@ void EMailMailboxSession::handle_flags_set(quint64 seq, const QString& folder,
     if (folder == folder_ && !searching_ && !all_folders_) Reload();
     return;
   }
+  // Already on screen since it was asked; the server has agreed.
+  flag_writes_.remove(seq);
+  // The folder's unread count moved with it. RecountFolder() does not pump
+  // when the folder is queued already, so the checks are pumped here.
+  if (flag == EMailFlag::kSEEN) RecountFolder(folder);
+  pump_checks();
 }
 
 void EMailMailboxSession::handle_failed(quint64 seq, const MailError& error) {

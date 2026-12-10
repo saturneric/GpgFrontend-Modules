@@ -53,6 +53,7 @@
 #include "EMailAccountWizard.h"
 #include "EMailCredentialStore.h"
 #include "EMailMailboxCache.h"
+#include "EMailMailboxView.h"
 #include "EMailViewStyle.h"
 #include "EMailWizardWidgets.h"
 
@@ -494,6 +495,9 @@ auto EMailAccountSettingsPage::ApplySettings() -> bool {
 
   wipe_pending_passwords();
   dirty_ = false;
+
+  // An open Mailbox still holds the accounts as they were.
+  EMailMailboxNotifyAccountsChanged();
   return true;
 }
 

@@ -1143,6 +1143,24 @@ TEST_F(EMailMailboxSessionTest, EveryFewChecksTheOtherFoldersAreCountedAgain) {
       << server_.Commands().join("\n").toStdString();
 }
 
+// An account removed in Settings while its Mailbox is open: what the session
+// held is not written back after the account's cache entries were removed.
+TEST_F(EMailMailboxSessionTest, ARemovedAccountWritesNothingBack) {
+  Open();
+  Settle();
+  EMailMailboxCache::ForgetAccount("test");
+  auto left = disk_.keys();
+
+  session_->Discard();
+  // Longer than the session's delayed save.
+  WaitFor([] { return false; }, 1300);
+  auto now = disk_.keys();
+  std::sort(left.begin(), left.end());
+  std::sort(now.begin(), now.end());
+  EXPECT_EQ(now.join(' ').toStdString(), left.join(' ').toStdString());
+  EXPECT_TRUE(session_->AccountId().isEmpty());
+}
+
 // A message read on another client changes no field but the unread count on a
 // server without CONDSTORE: the newest page is listed again for it.
 TEST_F(EMailMailboxSessionTest, MailReadElsewhereIsListedAgain) {

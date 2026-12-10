@@ -62,6 +62,7 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <utility>
 
 #include "EMailAccountStore.h"
@@ -313,6 +314,12 @@ void EMailMailboxNotifySent(const QString& account_id, const QString& note) {
   auto& views = LiveMailboxes();
   views.removeAll(QPointer<EMailMailboxView>());
   for (const auto& view : views) view->NotifySent(account_id, note);
+}
+
+void EMailMailboxNotifyAccountsChanged() {
+  auto& views = LiveMailboxes();
+  views.removeAll(QPointer<EMailMailboxView>());
+  for (const auto& view : views) view->NotifyAccountsChanged();
 }
 
 EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
@@ -2092,6 +2099,46 @@ void EMailMailboxView::apply_pending_show() {
   if (pending_show_->account_id != session_->AccountId()) return;
 
   const auto& wanted = *pending_show_;
+void EMailMailboxView::NotifyAccountsChanged() {
+  const auto open_id = session_->AccountId();
+  std::optional<MailAccountConfig> before;
+  for (const auto& account : accounts_) {
+    if (account.id == open_id) before = account;
+  }
+
+  // What was missing or failed may be fixed now, as after Add Account.
+  unusable_.clear();
+  failed_.clear();
+  load_accounts();
+  if (!opened_once_) return;
+
+  std::optional<MailAccountConfig> after;
+  for (const auto& account : accounts_) {
+    if (account.id == open_id) after = account;
+  }
+  if (!open_id.isEmpty() && !after) {
+    // Removed, its cache entries with it: the session must not write them
+    // back. Only no longer receiving: what it showed is kept as ever.
+    const auto stored = EMailAccountStore::Load();
+    const bool removed =
+        std::none_of(stored.cbegin(), stored.cend(),
+                     [&open_id](const MailAccountConfig& account) {
+                       return account.id == open_id;
+                     });
+    if (removed) {
+      session_->Discard();
+    } else {
+      session_->Close();
+    }
+    open_selected_account();
+    return;
+  }
+  // Another server, port or user name: the link open now is to the old one.
+  if (before && after && before->imap.ToJson() != after->imap.ToJson()) {
+    open_selected_account();
+  }
+}
+
   if (session_->Folder() != wanted.folder) {
     for (const auto& folder : session_->Folders()) {
       if (folder.path != wanted.folder) continue;
