@@ -31,6 +31,7 @@
 #include <QByteArray>
 #include <QString>
 #include <cstddef>
+#include <cstdint>
 
 /**
  * @file ImToken.h
@@ -140,6 +141,18 @@ auto CurrentKdfCost() -> KdfCost;
  * security argument: lowering it anywhere but a test removes the protection.
  */
 void SetKdfCostForTesting(KdfCost cost);
+
+/**
+ * @brief A token whose frame says @p version, @p type and @p declared_len
+ * over @p payload, whitened with the book @p phrase names. **Tests only.**
+ *
+ * The default book is public, so anyone can build such frames; this lets a
+ * test feed Decode() the ones Encode() never writes. Empty when @p payload
+ * is larger than MaxPayloadBytes().
+ */
+auto EncodeFrameForTesting(const QByteArray& payload, const QString& phrase,
+                           uint8_t version, uint8_t type, quint32 declared_len)
+    -> QString;
 
 /// Make every phrase's Argon2id fail (as out of memory), or stop. **Tests
 /// only.** Encode() and Decode() then refuse a phrase; never the default book

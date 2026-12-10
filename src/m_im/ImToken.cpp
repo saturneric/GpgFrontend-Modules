@@ -668,20 +668,11 @@ auto Normalize(const QString& text, QString& compact) -> bool {
   return compact.size() >= kMinTokenChars;
 }
 
-}  // namespace
-
-auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
-  if (pgp.isEmpty()) return {};
-
-  // Refuse anything Decode() would then refuse to read back. Callers should
-  // check MaxPayloadBytes() first so they can say something useful about it;
-  // this is the invariant guard for everyone else.
-  if (pgp.size() > kMaxPayloadBytes) {
-    Log(u"instant-messaging payload too long: %1 limit: %2"_s.arg(pgp.size())
-            .arg(kMaxPayloadBytes));
-    return {};
-  }
-
+/// The whitened token of a frame holding @p pgp, its header saying
+/// @p version, @p type and @p declared_len. Encode() writes only what Decode()
+/// accepts; the tests write the rest (EncodeFrameForTesting).
+auto WriteFrame(const QByteArray& pgp, const QString& phrase, uint8_t version,
+                uint8_t type, quint32 declared_len) -> QString {
   auto book = BookBytesFor(phrase.trimmed());
   if (book.isEmpty()) return {};  // the phrase's book could not be made
   // Wiped here should the cache let go of it meanwhile.
@@ -722,9 +713,9 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   QByteArray inner;
   inner.reserve(m);
   inner.append(tag);
-  inner.append(static_cast<char>(kVersion));
-  inner.append(static_cast<char>(kTypeNormal));
-  AppendU32BE(inner, static_cast<quint32>(pgp.size()));
+  inner.append(static_cast<char>(version));
+  inner.append(static_cast<char>(type));
+  AppendU32BE(inner, declared_len);
   inner.append(pgp);
   if (pad_len > 0) {
     const auto pad = RandomBytes(pad_len);
@@ -753,6 +744,24 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   QByteArray wire = seed;
   wire.append(cipher);
   return Base58Encode(wire);
+}
+
+}  // namespace
+
+auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
+  if (pgp.isEmpty()) return {};
+
+  // Refuse anything Decode() would then refuse to read back. Callers should
+  // check MaxPayloadBytes() first so they can say something useful about it;
+  // this is the invariant guard for everyone else.
+  if (pgp.size() > kMaxPayloadBytes) {
+    Log(u"instant-messaging payload too long: %1 limit: %2"_s.arg(pgp.size())
+            .arg(kMaxPayloadBytes));
+    return {};
+  }
+
+  return WriteFrame(pgp, phrase, kVersion, kTypeNormal,
+                    static_cast<quint32>(pgp.size()));
 }
 
 auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
@@ -869,6 +878,13 @@ auto DefaultKdfCost() -> KdfCost {
 auto CurrentKdfCost() -> KdfCost {
   return {g_master_kdf_ops.load(std::memory_order_relaxed),
           g_master_kdf_mem.load(std::memory_order_relaxed)};
+}
+
+auto EncodeFrameForTesting(const QByteArray& payload, const QString& phrase,
+                           uint8_t version, uint8_t type, quint32 declared_len)
+    -> QString {
+  if (payload.size() > kMaxPayloadBytes) return {};
+  return WriteFrame(payload, phrase, version, type, declared_len);
 }
 
 void FailBookDerivationForTesting(bool fail) {
