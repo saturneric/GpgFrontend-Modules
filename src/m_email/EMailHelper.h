@@ -124,22 +124,10 @@ auto ExtractFieldValueMailBox(const vmime::shared_ptr<vmime::header>& header,
                               const QString& field_name) -> QString;
 
 /**
- * @brief
- *
- * @param header
- * @param field_name
- * @return QString
- */
-auto ExtractFieldValueAddressList(
-    const vmime::shared_ptr<vmime::header>& header, const QString& field_name)
-    -> QString;
-
-/**
  * @brief The addresses of a header field, one entry per mailbox.
  *
- * Prefer this to ExtractFieldValueAddressList() wherever the result is going
- * to be treated as a list: a display name may legitimately contain a comma, so
- * splitting the joined form back apart invents recipients.
+ * A list, never joined: a display name may legitimately contain a comma, so
+ * splitting a joined form back apart invents recipients.
  *
  * @param header
  * @param field_name

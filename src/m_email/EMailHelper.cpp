@@ -130,24 +130,6 @@ auto ExtractFieldValueMailBox(const vmime::shared_ptr<vmime::header>& header,
   return FormatMailBox(field_value);
 }
 
-auto ExtractFieldValueAddressList(
-    const vmime::shared_ptr<vmime::header>& header, const QString& field_name)
-    -> QString {
-  auto field = TryGetField(header, field_name);
-  if (!field) {
-    MimeLog(QString("cannot get '%1' field from header").arg(field_name));
-    return {};
-  }
-
-  auto field_value = field->getValue<vmime::addressList>();
-  if (!field_value) {
-    MimeLog(QString("cannot get '%1' field value from header").arg(field_name));
-    return {};
-  }
-
-  return ExtractFieldValueAddressListItems(header, field_name).join(", ");
-}
-
 auto ExtractFieldValueAddressListItems(
     const vmime::shared_ptr<vmime::header>& header, const QString& field_name)
     -> QStringList {
@@ -486,7 +468,7 @@ auto GetEMLMetaData(vmime::shared_ptr<vmime::message>& message,
   // always empty -- which meant replies ignored it and nothing could notice a
   // Reply-To pointing somewhere unrelated.
   meta_data.reply_to =
-      ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
+      ExtractFieldValueAddressListItems(header, vmime::fields::REPLY_TO);
   meta_data.organization =
       ExtractFieldValueText(header, vmime::fields::ORGANIZATION);
 
@@ -689,8 +671,6 @@ auto PartContentType(const vmime::shared_ptr<const vmime::bodyPart>& part)
   auto value = field->getValue<vmime::mediaType>();
   if (!value) return "text/plain";
   return Q_SC(value->generate()).trimmed().toLower();
-    // Converted, not read raw: RFC 2231 and 2047 names arrive decoded but
-    // still in the sender's charset.
 }
 
 auto PartDisposition(const vmime::shared_ptr<const vmime::bodyPart>& part)
@@ -709,6 +689,8 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
   if (auto field =
           part->getHeader()->findField(vmime::fields::CONTENT_DISPOSITION)) {
     auto disp = vmime::dynamicCast<const vmime::contentDispositionField>(field);
+    // Converted, not read raw: RFC 2231 and 2047 names arrive decoded but
+    // still in the sender's charset.
     if (disp && disp->hasParameter("filename")) {
       return Q_SC(disp->getFilename().getConvertedText(vmime::charsets::UTF_8));
     }
@@ -729,16 +711,6 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
 }
 
 auto DecodePart(const vmime::shared_ptr<const vmime::bodyPart>& part)
-// A multipart/signed is OpenPGP's unless it names another protocol. S/MIME
-// (application/pkcs7-signature) is not verified here: its parts are shown as
-// they are. One naming none is still taken for OpenPGP, so the verify can say
-// what is missing.
-auto IsOpenPGPSigned(const EMailPart& part) -> bool {
-  return part.content_type == "multipart/signed" &&
-         (part.protocol.isEmpty() ||
-          part.protocol == "application/pgp-signature");
-}
-
     -> QByteArray {
   auto contents = part->getBody()->getContents();
   if (!contents) return {};
@@ -755,6 +727,16 @@ auto IsOpenPGPSigned(const EMailPart& part) -> bool {
 auto IsProtocolPart(const QString& content_type) -> bool {
   return content_type == "application/pgp-encrypted" ||
          content_type == "application/pgp-signature";
+}
+
+// A multipart/signed is OpenPGP's unless it names another protocol. S/MIME
+// (application/pkcs7-signature) is not verified here: its parts are shown as
+// they are. One naming none is still taken for OpenPGP, so the verify can say
+// what is missing.
+auto IsOpenPGPSigned(const EMailPart& part) -> bool {
+  return part.content_type == "multipart/signed" &&
+         (part.protocol.isEmpty() ||
+          part.protocol == "application/pgp-signature");
 }
 
 }  // namespace
@@ -826,7 +808,6 @@ struct TreeState {
   int next_region{0};
   int next_alt_group{0};
 };
-  node.protocol = ContentTypeParam(part, "protocol").toLower();
 
 void BuildNode(const vmime::shared_ptr<const vmime::bodyPart>& part,
                EMailPart& node, const EMailParseLimits& limits,
@@ -845,6 +826,7 @@ void BuildNode(const vmime::shared_ptr<const vmime::bodyPart>& part,
   node.index = state.next_index++;
   node.depth = depth;
   node.content_type = PartContentType(part);
+  node.protocol = ContentTypeParam(part, "protocol").toLower();
   node.charset = ContentTypeParam(part, "charset");
   node.disposition = PartDisposition(part);
   node.filename = PartFileName(part);
@@ -1563,7 +1545,7 @@ void MergeVerifiedMetaData(EMailMetaData& decrypted,
 
   prefer(decrypted.from, verified.from);
   prefer(decrypted.subject, verified.subject);
-  prefer(decrypted.reply_to, verified.reply_to);
+  prefer_list(decrypted.reply_to, verified.reply_to);
   prefer(decrypted.organization, verified.organization);
   prefer(decrypted.message_id, verified.message_id);
   prefer(decrypted.in_reply_to, verified.in_reply_to);
@@ -1966,12 +1948,12 @@ void BuildDerivedMetaData(const EMailMetaData& source, EMailReplyMode mode,
     // Reply-To exists precisely so the sender can redirect answers; honouring
     // From instead would send the reply somewhere the sender asked it not to
     // go.
-    const auto reply_target =
-        source.reply_to.trimmed().isEmpty() ? source.from : source.reply_to;
+    auto reply_targets = NormalizedAddresses(source.reply_to);
+    if (reply_targets.isEmpty())
+      reply_targets = NormalizedAddresses({source.from});
 
     QStringList seen;
-    out.to = WithoutDuplicatesOrSelf(NormalizedAddresses({reply_target}),
-                                     self_address, seen);
+    out.to = WithoutDuplicatesOrSelf(reply_targets, self_address, seen);
 
     // Answering a message the user sent: the reply goes to the people it was
     // sent to, not back to the user.
@@ -2169,7 +2151,7 @@ auto ApplyProtectedHeaders(const vmime::shared_ptr<vmime::message>& inner,
   // An address list, like everywhere else Reply-To is read; as a mailbox it
   // never had a value.
   if (const auto reply_to =
-          ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
+          ExtractFieldValueAddressListItems(header, vmime::fields::REPLY_TO);
       !reply_to.isEmpty()) {
     meta.reply_to = reply_to;
   }
@@ -2564,9 +2546,10 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
   // A Reply-To on another domain is ordinary for mailing lists and support
   // systems, so this is a note rather than an accusation -- but it is the
   // mechanism behind most reply-hijacking, and it is invisible until you look.
-  if (!meta.reply_to.trimmed().isEmpty() && !meta.from.trimmed().isEmpty()) {
-    const auto reply_domain = DomainOf(meta.reply_to);
-    const auto from_domain = DomainOf(meta.from);
+  // Every address replies would go to, once for the first that differs.
+  const auto from_domain = DomainOf(meta.from);
+  for (const auto& reply_to : meta.reply_to) {
+    const auto reply_domain = DomainOf(reply_to);
     if (!reply_domain.isEmpty() && !from_domain.isEmpty() &&
         reply_domain.compare(from_domain, Qt::CaseInsensitive) != 0) {
       findings.append(
@@ -2574,6 +2557,7 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
            GTrC::tr("This message is from \"%1\", but replies would be "
                     "sent to \"%2\", which is a different domain.")
                .arg(from_domain, reply_domain)});
+      break;
     }
   }
 

@@ -540,7 +540,8 @@ struct EMailMetaData {
   QString subject;
   QDateTime datetime;
   QString micalg;
-  QString reply_to;
+  /// One address each, as To and Cc: RFC 5322 allows several.
+  QStringList reply_to;
   QString organization;
 
   /// Threading headers. Carried so a reply can point back at what it answers;

@@ -2005,6 +2005,43 @@ TEST(EMailMimeTest, AReplyToAPlainMessageQuotesIt) {
   EXPECT_TRUE(eml.contains("<p1@example.org>")) << eml.constData();
 }
 
+// RFC 5322 allows several Reply-To addresses: the reply goes to each, named
+// or bare, not to one recipient made of all of them.
+TEST(EMailMimeTest, AReplyGoesToEveryReplyToAddress) {
+  for (const QByteArray reply_to :
+       {QByteArray("Alice <a@x.example>, Bob <b@y.example>"),
+        QByteArray("a@x.example, b@y.example")}) {
+    const QByteArray raw =
+        "From: Carol <carol@example.org>\r\n"
+        "Reply-To: " +
+        reply_to +
+        "\r\n"
+        "To: Me <me@example.org>\r\n"
+        "Subject: Plans\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: text/plain; charset=utf-8\r\n"
+        "\r\n"
+        "hi\r\n";
+
+    EMailMetaData source;
+    bool readable = false;
+    ASSERT_TRUE(ReadForReply(raw, source, readable));
+    ASSERT_EQ(source.reply_to.size(), 2) << reply_to.constData();
+
+    QByteArray eml;
+    QString subject;
+    ASSERT_EQ(BuildDerivedEML(source, EMailReplyMode::kREPLY,
+                              {"me@example.org"}, true, eml, subject),
+              0);
+    EMailMetaData reply;
+    bool reply_readable = false;
+    ASSERT_TRUE(ReadForReply(eml, reply, reply_readable));
+    ASSERT_EQ(reply.to.size(), 2) << eml.constData();
+    EXPECT_EQ(AddressOfUid(reply.to[0]), QString("a@x.example"));
+    EXPECT_EQ(AddressOfUid(reply.to[1]), QString("b@y.example"));
+  }
+}
+
 TEST(EMailMimeTest, AReplyToAnEncryptedMessageQuotesNothing) {
   const QByteArray raw =
       "From: Alice <alice@example.org>\r\n"

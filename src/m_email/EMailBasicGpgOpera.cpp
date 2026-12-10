@@ -805,7 +805,7 @@ auto FillMessageMeta(const vmime::shared_ptr<vmime::message>& message,
   meta_data.bcc_header =
       ExtractFieldValueAddressListItems(header, vmime::fields::BCC);
   meta_data.reply_to =
-      ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
+      ExtractFieldValueAddressListItems(header, vmime::fields::REPLY_TO);
   meta_data.organization =
       ExtractFieldValueText(header, vmime::fields::ORGANIZATION);
   meta_data.subject = ExtractFieldValueText(header, vmime::fields::SUBJECT);
@@ -1296,7 +1296,7 @@ auto DecryptEMLData(int channel, const QByteArray& data,
   auto subject_field_value_text =
       ExtractFieldValueText(header, vmime::fields::SUBJECT);
   auto reply_to_field_value_text =
-      ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
+      ExtractFieldValueAddressListItems(header, vmime::fields::REPLY_TO);
   auto organization_text =
       ExtractFieldValueText(header, vmime::fields::ORGANIZATION);
 
