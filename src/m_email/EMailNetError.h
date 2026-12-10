@@ -110,6 +110,10 @@ struct MailError {
   /// must open it again rather than ask the same worker twice.
   bool connection_lost{false};
 
+  /// A move made of COPY, STORE and EXPUNGE failed after the COPY: the
+  /// messages are in the target folder, and still here too.
+  bool copied_not_removed{false};
+
   [[nodiscard]] auto IsError() const -> bool {
     return category != MailErrorCategory::kNONE;
   }

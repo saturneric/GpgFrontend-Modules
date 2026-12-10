@@ -140,6 +140,10 @@ class FakeImapServer : public QTcpServer {
   /// Every STORE is answered NO: a server that will not take a flag change.
   bool refuse_store = false;
 
+  /// Every EXPUNGE is answered NO: a server that took the \Deleted flags
+  /// but will not remove the messages.
+  bool refuse_expunge = false;
+
   /// LIST also reports "Archive" and, inside it, "Archive/2025".
   bool nested_folders = false;
 
@@ -434,6 +438,8 @@ class FakeImapServer : public QTcpServer {
         socket->write("+ ready for literal\r\n");
         socket->flush();
         continue;
+      } else if (verb == "EXPUNGE" && refuse_expunge) {
+        out += (tag + " NO [CANNOT] expunge refused\r\n").toUtf8();
       } else if (verb == "STORE" && refuse_store) {
         out += (tag + " NO [CANNOT] read-only for you\r\n").toUtf8();
       } else if (verb == "STORE") {

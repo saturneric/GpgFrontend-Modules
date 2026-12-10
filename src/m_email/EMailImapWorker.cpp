@@ -2053,6 +2053,9 @@ void EMailImapWorker::MoveMessages(quint64 seq, const QString& folder,
     emit SignalMoved(seq, folder, uids, target);
     return;
   }
+  // Set once the copies are in the target: a failure after that is not
+  // "nothing was moved", and trying again would copy them a second time.
+  bool copied = false;
   try {
     const auto connection = StoreConnection(impl_->store);
     if (!connection) {
@@ -2088,14 +2091,30 @@ void EMailImapWorker::MoveMessages(quint64 seq, const QString& folder,
             return;
           }
           RunCommand(c, "UID COPY " + set + " " + destination);
+          copied = true;
           RunCommand(c, "UID STORE " + set + " +FLAGS.SILENT (\\Deleted)");
-          // These messages and no others: a plain EXPUNGE would also remove
-          // whatever another client had marked \Deleted.
-          RunCommand(c, "UID EXPUNGE " + set);
+          try {
+            // These messages and no others: a plain EXPUNGE would also
+            // remove whatever another client had marked \Deleted.
+            RunCommand(c, "UID EXPUNGE " + set);
+          } catch (const vmime::exception&) {
+            // Left marked, they would go at the next expunge by any client,
+            // although the user was told they are still here.
+            try {
+              RunCommand(c, "UID STORE " + set + " -FLAGS.SILENT (\\Deleted)");
+            } catch (...) {
+              LOG_WARN(
+                  "could not take \\Deleted off again after a failed "
+                  "EXPUNGE");
+            }
+            throw;
+          }
         });
     emit SignalMoved(seq, folder, same ? uids : QList<quint64>{}, target);
   } catch (const vmime::exception& e) {
-    fail(seq, classify(e, MailStage::kFOLDER));
+    auto error = classify(e, MailStage::kFOLDER);
+    error.copied_not_removed = copied;
+    fail(seq, error);
   } catch (const std::exception& e) {
     fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {

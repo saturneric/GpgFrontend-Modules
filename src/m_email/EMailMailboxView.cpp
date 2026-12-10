@@ -456,7 +456,10 @@ EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
           });
   connect(session_, &EMailMailboxSession::SignalMoveFailed, this,
           [this](const MailError& error) {
-            set_status(tr("Nothing was moved: %1").arg(error.title));
+            set_status(error.copied_not_removed
+                           ? tr("Copied, but not removed from this folder: %1")
+                                 .arg(error.title)
+                           : tr("Nothing was moved: %1").arg(error.title));
             // The folder is listed again, to show what is still there.
             held_status_ = status_label_->text();
           });

@@ -518,6 +518,7 @@ auto MailConnectionLostError(const MailError& cause) -> MailError {
   out.protocol_detail = cause.protocol_detail;
   out.transient = true;
   out.connection_lost = true;
+  out.copied_not_removed = cause.copied_not_removed;
   return out;
 }
 

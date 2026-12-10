@@ -47,6 +47,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "EMailFakeImapServer.h"
 #include "EMailMailboxCache.h"
@@ -1092,6 +1093,54 @@ TEST_F(EMailMailboxSessionTest, WithoutMoveOnlyTheMovedAreExpunged) {
   // Never the CLOSE or plain EXPUNGE that would take others with them.
   EXPECT_EQ(commands.filter(QRegularExpression(" EXPUNGE$")).size(), 0);
   EXPECT_EQ(CountVerb(commands, "CLOSE"), 0);
+}
+
+// Without MOVE, a failure after the COPY leaves the messages in both
+// folders: that is not "nothing was moved", which invites a second copy.
+TEST_F(EMailMailboxSessionTest, ARefusedStoreAfterTheCopyIsNotNothingMoved) {
+  server_.search_uids = {1, 2, 3};
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.refuse_store = true;
+  server_.ResetCommands();
+
+  std::optional<MailError> failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor([&failed] { return failed.has_value(); }));
+  EXPECT_TRUE(failed->copied_not_removed);
+  const auto commands = server_.Commands();
+  EXPECT_EQ(CountVerb(commands, "COPY"), 1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(CountVerb(commands, "EXPUNGE"), 0)
+      << commands.join("\n").toStdString();
+}
+
+TEST_F(EMailMailboxSessionTest, ARefusedExpungeLeavesNothingMarkedDeleted) {
+  server_.search_uids = {1, 2, 3};
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.refuse_expunge = true;
+  server_.ResetCommands();
+
+  std::optional<MailError> failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor([&failed] { return failed.has_value(); }));
+  EXPECT_TRUE(failed->copied_not_removed);
+  // Marked \Deleted and left so, it would vanish at the next expunge by any
+  // client, though the user was told it is still here.
+  Settle();
+  EXPECT_FALSE(server_.flags.value(2).contains("\\Deleted"))
+      << server_.Commands().join("\n").toStdString();
 }
 
 TEST_F(EMailMailboxSessionTest, AServerThatCannotMoveIsNotAsked) {
