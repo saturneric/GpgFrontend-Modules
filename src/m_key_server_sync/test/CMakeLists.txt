@@ -23,8 +23,8 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Unit tests for the SDK-free half of the module: the batch decisions and the
-# probe verdicts.
+# Unit tests for the SDK-free half of the module: the batch decisions, the
+# probe verdicts and the HKP index reader.
 #
 # Those files carry no GF SDK symbol, no widget and no request, so they
 # compile straight into a plain gtest binary with nothing but Qt Core (and
@@ -33,8 +33,10 @@
 
 add_executable(gf_mod_key_server_sync_test
   KeyServerBatchLogicTest.cpp
+  KeyServerIndexTest.cpp
   KeyServerProbeRulesTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerBatchLogic.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerIndex.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerProbeRules.cpp)
 
 target_include_directories(gf_mod_key_server_sync_test PRIVATE
