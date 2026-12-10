@@ -729,6 +729,16 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
 }
 
 auto DecodePart(const vmime::shared_ptr<const vmime::bodyPart>& part)
+// A multipart/signed is OpenPGP's unless it names another protocol. S/MIME
+// (application/pkcs7-signature) is not verified here: its parts are shown as
+// they are. One naming none is still taken for OpenPGP, so the verify can say
+// what is missing.
+auto IsOpenPGPSigned(const EMailPart& part) -> bool {
+  return part.content_type == "multipart/signed" &&
+         (part.protocol.isEmpty() ||
+          part.protocol == "application/pgp-signature");
+}
+
     -> QByteArray {
   auto contents = part->getBody()->getContents();
   if (!contents) return {};
@@ -816,6 +826,7 @@ struct TreeState {
   int next_region{0};
   int next_alt_group{0};
 };
+  node.protocol = ContentTypeParam(part, "protocol").toLower();
 
 void BuildNode(const vmime::shared_ptr<const vmime::bodyPart>& part,
                EMailPart& node, const EMailParseLimits& limits,
@@ -878,7 +889,7 @@ void BuildNode(const vmime::shared_ptr<const vmime::bodyPart>& part,
   // headers included -- that is the entity RFC 3156 signs, and the same slice
   // the verify path hashes. The signature part itself is not covered.
   auto child_covering = covering;
-  const bool opens_region = node.content_type == "multipart/signed";
+  const bool opens_region = IsOpenPGPSigned(node);
   int region_id = -1;
   int region_slot = -1;
   if (opens_region) {
@@ -1175,7 +1186,7 @@ auto ClassifyOpenPGPStructure(const EMailPart& root,
   bool malformed = false;
 
   for (const auto* part : flat) {
-    if (part->content_type == "multipart/signed") {
+    if (IsOpenPGPSigned(*part)) {
       has_signed = true;
       // RFC 3156 is exact about this: two parts, and a signature part.
       if (part->children.size() != 2) malformed = true;

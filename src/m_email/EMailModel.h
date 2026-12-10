@@ -440,6 +440,9 @@ struct EMailPart {
   int depth{};
 
   QString content_type;  ///< lowercased, e.g. "text/plain"
+  /// Content-Type protocol=, lowercased: whose signature a multipart/signed
+  /// carries, "application/pgp-signature" for OpenPGP.
+  QString protocol;
   QString charset;
   QString disposition;
   QString filename;

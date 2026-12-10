@@ -403,6 +403,61 @@ TEST(EMailMimeTest, AttachmentNamesInOtherCharsetsAreDecoded) {
   EXPECT_EQ(parsed.attachments[1].filename, QString::fromUtf8("报告.docx"));
 }
 
+// S/MIME signs with multipart/signed too. It is not OpenPGP: no signed region
+// is opened for it and the message is not offered for Verify, as its row in
+// the Mailbox already says.
+TEST(EMailMimeTest, AnSmimeSignatureIsNotTakenForOpenPGP) {
+  const auto signed_part = [](const QByteArray& protocol,
+                              const QByteArray& signature_type) {
+    return "Content-Type: multipart/signed; protocol=\"" + protocol +
+           "\"; micalg=sha-256; boundary=\"s\"\r\n"
+           "\r\n"
+           "--s\r\n"
+           "Content-Type: text/plain\r\n"
+           "\r\n"
+           "signed text\r\n"
+           "--s\r\n"
+           "Content-Type: " +
+           signature_type +
+           "\r\n"
+           "\r\n"
+           "c2ln\r\n"
+           "--s--\r\n";
+  };
+  const QByteArray head =
+      "From: a@example.org\r\nTo: b@example.org\r\nSubject: x\r\n"
+      "MIME-Version: 1.0\r\n";
+  const auto classify = [](const QByteArray& eml, int* regions_found) {
+    vmime::shared_ptr<vmime::message> message;
+    EXPECT_TRUE(CheckIfEMLMessage(eml, message));
+    EMailPart root;
+    QList<EMailSignatureRegion> regions;
+    EXPECT_EQ(ParseMimeTree(message, eml, root, regions), 0);
+    *regions_found = static_cast<int>(regions.size());
+    return ClassifyOpenPGPStructure(root, regions);
+  };
+
+  int regions = -1;
+  const auto smime =
+      signed_part("application/pkcs7-signature", "application/pkcs7-signature");
+  EXPECT_EQ(classify(head + smime, &regions), EMailSecurityState::kPLAIN);
+  EXPECT_EQ(regions, 0);
+
+  // Beside an attachment, the ordinary shape.
+  const QByteArray mixed =
+      head + "Content-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\n" +
+      smime + "--m\r\nContent-Type: text/plain\r\n\r\nmore\r\n--m--\r\n";
+  EXPECT_EQ(classify(mixed, &regions), EMailSecurityState::kPLAIN);
+  EXPECT_EQ(regions, 0);
+
+  // OpenPGP's, for contrast.
+  EXPECT_EQ(classify(head + signed_part("application/pgp-signature",
+                                        "application/pgp-signature"),
+                     &regions),
+            EMailSecurityState::kSIGNED);
+  EXPECT_EQ(regions, 1);
+}
+
 // --- attachment filenames are attacker-controlled ---------------------------
 //
 // Saving an attachment writes a file at a path derived from a string the
