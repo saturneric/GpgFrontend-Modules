@@ -15,6 +15,7 @@ import { TaskList, TaskItem } from "@tiptap/extension-list";
 import Image from "@tiptap/extension-image";
 import Paragraph from "@tiptap/extension-paragraph";
 import CodeBlock from "@tiptap/extension-code-block";
+import HorizontalRule from "@tiptap/extension-horizontal-rule";
 
 export const kLinkSchemes = ["http:", "https:", "mailto:"];
 export const kAssetPrefix = "assets/";
@@ -110,7 +111,16 @@ export const NoteImage = Image.extend({
   },
 });
 
-// 5. Table cells hold inline content only: nothing a GFM cell cannot write.
+// 5. Dividers are written as ***, never ---: a note that starts with a
+//    divider, a "key: value" line and another divider would read back as
+//    front matter, and its text would be hidden. Both read back as a divider.
+const SafeHorizontalRule = HorizontalRule.extend({
+  renderMarkdown() {
+    return "***";
+  },
+});
+
+// 6. Table cells hold inline content only: nothing a GFM cell cannot write.
 const InlineCell = TableCell.extend({ content: "paragraph" });
 const InlineHeader = TableHeader.extend({ content: "paragraph" });
 
@@ -119,10 +129,12 @@ export function extensions() {
     StarterKit.configure({
       paragraph: false,
       codeBlock: false,
+      horizontalRule: false,
       link: { openOnClick: false, autolink: true, protocols: ["mailto"] },
     }),
     SafeParagraph,
     SafeCodeBlock,
+    SafeHorizontalRule,
     Markdown.configure({ marked: makeMarked() }),
     TableKit.configure({ tableCell: false, tableHeader: false, table: { resizable: false } }),
     InlineCell,
