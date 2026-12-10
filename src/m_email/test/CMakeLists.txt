@@ -205,12 +205,14 @@ gf_register_module_test(gf_mod_email_crypto_test)
 #         -DGPGFRONTEND_MODULES_BUILD_FUZZERS=ON \
 #         -DCMAKE_CXX_COMPILER=clang++ \
 #         -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"
-#   build-fuzz/artifacts/modules/gf_mod_email_fuzz \
+#   build-fuzz/artifacts/modules/gf_mod_email_fuzz build-fuzz/fuzz-corpus \
 #         modules/src/m_email/test/corpus/public -max_len=1048576
 #
 # corpus/public is the seed set: those messages are malformed on purpose, so
 # they are the interesting starting points. corpus/golden works too, but it is
-# well-formed by construction and explores less.
+# well-formed by construction and explores less. libFuzzer writes what it finds
+# into the first directory, so that is a scratch one (mkdir it first) and the
+# committed seeds come after it.
 option(GPGFRONTEND_MODULES_BUILD_FUZZERS
   "Build libFuzzer harnesses for the modules (requires clang)" OFF)
 

@@ -44,7 +44,10 @@
  *   -DCMAKE_CXX_COMPILER=clang++
  *   -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"
  *
- * and run: gf_mod_email_fuzz test/corpus/public -max_len=1048576
+ * and run: gf_mod_email_fuzz NEW_DIR test/corpus/public -max_len=1048576
+ *
+ * New inputs go to the first directory, NEW_DIR, an empty scratch one: the
+ * committed seeds must not collect them.
  *
  * Nothing here asserts on content. The properties being fuzzed are that the
  * parsers terminate, stay inside their buffers, and respect EMailParseLimits
