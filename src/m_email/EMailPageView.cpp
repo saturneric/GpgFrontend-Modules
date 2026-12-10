@@ -3826,7 +3826,7 @@ void EMailPageView::slot_save_draft() {
                              : EMailMailboxRef{};
         origin.message_id = message_id;
         origin.is_draft = saved.uid != 0;
-        origin.where = EMailWherePath(label, saved.folder.section(u'/', -1));
+        origin.where = EMailWherePath(label, EMailFolderPathLeaf(saved.folder));
         origin_ = origin;
         EMailTabRegistry::Instance()->SetOrigin(this, origin_);
 

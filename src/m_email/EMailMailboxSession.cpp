@@ -1315,11 +1315,12 @@ auto EMailMailboxSession::FolderName(const QString& path) const -> QString {
   for (const auto& folder : folders_) {
     if (folder.path == path) return FolderNameOf(folder);
   }
-  return path;
+  return EMailFolderPathSplit(path).join(u'/');
 }
 
 auto EMailMailboxSession::FolderPathName(const QString& path) const -> QString {
-  // The worker writes every path with "/" between its parts.
+  // The worker writes every path with "/" between its parts, and a "/"
+  // inside a name escaped (EMailFolderPathJoin).
   const auto parts = path.split(u'/', Qt::SkipEmptyParts);
   if (parts.size() <= 1) return FolderName(path);
   QStringList names;
@@ -1329,7 +1330,8 @@ auto EMailMailboxSession::FolderPathName(const QString& path) const -> QString {
     const auto it =
         std::find_if(folders_.cbegin(), folders_.cend(),
                      [&](const EMailFolderInfo& f) { return f.path == prefix; });
-    names.append(it != folders_.cend() ? FolderNameOf(*it) : part);
+    names.append(it != folders_.cend() ? FolderNameOf(*it)
+                                       : EMailFolderPathLeaf(part));
   }
   return names.join(u'/');
 }

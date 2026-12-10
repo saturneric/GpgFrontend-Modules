@@ -2249,6 +2249,24 @@ TEST(EMailMimeTest, MessageIdListsAreReadInOrderWithoutRepeats) {
   EXPECT_TRUE(ParseMessageIdList("").isEmpty());
 }
 
+// A name holding '/' or '%' comes back as one name; a path written before
+// the escape, without "%25" or "%2F", reads as it did.
+TEST(EMailMimeTest, AFolderPathKeepsEveryNameWhole) {
+  const QStringList names{QStringLiteral("INBOX"), QStringLiteral("a/b"),
+                          QStringLiteral("50%"), QStringLiteral("%2F")};
+  const auto path = EMailFolderPathJoin(names);
+  EXPECT_EQ(path, QStringLiteral("INBOX/a%2Fb/50%25/%252F"));
+  EXPECT_EQ(EMailFolderPathSplit(path), names);
+  EXPECT_EQ(EMailFolderPathLeaf(path), QStringLiteral("%2F"));
+
+  EXPECT_EQ(EMailFolderPathSplit(QStringLiteral("Work/Projects/100%")),
+            (QStringList{QStringLiteral("Work"), QStringLiteral("Projects"),
+                         QStringLiteral("100%")}));
+  EXPECT_EQ(EMailFolderPathSplit(QStringLiteral("a%2fb")),
+            QStringList{QStringLiteral("a/b")});
+  EXPECT_EQ(EMailFolderPathLeaf(QString{}), QString{});
+}
+
 // The protocol parameter is mandatory, but a multipart/encrypted message that
 // lacks it is still worth offering to decrypt; the marker is only a hint.
 TEST(EMailMimeTest, AnEncryptedTypeWithoutAProtocolIsStillMarked) {

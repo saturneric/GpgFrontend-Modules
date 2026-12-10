@@ -3192,6 +3192,44 @@ auto ClassifyListedStructure(const QList<EMailPartInfo>& parts)
   return out;
 }
 
+auto EMailFolderPathJoin(const QStringList& names) -> QString {
+  QStringList parts;
+  parts.reserve(names.size());
+  for (auto name : names) {
+    name.replace(u'%', u"%25"_s);
+    name.replace(u'/', u"%2F"_s);
+    parts.append(name);
+  }
+  return parts.join(u'/');
+}
+
+auto EMailFolderPathSplit(const QString& path) -> QStringList {
+  QStringList names;
+  for (const auto& part : path.split(u'/', Qt::SkipEmptyParts)) {
+    QString name;
+    name.reserve(part.size());
+    for (qsizetype i = 0; i < part.size(); ++i) {
+      const auto escape = part.mid(i, 3);
+      if (escape == u"%25"_s) {
+        name.append(u'%');
+        i += 2;
+      } else if (escape.compare(u"%2F"_s, Qt::CaseInsensitive) == 0) {
+        name.append(u'/');
+        i += 2;
+      } else {
+        name.append(part.at(i));
+      }
+    }
+    names.append(name);
+  }
+  return names;
+}
+
+auto EMailFolderPathLeaf(const QString& path) -> QString {
+  const auto names = EMailFolderPathSplit(path);
+  return names.isEmpty() ? QString{} : names.last();
+}
+
 auto ParseMessageIdList(const QString& value) -> QStringList {
   static const QRegularExpression kId(u"<([^<>\\s]+)>"_s);
   QStringList ids;

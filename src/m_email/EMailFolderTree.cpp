@@ -37,6 +37,7 @@
 #include <QTimer>
 #include <QTreeWidgetItemIterator>
 
+#include "EMailHelper.h"
 #include "EMailMailboxDelegates.h"
 #include "EMailViewLayout.h"
 #include "EMailViewStyle.h"
@@ -131,7 +132,7 @@ void EMailFolderTree::rebuild() {
     auto* parent = cut > 0 ? nodes.value(path.left(cut)) : nullptr;
     auto* item = parent != nullptr ? new QTreeWidgetItem(parent)
                                    : new QTreeWidgetItem(this);
-    item->setText(0, path.mid(cut + 1));
+    item->setText(0, EMailFolderPathLeaf(path));
     item->setIcon(0, folder_icon);
     item->setData(0, kFolderPathRole, path);
     // Not a folder of its own until the listing says so.
@@ -151,7 +152,8 @@ void EMailFolderTree::rebuild() {
     }
     auto* item = node_for(folder.path);
     item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-    item->setToolTip(0, EMailPlainTip(folder.path));
+    item->setToolTip(
+        0, EMailPlainTip(EMailFolderPathSplit(folder.path).join(u'/')));
     if (!folder.display_name.isEmpty()) item->setText(0, folder.display_name);
     // Every folder has an icon, so the names line up.
     if (folder.is_inbox) {

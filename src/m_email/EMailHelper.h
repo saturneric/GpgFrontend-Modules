@@ -1277,6 +1277,29 @@ auto ClassifyListedStructure(const QList<EMailPartInfo>& parts)
 auto ParseMessageIdList(const QString& value) -> QStringList;
 
 /**
+ * @brief A folder's path as the module stores and passes it: the server's
+ *        names joined with '/'.
+ *
+ * A '/' inside a name is written "%2F", and a '%' "%25", so a name holding
+ * '/' (allowed where the server's delimiter is another character) stays one
+ * name. A path stored before this rule holds no "%2F" or "%25" of its own
+ * in practice, and reads back as it was.
+ */
+auto EMailFolderPathJoin(const QStringList& names) -> QString;
+
+/**
+ * @brief The server's names in @p path, undone from EMailFolderPathJoin().
+ *
+ * A '%' not followed by "25" or "2F" is taken as it is.
+ */
+auto EMailFolderPathSplit(const QString& path) -> QStringList;
+
+/**
+ * @brief The last name in @p path, for showing; empty for an empty path.
+ */
+auto EMailFolderPathLeaf(const QString& path) -> QString;
+
+/**
  * @brief The body of a part fetched with its MIME header, decoded.
  *
  * @p fetched is what EMailImapWorker::FetchPart returns: the part's header,

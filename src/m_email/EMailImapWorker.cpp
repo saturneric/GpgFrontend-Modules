@@ -477,6 +477,27 @@ namespace {
  * LIST produced (a folder looked up by path has none). Throws what vmime
  * throws.
  */
+/// @p path as the module writes it: see EMailFolderPathJoin(), which keeps
+/// a name holding '/' one name.
+auto FolderPathString(const vmime::utility::path& path) -> QString {
+  QStringList names;
+  for (size_t i = 0; i < path.getSize(); ++i) {
+    names.append(QString::fromStdString(
+        path[i].getConvertedText(vmime::charsets::UTF_8)));
+  }
+  return EMailFolderPathJoin(names);
+}
+
+/// The server path a module path names, undone by EMailFolderPathSplit().
+auto VmimeFolderPath(const QString& path) -> vmime::utility::path {
+  vmime::utility::path result;
+  for (const auto& name : EMailFolderPathSplit(path)) {
+    result /= vmime::utility::path::component(name.toStdString(),
+                                              vmime::charsets::UTF_8);
+  }
+  return result;
+}
+
 auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
     -> QList<EMailFolderInfo> {
   // Scoped: the folder objects must not outlive this function, or nothing in
@@ -488,24 +509,8 @@ auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
     const auto attributes = folder->getAttributes();
     const auto special = attributes.getSpecialUse();
 
-    // Every later use splits the path on '/' to name the folder again. A
-    // name holding a '/' itself, which a server whose delimiter is another
-    // character allows, would come back as a different mailbox, and a
-    // write meant for it would go there: it is not offered at all.
-    const auto full_path = folder->getFullPath();
-    bool has_slash = false;
-    for (size_t i = 0; i < full_path.getSize(); ++i) {
-      has_slash =
-          has_slash || full_path[i].getBuffer().find('/') != std::string::npos;
-    }
-    if (has_slash) {
-      LOG_WARN("a folder whose name holds a '/' is not listed");
-      continue;
-    }
-
     EMailFolderInfo info;
-    info.path =
-        QString::fromStdString(full_path.toString("/", vmime::charsets::UTF_8));
+    info.path = FolderPathString(folder->getFullPath());
     if (info.path.isEmpty()) continue;
     info.display_name = QString::fromStdString(folder->getName().getBuffer());
     info.selectable =
@@ -913,8 +918,7 @@ void EMailImapWorker::FolderStatus(quint64 seq, const QString& folder_path) {
         imap->noop();
       }
     } else {
-      folder = impl_->store->getFolder(vmime::utility::path::fromString(
-          folder_path.toStdString(), "/", vmime::charsets::UTF_8));
+      folder = impl_->store->getFolder(VmimeFolderPath(folder_path));
       // Asked on the account's own connection, which a stop mid-reply would
       // close: one short exchange, left to finish.
       token_->Shield();
@@ -1547,9 +1551,7 @@ auto QuotedMailbox(const ImapConnection& connection, const QString& path)
     -> std::string {
   return vmime::net::imap::IMAPUtils::quoteString(
       vmime::net::imap::IMAPUtils::pathToString(
-          connection->hierarchySeparator(),
-          vmime::utility::path::fromString(path.toStdString(), "/",
-                                           vmime::charsets::UTF_8)));
+          connection->hierarchySeparator(), VmimeFolderPath(path)));
 }
 
 /// The UIDVALIDITY a SELECT or EXAMINE answered with; 0 when it did not say.
@@ -1726,8 +1728,7 @@ auto EMailImapWorker::OpenFolderForWrite(const QString& path)
   // Sent folder would make this fail every time.
   forget_folder();
 
-  auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
-      path.toStdString(), "/", vmime::charsets::UTF_8));
+  auto folder = impl_->store->getFolder(VmimeFolderPath(path));
 
   // Deliberately NOT stored in impl_->folder. Nothing may inherit a writable
   // handle: the next reader opens its own, read-only, as it always did.
@@ -1873,8 +1874,7 @@ auto EMailImapWorker::OpenFolderReadOnly(const QString& path)
   // one around makes reopening the very same folder fail.
   forget_folder();
 
-  auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
-      path.toStdString(), "/", vmime::charsets::UTF_8));
+  auto folder = impl_->store->getFolder(VmimeFolderPath(path));
 
   folder->open(vmime::net::folder::MODE_READ_ONLY, true);
 
@@ -1929,7 +1929,7 @@ auto EMailImapWorker::ResolveDraftsFolder() -> QString {
   // A server without SPECIAL-USE: the folder every mail program calls Drafts.
   for (const auto& info : impl_->folder_cache) {
     if (!info.selectable) continue;
-    const auto leaf = info.path.section(u'/', -1).section(u'.', -1);
+    const auto leaf = EMailFolderPathLeaf(info.path).section(u'.', -1);
     if (leaf.compare(QStringView(u"Drafts"), Qt::CaseInsensitive) == 0)
       return info.path;
   }

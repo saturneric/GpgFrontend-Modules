@@ -1168,18 +1168,41 @@ TEST_F(EMailMailboxSessionTest, AServerThatCannotMoveIsNotAsked) {
 
 // On a server whose delimiter is '.', "a/b" is one name. Joined with '/'
 // and split on it again, it named the mailbox "INBOX.a.b": a different one,
-// which a write meant for it would reach.
+// which a write meant for it would reach. Its '/' is escaped in the path,
+// so it is listed under its own name and opens itself.
 TEST_F(EMailMailboxSessionTest, AFolderNameWithASlashIsNotTakenForAnother) {
   server_.delimiter = ".";
   server_.more_folders = {"INBOX.a", "INBOX.a.b", "INBOX.a/b"};
   Open();
   ASSERT_TRUE(WaitFor([this] { return !session_->Folders().isEmpty(); }));
 
-  QStringList named;
+  QMap<QString, QString> named;
   for (const auto& folder : session_->Folders()) {
-    if (folder.path == "INBOX/a/b") named.append(folder.display_name);
+    if (folder.path.startsWith(QStringLiteral("INBOX/a/")) ||
+        folder.path.startsWith(QStringLiteral("INBOX/a%"))) {
+      named.insert(folder.path, folder.display_name);
+    }
   }
-  EXPECT_EQ(named, QStringList{"b"});
+  EXPECT_EQ(named.value(QStringLiteral("INBOX/a/b")), QStringLiteral("b"));
+  EXPECT_EQ(named.value(QStringLiteral("INBOX/a%2Fb")), QStringLiteral("a/b"));
+  EXPECT_EQ(named.size(), 2);
+  EXPECT_EQ(session_->FolderPathName(QStringLiteral("INBOX/a%2Fb")),
+            QStringLiteral("Inbox/a/b"));
+
+  server_.ResetCommands();
+  session_->SelectFolder(QStringLiteral("INBOX/a%2Fb"));
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() &&
+           session_->Folder() == QStringLiteral("INBOX/a%2Fb");
+  }));
+  const auto commands = server_.Commands().join(" | ");
+  // Quoted or not, as the client likes: the one name, not "INBOX.a.b".
+  static const QRegularExpression kOpened(
+      QStringLiteral(R"(EXAMINE "?INBOX\.a/b"?( |$))"));
+  static const QRegularExpression kOther(
+      QStringLiteral(R"(EXAMINE "?INBOX\.a\.b"?( |$))"));
+  EXPECT_TRUE(commands.contains(kOpened)) << commands.toStdString();
+  EXPECT_FALSE(commands.contains(kOther)) << commands.toStdString();
 }
 
 TEST_F(EMailMailboxSessionTest, TheServersTrashAndArchiveAreKnown) {
