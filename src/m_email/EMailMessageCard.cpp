@@ -191,14 +191,7 @@ auto SenderHasKey(const QString& from) -> bool {
   const auto address = AddressOfUid(from);
   if (address.isEmpty()) return false;
   auto* ctx = GFModuleSdkContext();
-  GFGpgKeyBriefListRef briefs = nullptr;
-  bool found = false;
-  if (GFGpgFindKeys(ctx, GFGpgCurrentChannel(ctx), address.toUtf8().constData(),
-                    &briefs) == 0) {
-    found = GFGpgKeyBriefCount(ctx, briefs) > 0;
-  }
-  GFGpgKeyBriefRelease(ctx, briefs);
-  return found;
+  return !gf::sdk::FindKeys(ctx, GFGpgCurrentChannel(ctx), address).isEmpty();
 }
 
 auto AddressList(const QStringList& addresses) -> QString {

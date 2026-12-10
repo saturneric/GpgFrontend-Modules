@@ -1451,27 +1451,14 @@ auto DecryptEMLData(int channel, const QByteArray& data,
 
 namespace {
 
-using SniffFn = int (*)(GFSDKContext*, int, GFBufferView,
-                        GFGpgRecipientListRef*);
-
-auto SniffKeys(SniffFn sniff, int channel, const QByteArray& bytes)
+auto AsEncRecipients(const QList<gf::sdk::Recipient>& keys)
     -> QList<EMailEncRecipient> {
   QList<EMailEncRecipient> out;
-  if (bytes.isEmpty()) return out;
-  auto* ctx = GFModuleSdkContext();
-  auto in = GFBuf::Copy(ctx, bytes);
-  GFGpgRecipientListRef list = nullptr;
-  if (sniff(ctx, channel, in.View(), &list) != 0) return out;
-  const auto count = GFGpgRecipientCount(ctx, list);
-  for (size_t i = 0; i < count; ++i) {
-    // Copied: the row is borrowed and goes with the list.
-    const auto* row = GFGpgRecipientAt(ctx, list, i);
-    out.append(EMailEncRecipient{
-        QString::fromUtf8(row->key_id), QString::fromUtf8(row->pub_algo),
-        QString::fromUtf8(row->fingerprint), QString::fromUtf8(row->uid),
-        row->key_found != 0, row->has_secret != 0, row->hidden != 0});
+  out.reserve(keys.size());
+  for (const auto& k : keys) {
+    out.append(EMailEncRecipient{k.key_id, k.pub_algo, k.fingerprint, k.uid,
+                                 k.key_found, k.has_secret, k.hidden});
   }
-  GFGpgRecipientRelease(ctx, list);
   return out;
 }
 
@@ -1479,12 +1466,16 @@ auto SniffKeys(SniffFn sniff, int channel, const QByteArray& bytes)
 
 auto SniffSignatureKeys(int channel, const QByteArray& signature)
     -> QList<EMailEncRecipient> {
-  return SniffKeys(&GFGpgSniffSigners, channel, signature);
+  if (signature.isEmpty()) return {};
+  return AsEncRecipients(
+      gf::sdk::SniffSigners(GFModuleSdkContext(), channel, signature));
 }
 
 auto SniffCiphertextKeys(int channel, const QByteArray& ciphertext)
     -> QList<EMailEncRecipient> {
-  return SniffKeys(&GFGpgSniffRecipients, channel, ciphertext);
+  if (ciphertext.isEmpty()) return {};
+  return AsEncRecipients(
+      gf::sdk::SniffRecipients(GFModuleSdkContext(), channel, ciphertext));
 }
 
 void VerifyEMLMessageAsync(

@@ -1819,38 +1819,11 @@ void EMailPageView::refresh_locked_capability(const QStringList& named) {
   // for mail encrypted to someone else who happened to share an address.
   const auto* ciphertext = FindEncryptedCiphertextPart(tree_root_);
   if (ciphertext != nullptr) {
-    auto in = GFBuf::Copy(GFModuleSdkContext(), ciphertext->data);
-    GFGpgRecipientListRef list = nullptr;
-    if (GFGpgSniffRecipients(GFModuleSdkContext(),
-                             GFGpgCurrentChannel(GFModuleSdkContext()),
-                             in.View(), &list) == 0) {
-      const auto count = GFGpgRecipientCount(GFModuleSdkContext(), list);
-      QList<EMailEncRecipient> recipients;
-      recipients.reserve(static_cast<qsizetype>(count));
-      for (size_t i = 0; i < count; ++i) {
-        // Copied rather than taken: every accessor here returns a BORROWED
-        // pointer that dies with the list. There is no per-element free to
-        // get wrong, and no count to hand back on release.
-        recipients.append(EMailEncRecipient{
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->key_id),
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->pub_algo),
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->fingerprint),
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->uid),
-            GFGpgRecipientAt(GFModuleSdkContext(), list, i)->key_found != 0,
-            GFGpgRecipientAt(GFModuleSdkContext(), list, i)->has_secret != 0,
-            GFGpgRecipientAt(GFModuleSdkContext(), list, i)->hidden != 0,
-        });
-      }
-      GFGpgRecipientRelease(GFModuleSdkContext(), list);
-
-      if (!recipients.isEmpty()) {
-        show_decrypt_capability(DescribeDecryptCapability(recipients));
-        return;
-      }
+    const auto recipients = SniffCiphertextKeys(
+        GFGpgCurrentChannel(GFModuleSdkContext()), ciphertext->data);
+    if (!recipients.isEmpty()) {
+      show_decrypt_capability(DescribeDecryptCapability(recipients));
+      return;
     }
   }
 
@@ -1905,22 +1878,15 @@ void EMailPageView::refresh_locked_capability_by_address(
   // the key a message is encrypted to need not carry any of these addresses --
   // so it is reached only when the message itself could not be read, and every
   // wording below is hedged accordingly.
-  GFStringListRef addresses = nullptr;
-  if (GFGpgListAddresses(GFModuleSdkContext(),
-                         GFGpgCurrentChannel(GFModuleSdkContext()), 1,
-                         &addresses) != 0) {
-    locked_capability_->setVisible(false);
-    return;
-  }
-
+  // A keyring that cannot be asked reads as one with no private key: nothing
+  // is said either way.
   QStringList mine;
-  const auto count = GFStringListCount(GFModuleSdkContext(), addresses);
-  for (size_t i = 0; i < count; ++i) {
-    const auto address = AddressOfUid(
-        QString::fromUtf8(GFStringListAt(GFModuleSdkContext(), addresses, i)));
+  for (const auto& entry : gf::sdk::ListAddresses(
+           GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()),
+           true)) {
+    const auto address = AddressOfUid(entry);
     if (!address.isEmpty()) mine.append(address.toLower());
   }
-  GFStringListRelease(GFModuleSdkContext(), addresses);
 
   // Nothing knowable either way: no recipient is named, or the keyring holds
   // no private key at all. Saying something in that case would be inventing
@@ -2252,19 +2218,11 @@ void EMailPageView::select_recipient_keys() {
   QList<EMailAddressKeys> found;
   for (const auto& address : addresses) {
     EMailAddressKeys entry{address, {}};
-    GFGpgKeyBriefListRef briefs = nullptr;
-    if (GFGpgFindKeys(GFModuleSdkContext(), channel,
-                      address.toUtf8().constData(), &briefs) == 0) {
-      const auto count = GFGpgKeyBriefCount(GFModuleSdkContext(), briefs);
-      for (size_t i = 0; i < count; ++i) {
-        const auto* row = GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i);
-        if (row == nullptr) continue;
-        entry.keys.append({QString::fromUtf8(row->fingerprint), row->usability,
-                           row->can_encrypt != 0,
-                           row->matched_uid_revoked != 0});
-      }
+    for (const auto& key :
+         gf::sdk::FindKeys(GFModuleSdkContext(), channel, address)) {
+      entry.keys.append({key.fingerprint, key.usability, key.can_encrypt,
+                         key.matched_uid_revoked});
     }
-    GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
     found.append(entry);
   }
 
@@ -2406,24 +2364,9 @@ void EMailPageView::refresh_send_state() {
  */
 void EMailPageView::install_address_hints() {
   const auto addresses = [](bool secret_only) {
-    GFStringListRef raw = nullptr;
-    if (GFGpgListAddresses(GFModuleSdkContext(),
-                           GFGpgCurrentChannel(GFModuleSdkContext()),
-                           secret_only ? 1 : 0, &raw) != 0) {
-      return QStringList{};
-    }
-
-    const auto count = GFStringListCount(GFModuleSdkContext(), raw);
-    QStringList out;
-    out.reserve(static_cast<qsizetype>(count));
-    // Copied rather than taken: the accessor returns a BORROWED pointer that
-    // dies with the list, which goes back in a single release below.
-    for (size_t i = 0; i < count; ++i) {
-      out.append(
-          QString::fromUtf8(GFStringListAt(GFModuleSdkContext(), raw, i)));
-    }
-    GFStringListRelease(GFModuleSdkContext(), raw);
-    return out;
+    return gf::sdk::ListAddresses(GFModuleSdkContext(),
+                                  GFGpgCurrentChannel(GFModuleSdkContext()),
+                                  secret_only);
   };
 
   // From is one identity, so it completes against what the user can send AS.

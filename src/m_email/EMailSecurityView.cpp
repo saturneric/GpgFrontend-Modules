@@ -521,54 +521,38 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
     if (email.isEmpty() || seen.contains(email)) continue;
     seen.append(email);
 
-    // The address stays ours: every SDK argument is borrowed, so the
-    // QByteArray below is safe to let die at the end of the statement.
-    GFGpgKeyBriefListRef briefs = nullptr;
-    GFGpgFindKeys(GFModuleSdkContext(), channel, email.toUtf8().constData(),
-                  &briefs);
-    const auto count =
-        static_cast<int>(GFGpgKeyBriefCount(GFModuleSdkContext(), briefs));
+    const auto keys = gf::sdk::FindKeys(GFModuleSdkContext(), channel, email);
 
     auto* item = new QTreeWidgetItem(group);
     item->setText(kColItem, email);
 
-    if (count == 0) {
+    if (keys.isEmpty()) {
       item->setText(kColValue, tr("no key found"));
       EMailSetCellTone(item, kColValue, EMailTone::kWARN, this);
       // Recorded on the row so the menu knows this is an address with nothing
       // behind it, which is the one case where importing is worth offering.
       item->setData(kColItem, kRoleMissingKey, true);
-      GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
       continue;
     }
 
-    const auto key_count = static_cast<int>(count);
+    const auto key_count = static_cast<int>(keys.size());
     item->setText(kColValue, tr("%n key(s)", nullptr, key_count));
 
-    for (size_t i = 0; i < static_cast<size_t>(count); ++i) {
-      // Borrowed accessors throughout: nothing here is separately releasable,
-      // so the whole list goes back in one call at the end.
+    for (const auto& key : keys) {
       auto* key_item = new QTreeWidgetItem(item);
-      key_item->setText(
-          kColItem, QString::fromUtf8(
-                        GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->uid));
+      key_item->setText(kColItem, key.uid);
 
       // Usability. Says whether the key can be used at all -- and nothing
       // whatsoever about whose key it is.
-      const auto usability =
-          GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->usability;
       key_item->setText(kColValue,
-                        tr("key is %1").arg(DescribeUsability(usability)));
+                        tr("key is %1").arg(DescribeUsability(key.usability)));
       EMailSetCellTone(
           key_item, kColValue,
-          usability == kUSABLE ? EMailTone::kGOOD : EMailTone::kWARN, this);
+          key.usability == kUSABLE ? EMailTone::kGOOD : EMailTone::kWARN, this);
 
       auto* fpr = new QTreeWidgetItem(key_item);
       fpr->setText(kColItem, tr("Fingerprint"));
-      fpr->setText(
-          kColValue,
-          QString::fromUtf8(
-              GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->fingerprint));
+      fpr->setText(kColValue, key.fingerprint);
       EMailSetCellTone(fpr, kColItem, EMailTone::kMUTED, this);
 
       // Identity binding, kept as its own row. A usable key carrying this
@@ -576,13 +560,11 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
       // single combined verdict would bury.
       auto* identity = new QTreeWidgetItem(key_item);
       identity->setText(kColItem, tr("Identity"));
-      if (GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)
-              ->matched_uid_revoked != 0) {
+      if (key.matched_uid_revoked) {
         identity->setText(
             kColValue, tr("this address is on a REVOKED user ID of the key"));
         EMailSetCellTone(identity, kColValue, EMailTone::kWARN, this);
-      } else if (GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)
-                     ->matched_uid_is_primary != 0) {
+      } else if (key.matched_uid_is_primary) {
         identity->setText(kColValue, tr("this address is the key's primary "
                                         "user ID"));
         EMailSetCellTone(identity, kColValue, EMailTone::kGOOD, this);
@@ -592,15 +574,13 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
         EMailSetCellTone(identity, kColValue, EMailTone::kMUTED, this);
       }
 
-      if (GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->can_encrypt == 0) {
+      if (!key.can_encrypt) {
         auto* note = new QTreeWidgetItem(key_item);
         note->setText(kColItem, tr("Note"));
         note->setText(kColValue, tr("this key cannot be used for encryption"));
         EMailSetCellTone(note, kColValue, EMailTone::kWARN, this);
       }
     }
-
-    GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
   }
 }
 
