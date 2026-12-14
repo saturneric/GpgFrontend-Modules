@@ -936,6 +936,10 @@ void NotePageView::on_ready() {
   editor_.Post(bridge_.Request(u"load"_s, {{u"markdown"_s, body}}, Now()));
   last_markdown_ = body;
   have_last_markdown_ = true;
+  // A snapshot asked of the page before it was ready (Encrypt right after
+  // Decrypt, say) went out in the old epoch and is never answered: ask the
+  // new page, after the note it now holds.
+  if (snapshot_in_progress_) ask_for_snapshot();
 }
 
 void NotePageView::on_loaded(const QJsonObject& msg) {
