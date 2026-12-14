@@ -414,7 +414,7 @@ class FakeImapServer : public QTcpServer {
                  "\"\r\n";
         }
         for (const auto& extra : extra_folders) {
-          out += ("* LIST () \"/\" \"" + extra + "\"\r\n").toUtf8();
+          out += "* LIST () " + sep + "\"" + extra.toUtf8() + "\"\r\n";
         }
         out += (tag + " OK done\r\n").toUtf8();
       } else if (verb == "STATUS" && !line.contains("\"No Such") &&
@@ -663,7 +663,8 @@ class FakeImapServer : public QTcpServer {
           for (auto& extra : extra_folders) {
             if (extra == first) {
               extra = second;
-            } else if (extra.startsWith(first + "/")) {
+            } else if (extra.startsWith(first +
+                                        QString::fromLatin1(delimiter))) {
               extra = second + extra.mid(first.size());
             }
           }

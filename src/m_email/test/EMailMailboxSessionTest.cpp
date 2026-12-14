@@ -1295,6 +1295,15 @@ TEST(EMailCheckFolderNameTest, AnswersAsTheNameIsTyped) {
             S::kINVALID);
   EXPECT_EQ(status("v2.2", {}), S::kOK) << "unknown separator";
 
+  // A parent's path holds its names escaped; the new name joins it as one.
+  const QStringList escaped{"INBOX", "INBOX/a%2Fb", "INBOX/a%2Fb/c"};
+  EXPECT_EQ(EMailCheckFolderName("c", "INBOX/a%2Fb", escaped).first,
+            S::kALREADY_EXISTS);
+  EXPECT_EQ(EMailCheckFolderName("d", "INBOX/a%2Fb", escaped).first, S::kOK);
+  EXPECT_EQ(
+      EMailCheckFolderName("c", "INBOX/a%2Fb", escaped, "INBOX/a%2Fb/c").first,
+      S::kUNCHANGED);
+
   // Renaming.
   EXPECT_EQ(status("Projects", {}, "Projects"), S::kUNCHANGED);
   EXPECT_EQ(status("projects", {}, "Projects"), S::kOK) << "re-cased";
@@ -1802,6 +1811,76 @@ TEST_F(EMailMailboxManageTest, TheInboxIsNotRenamed) {
       FolderEdit([this] { return session_->RenameFolder("INBOX", "Other"); });
   EXPECT_TRUE(note.startsWith("failed")) << note.toStdString();
   EXPECT_EQ(CountVerb(server_.Commands(), "RENAME"), 0);
+}
+
+// A folder whose name holds "/" or "%" has it escaped in its path. Moving
+// into it, creating inside it, renaming and deleting name the server's own
+// mailbox, not the escaped text and not another folder.
+TEST_F(EMailMailboxManageTest, AFolderNamedWithASlashOrPercentIsManaged) {
+  const QString slashed = QStringLiteral("INBOX/a%2Fb");
+  const QString percent = QStringLiteral("INBOX/50%25");
+  server_.delimiter = ".";
+  server_.search_uids = {1, 2};
+  server_.move = true;
+  server_.extra_folders = {"INBOX.a/b", "INBOX.50%"};
+  for (const auto* mailbox :
+       {"INBOX.a/b", "INBOX.a/b.c", "INBOX.a/b.d", "INBOX.Half"}) {
+    server_.messages_in.insert(mailbox, 0);
+  }
+  Open();
+  ASSERT_TRUE(
+      WaitFor([&, this] { return HasFolder(slashed) && HasFolder(percent); }));
+  server_.ResetCommands();
+
+  const auto sent = [this](const QString& verb) {
+    return WithVerb(server_.Commands(), verb).join(" | ");
+  };
+
+  int moved = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  ASSERT_TRUE(session_->MoveMessages({1}, slashed));
+  ASSERT_TRUE(WaitFor([&moved] { return moved == 1; }));
+  EXPECT_TRUE(sent("MOVE").contains("INBOX.a/b")) << sent("MOVE").toStdString();
+
+  auto note =
+      FolderEdit([&, this] { return session_->CreateFolder(slashed, "c"); });
+  EXPECT_TRUE(note.startsWith("Created")) << note.toStdString();
+  EXPECT_TRUE(sent("CREATE").contains("INBOX.a/b.c"))
+      << sent("CREATE").toStdString();
+  EXPECT_TRUE(HasFolder(slashed + "/c"));
+
+  note = FolderEdit(
+      [&, this] { return session_->RenameFolder(slashed + "/c", "d"); });
+  EXPECT_FALSE(note.startsWith("failed")) << note.toStdString();
+  EXPECT_TRUE(sent("RENAME").contains("INBOX.a/b.c"));
+  EXPECT_TRUE(sent("RENAME").contains("INBOX.a/b.d"))
+      << sent("RENAME").toStdString();
+  EXPECT_TRUE(HasFolder(slashed + "/d"));
+  EXPECT_FALSE(HasFolder(slashed + "/c"));
+
+  note =
+      FolderEdit([&, this] { return session_->RenameFolder(percent, "Half"); });
+  EXPECT_FALSE(note.startsWith("failed")) << note.toStdString();
+  EXPECT_TRUE(sent("RENAME").contains("INBOX.50%"));
+  EXPECT_TRUE(sent("RENAME").contains("INBOX.Half"))
+      << sent("RENAME").toStdString();
+  EXPECT_TRUE(HasFolder("INBOX/Half"));
+  EXPECT_FALSE(HasFolder(percent));
+
+  // Whether it is empty is asked of the folder itself.
+  for (const auto& path : {slashed + "/d", slashed}) {
+    note = FolderEdit([&, this] { return session_->DeleteFolder(path); });
+    EXPECT_TRUE(note.startsWith("Deleted")) << note.toStdString();
+    EXPECT_FALSE(HasFolder(path)) << path.toStdString();
+  }
+  EXPECT_TRUE(sent("DELETE").contains("INBOX.a/b.d"));
+  EXPECT_EQ(CountVerb(server_.Commands(), "DELETE"), 2)
+      << sent("DELETE").toStdString();
+  const auto all = server_.Commands().join(" | ");
+  EXPECT_FALSE(all.contains("%2F")) << all.toStdString();
+  EXPECT_FALSE(all.contains("%25")) << all.toStdString();
 }
 
 // On a server whose delimiter is '.', "a/b" is one name. Joined with '/'

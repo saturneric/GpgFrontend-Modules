@@ -381,7 +381,9 @@ auto EMailCheckFolderName(const QString& name, const QString& parent,
       !problem.isEmpty()) {
     return {S::kINVALID, problem};
   }
-  const auto path = parent.isEmpty() ? trimmed : parent + u'/' + trimmed;
+  // As the worker writes paths: a name is escaped, not joined as it is.
+  const auto path =
+      EMailFolderPathJoin(EMailFolderPathSplit(parent) << trimmed);
   if (!original_path.isEmpty() && path == original_path) {
     return {S::kUNCHANGED, {}};
   }
@@ -2503,7 +2505,7 @@ void EMailImapWorker::CreateFolder(quint64 seq, const QString& parent,
       return;
     }
     const auto path =
-        parent.isEmpty() ? name.trimmed() : parent + u'/' + name.trimmed();
+        EMailFolderPathJoin(EMailFolderPathSplit(parent) << name.trimmed());
     if (ListedFolder(path)) {
       refuse(seq, tr("No folder was created."),
              tr("A folder with this name is already there."));
@@ -2551,9 +2553,10 @@ void EMailImapWorker::RenameFolder(quint64 seq, const QString& path,
       refuse(seq, tr("The folder was not renamed."), locked);
       return;
     }
-    const auto slash = path.lastIndexOf(u'/');
-    const auto target =
-        slash < 0 ? name.trimmed() : path.left(slash + 1) + name.trimmed();
+    // The same parent, whose names may hold an escaped "/" or "%".
+    auto names = EMailFolderPathSplit(path);
+    if (!names.isEmpty()) names.removeLast();
+    const auto target = EMailFolderPathJoin(names << name.trimmed());
     if (target == path) {
       emit SignalFolderRenamed(seq, path, path);
       return;
@@ -2615,8 +2618,7 @@ void EMailImapWorker::DeleteFolder(quint64 seq, const QString& path) {
     // some servers refuse to delete a selected folder.
     forget_folder();
     RunCommand(connection, "EXAMINE \"INBOX\"");
-    auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
-        path.toStdString(), "/", vmime::charsets::UTF_8));
+    auto folder = impl_->store->getFolder(VmimeFolderPath(path));
     const auto status = folder->getStatus();
     folder.reset();
     if (!status) {

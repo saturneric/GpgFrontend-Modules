@@ -2429,7 +2429,7 @@ void EMailMailboxView::rename_folder(const QString& path) {
     return;
   }
   QStringList existing;
-  QString current = path.section(u'/', -1);
+  QString current = EMailFolderPathLeaf(path);
   QChar separator;
   for (const auto& folder : session_->Folders()) {
     existing.append(folder.path);
