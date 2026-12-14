@@ -529,17 +529,21 @@ Two simple rules:
 
    Use `USECDUP(...)` instead if it came from the secure (wiping) allocator.
 
-**One exception:** when you build a whole struct and hand it over
-(`GFModuleEvent`, `GFModuleEventParam`, `GFCommandExecuteContext`, ...), its
-`char*` fields must be allocated with `DUP(...)`, because the whole struct
-changes owner.
+**One exception:** the `params` list of an event answer
+(`GFModuleEventAnswer::params`) changes owner: the host frees the list and
+every string in it. Allocate its nodes and parameter names with `DUP(...)`
+and its values with `SECDUP(...)`, because a value may be a secret and the
+host frees values through the wiping allocator. Every other struct you pass
+is borrowed like any argument, `GFCommandExecuteContext` and `GFArchiveEntry`
+included: build it on the stack and keep owning it. A `GFModuleEvent` only
+ever comes from the host to you.
 
 | Macro         | Use it for                                                         |
 | ------------- | ------------------------------------------------------------------ |
 | `UDUP(p)`     | a `char*` the SDK returned: makes a `QString`, frees `p`            |
 | `USECDUP(p)`  | same, for a secret from the wiping allocator                       |
-| `DUP("x")`    | a `char*` field in a struct you hand over                          |
-| `SECDUP("x")` | same, for a secret                                                 |
+| `DUP("x")`    | a node or a name in an event answer's `params`                     |
+| `SECDUP("x")` | a value in an event answer's `params`                              |
 
 `UDUP` does not accept a `QString` or `QByteArray`. That is on purpose: you
 already own those, and freeing them through the SDK would corrupt memory.

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Key server sync: where it is offered.
 --
 -- The commands do the work and carry the titles; the search dialog and the

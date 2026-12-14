@@ -28,6 +28,8 @@
 
 #include "UpdateTab.h"
 
+#include <GFModuleTheme.h>
+
 #include "AppImageUpdate.h"
 #include "UpdateChecker.h"
 #include "UpdatePresentation.h"
@@ -43,9 +45,9 @@ constexpr auto kDownloadPage =
 QString g_installed_sha256;  // NOLINT(*-avoid-non-const-global-variables)
 
 /// The marks that are drawn rather than taken from the style: a tick, a
-/// dash, an empty circle. One set, crisp at any size, in the palette's own
+/// dash, an empty circle. One set, crisp at any size, in the page's own
 /// colours; the raster glyphs of some styles are neither.
-auto PaintedMark(DetailRow::Mark mark, int size, const QPalette& palette,
+auto PaintedMark(DetailRow::Mark mark, int size, const QWidget* widget,
                  qreal ratio) -> QPixmap {
   QPixmap pixmap(QSize(size, size) * ratio);
   pixmap.setDevicePixelRatio(ratio);
@@ -54,8 +56,8 @@ auto PaintedMark(DetailRow::Mark mark, int size, const QPalette& palette,
   painter.setRenderHint(QPainter::Antialiasing);
   const qreal s = size;
   const auto color = mark == DetailRow::Mark::kVerified
-                         ? palette.color(QPalette::Highlight)
-                         : palette.color(QPalette::PlaceholderText);
+                         ? widget->palette().color(QPalette::Highlight)
+                         : gf::ui::MutedColor(widget);
   painter.setPen(QPen(color, std::max(1.5, s / 9), Qt::SolidLine, Qt::RoundCap,
                       Qt::RoundJoin));
   switch (mark) {
@@ -82,7 +84,7 @@ auto ToneIcon(const QWidget* widget, UpdateTone tone) -> QIcon {
   const auto* style = widget->style();
   switch (tone) {
     case UpdateTone::kGood:
-      return {PaintedMark(DetailRow::Mark::kVerified, 64, widget->palette(),
+      return {PaintedMark(DetailRow::Mark::kVerified, 64, widget,
                           widget->devicePixelRatioF())};
     case UpdateTone::kUpdate: {
       // Good news, not a warning: the theme's update icon, else the
@@ -167,16 +169,18 @@ auto MarkLabel(DetailRow::Mark mark, QWidget* parent) -> QLabel* {
   if (mark == DetailRow::Mark::kFailed) {
     label->setPixmap(ToneIcon(parent, UpdateTone::kError).pixmap(size, size));
   } else if (mark != DetailRow::Mark::kNone) {
-    label->setPixmap(PaintedMark(mark, size, parent->palette(),
-                                 parent->devicePixelRatioF()));
+    label->setPixmap(
+        PaintedMark(mark, size, parent, parent->devicePixelRatioF()));
   }
   return label;
 }
 
 /// A details row's text: the title and its short result on one line, the
-/// facts under them, smaller, in the secondary colour.
+/// facts under them, smaller, in the secondary colour. The Host's muted
+/// colour, which is opaque: the palette's placeholder colour is translucent
+/// text, and the alpha it is muted by does not survive QColor::name().
 auto RowText(const DetailRow& row, const QWidget* widget) -> QString {
-  const auto muted = widget->palette().color(QPalette::PlaceholderText).name();
+  const auto muted = gf::ui::MutedColor(widget).name();
   auto text = row.title.toHtmlEscaped();
   if (!row.result.isEmpty()) {
     text += QStringLiteral("&nbsp;&nbsp;<span style=\"color:%1\">%2</span>")
@@ -264,7 +268,7 @@ UpdateTab::UpdateTab(QWidget* parent)
 
   // A beta the user did not ask for: the setting is in Settings > Updates.
   beta_hint_ = PlainLabel({}, this);
-  beta_hint_->setForegroundRole(QPalette::PlaceholderText);
+  gf::ui::SetLabelColor(beta_hint_, gf::ui::MutedColor(this));
   beta_hint_->hide();
 
   notes_ = new QTextBrowser(this);
@@ -631,7 +635,7 @@ void UpdateTab::fill_details(const UpdateView& view) {
   if (view.device_rows.isEmpty()) {
     auto* empty =
         PlainLabel(tr("The details appear after the next check."), details_);
-    empty->setForegroundRole(QPalette::PlaceholderText);
+    gf::ui::SetLabelColor(empty, gf::ui::MutedColor(this));
     details_layout_->addWidget(empty);
     return;
   }
@@ -656,10 +660,12 @@ void UpdateTab::fill_details(const UpdateView& view) {
 
 void UpdateTab::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
-  // The rows' secondary colour comes from the palette: a theme switch
-  // redraws them.
-  if (event->type() == QEvent::PaletteChange) {
+  // The secondary colour is taken once and set on each label: a theme
+  // switch, which a label with a palette of its own is not told of, sets it
+  // again and redraws the rows.
+  if (gf::ui::IsRestyle(event)) {
     fill_notes_palette();
+    gf::ui::SetLabelColor(beta_hint_, gf::ui::MutedColor(this));
     fill_details(view_);
   }
 }

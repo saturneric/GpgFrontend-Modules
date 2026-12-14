@@ -60,9 +60,15 @@ enum class CryptoError : uint32_t {
   kNO_PASSPHRASE = 177,
 };
 
+/// The code in @p error: GnuPG's errors carry their source in the high
+/// bits, which the codes above do not.
+constexpr auto CryptoErrorOf(uint32_t error) -> CryptoError {
+  return static_cast<CryptoError>(error & 0xFFFFU);
+}
+
 struct CryptoResult {
   bool ok = false;
-  uint32_t error = 0;  ///< gpg error code; see CryptoError
+  uint32_t error = 0;  ///< gpg error, source included; see CryptoErrorOf
   QString why;
   QByteArray data;
   /// For the Host's report: the result's capsule (empty when the operation

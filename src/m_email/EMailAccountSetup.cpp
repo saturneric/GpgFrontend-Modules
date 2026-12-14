@@ -347,6 +347,12 @@ auto MailAccountProblems(const MailAccountConfig& account,
   if (!account.imap.enabled && !account.smtp.enabled) {
     problems.append(MailAccountProblem::kNOTHING_ENABLED);
   }
+  // A user name means signing in, and the password is never sent over a link
+  // without TLS, loopback included: every send would be refused.
+  if (account.smtp.enabled && account.smtp.tls == MailTlsMode::kNONE &&
+      !account.smtp.username.trimmed().isEmpty()) {
+    problems.append(MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS);
+  }
 
   // Two accounts with the same address are indistinguishable in every list
   // that offers them, and the one that gets picked is whichever comes first.
@@ -368,6 +374,22 @@ auto MailPinCarriesOver(const QString& trusted_host, const QString& other_host,
   const auto host = trusted_host.trimmed();
   return !host.isEmpty() && other_pin.isEmpty() &&
          host.compare(other_host.trimmed(), Qt::CaseInsensitive) == 0;
+}
+
+auto MailServersToConfirm(const MailAccountConfig& account,
+                          const MailServerSuggestion& suggestion)
+    -> QStringList {
+  QStringList hosts;
+  const auto add = [&hosts](bool enabled, const QString& host,
+                            const MailServerChoice& choice) {
+    if (!enabled || choice.source != MailServerSource::kDNS_ELSEWHERE) return;
+    const auto used = host.trimmed();
+    if (used.compare(choice.host, Qt::CaseInsensitive) != 0) return;
+    if (!hosts.contains(used, Qt::CaseInsensitive)) hosts << used;
+  };
+  add(account.imap.enabled, account.imap.host, suggestion.imap);
+  add(account.smtp.enabled, account.smtp.host, suggestion.smtp);
+  return hosts;
 }
 
 auto MailSetupChecksPassed(const MailSetupState& state) -> bool {
@@ -397,9 +419,14 @@ auto MailSetupCanAdvance(MailSetupStep step, const MailSetupState& state)
              !has(MailAccountProblem::kBAD_ADDRESS) &&
              !has(MailAccountProblem::kDUPLICATE_ADDRESS);
     case MailSetupStep::kSERVERS:
+      // A server in another domain, from an unauthenticated DNS answer, is
+      // recognised by the user before the check sends it the password.
       return !has(MailAccountProblem::kRECEIVE_WITHOUT_SERVER) &&
              !has(MailAccountProblem::kSEND_WITHOUT_SERVER) &&
-             !has(MailAccountProblem::kNOTHING_ENABLED);
+             !has(MailAccountProblem::kNOTHING_ENABLED) &&
+             !has(MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS) &&
+             (state.servers_confirmed ||
+              MailServersToConfirm(state.account, state.suggestion).isEmpty());
     case MailSetupStep::kCHECK: {
       // Never while a test is still running: what it finds is what the review
       // step reports.

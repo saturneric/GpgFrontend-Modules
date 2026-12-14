@@ -538,6 +538,24 @@ Error: %2</translation>
         <source>The key server&apos;s reply was too large.</source>
         <translation>La respuesta del servidor de claves era demasiado grande.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="110"/>
+        <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
+        <translation>%1 tiene esta clave pública. Solo muestra las direcciones de correo de una clave cuando cada una se ha confirmado, así que aquí no se sabe si la clave se puede encontrar por sus direcciones.</translation>
+    </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 tiene esta clave pública, pero ninguna de sus direcciones de correo se ha confirmado allí, por lo que la clave no se puede encontrar por una dirección.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 tiene esta clave pública con %n dirección de correo confirmada, por la que se puede encontrar la clave.</numerusform>
+            <numerusform>%1 tiene esta clave pública con %n direcciones de correo confirmadas, por las que se puede encontrar la clave.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>
@@ -695,6 +713,16 @@ Error: %2</translation>
         <location filename="../SearchKeyDialog.cpp" line="375"/>
         <source>No GPG context is available.</source>
         <translation>No hay contexto GPG disponible.</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Dirección de servidor de claves insegura</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 usa HTTP sin cifrar, así que cualquiera en la red puede ver y cambiar lo que buscas. ¿Buscar de todos modos?</translation>
     </message>
 </context>
 </TS>

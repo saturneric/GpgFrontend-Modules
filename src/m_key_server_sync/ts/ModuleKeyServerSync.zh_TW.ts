@@ -537,6 +537,23 @@ Error: %2</source>
         <source>The key server&apos;s reply was too large.</source>
         <translation>金鑰伺服器的回覆過大。</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="110"/>
+        <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
+        <translation>%1 擁有此公鑰。它只在每個電子郵件地址都確認後才顯示金鑰中的地址，因此此處無法得知能否透過地址找到該金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 有此公開金鑰，但其電子郵件地址均未在該處確認，因此無法透過地址找到此金鑰。</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 有此公開金鑰，其中 %n 個電子郵件地址已確認，可透過這些地址找到此金鑰。</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>
@@ -694,6 +711,16 @@ Error: %2</source>
         <location filename="../SearchKeyDialog.ui" line="105"/>
         <source>Tips: double click to import the selected key.</source>
         <translation>提示：雙擊可匯入所選金鑰。</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>不安全的金鑰伺服器位址</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 使用未加密的 HTTP，網路上的任何人都能看到並更改你查詢的內容。仍要搜尋嗎？</translation>
     </message>
 </context>
 </TS>

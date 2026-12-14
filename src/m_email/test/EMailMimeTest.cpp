@@ -364,6 +364,100 @@ TEST(EMailMimeTest, NonAsciiAttachmentNameSurvives) {
   EXPECT_EQ(parsed.attachments[0].filename, name);
 }
 
+// Names as other mail programs write them: RFC 2231 in a legacy charset, and
+// an RFC 2047 word in a name= parameter.
+TEST(EMailMimeTest, AttachmentNamesInOtherCharsetsAreDecoded) {
+  const QByteArray eml =
+      "From: a@example.org\r\n"
+      "To: b@example.org\r\n"
+      "Subject: x\r\n"
+      "MIME-Version: 1.0\r\n"
+      "Content-Type: multipart/mixed; boundary=\"b\"\r\n"
+      "\r\n"
+      "--b\r\n"
+      "Content-Type: text/plain\r\n"
+      "\r\n"
+      "body\r\n"
+      "--b\r\n"
+      "Content-Type: application/pdf\r\n"
+      "Content-Disposition: attachment; "
+      "filename*=iso-8859-1''r%E9sum%E9.pdf\r\n"
+      "Content-Transfer-Encoding: base64\r\n"
+      "\r\n"
+      "eA==\r\n"
+      "--b\r\n"
+      "Content-Type: application/octet-stream; "
+      "name=\"=?gb2312?B?sai45i5kb2N4?=\"\r\n"
+      "Content-Disposition: attachment\r\n"
+      "Content-Transfer-Encoding: base64\r\n"
+      "\r\n"
+      "eA==\r\n"
+      "--b--\r\n";
+
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(CheckIfEMLMessage(eml, message));
+  EMailMetaData parsed;
+  ASSERT_EQ(ExtractParts(message, parsed), 0);
+  ASSERT_EQ(parsed.attachments.size(), 2);
+  EXPECT_EQ(parsed.attachments[0].filename, QString::fromUtf8("résumé.pdf"));
+  EXPECT_EQ(parsed.attachments[1].filename, QString::fromUtf8("报告.docx"));
+}
+
+// S/MIME signs with multipart/signed too. It is not OpenPGP: no signed region
+// is opened for it and the message is not offered for Verify, as its row in
+// the Mailbox already says.
+TEST(EMailMimeTest, AnSmimeSignatureIsNotTakenForOpenPGP) {
+  const auto signed_part = [](const QByteArray& protocol,
+                              const QByteArray& signature_type) {
+    return "Content-Type: multipart/signed; protocol=\"" + protocol +
+           "\"; micalg=sha-256; boundary=\"s\"\r\n"
+           "\r\n"
+           "--s\r\n"
+           "Content-Type: text/plain\r\n"
+           "\r\n"
+           "signed text\r\n"
+           "--s\r\n"
+           "Content-Type: " +
+           signature_type +
+           "\r\n"
+           "\r\n"
+           "c2ln\r\n"
+           "--s--\r\n";
+  };
+  const QByteArray head =
+      "From: a@example.org\r\nTo: b@example.org\r\nSubject: x\r\n"
+      "MIME-Version: 1.0\r\n";
+  const auto classify = [](const QByteArray& eml, int* regions_found) {
+    vmime::shared_ptr<vmime::message> message;
+    EXPECT_TRUE(CheckIfEMLMessage(eml, message));
+    EMailPart root;
+    QList<EMailSignatureRegion> regions;
+    EXPECT_EQ(ParseMimeTree(message, eml, root, regions), 0);
+    *regions_found = static_cast<int>(regions.size());
+    return ClassifyOpenPGPStructure(root, regions);
+  };
+
+  int regions = -1;
+  const auto smime =
+      signed_part("application/pkcs7-signature", "application/pkcs7-signature");
+  EXPECT_EQ(classify(head + smime, &regions), EMailSecurityState::kPLAIN);
+  EXPECT_EQ(regions, 0);
+
+  // Beside an attachment, the ordinary shape.
+  const QByteArray mixed =
+      head + "Content-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\n" +
+      smime + "--m\r\nContent-Type: text/plain\r\n\r\nmore\r\n--m--\r\n";
+  EXPECT_EQ(classify(mixed, &regions), EMailSecurityState::kPLAIN);
+  EXPECT_EQ(regions, 0);
+
+  // OpenPGP's, for contrast.
+  EXPECT_EQ(classify(head + signed_part("application/pgp-signature",
+                                        "application/pgp-signature"),
+                     &regions),
+            EMailSecurityState::kSIGNED);
+  EXPECT_EQ(regions, 1);
+}
+
 // --- attachment filenames are attacker-controlled ---------------------------
 //
 // Saving an attachment writes a file at a path derived from a string the
@@ -467,6 +561,38 @@ TEST(EMailMimeTest, SanitizerTruncatesButKeepsTheExtension) {
 
   EXPECT_LT(safe.size(), 255);
   EXPECT_TRUE(safe.endsWith(".pdf"));
+}
+
+// The filesystem's limit is 255 bytes, not 255 characters: 120 CJK
+// characters are 360 bytes, and the save failed.
+TEST(EMailMimeTest, SanitizerCapsTheNameInBytes) {
+  const auto safe =
+      SanitizeAttachmentFileName(QString(120, QChar(0x6587)) + ".pdf");
+
+  EXPECT_LE(safe.toUtf8().size(), 180);
+  EXPECT_TRUE(safe.endsWith(".pdf")) << safe.toStdString();
+  EXPECT_TRUE(safe.startsWith(QChar(0x6587)));
+}
+
+TEST(EMailMimeTest, SanitizerNeverSplitsACharacter) {
+  // U+1F600: two UTF-16 units, four bytes. After 175 'a' it no longer fits,
+  // and a cut by units kept its first half.
+  const auto emoji = QStringLiteral("\U0001F600");
+  const auto safe = SanitizeAttachmentFileName(QString(175, 'a') +
+                                               emoji.repeated(10) + ".txt");
+
+  EXPECT_LE(safe.toUtf8().size(), 180);
+  for (const auto ch : safe) {
+    EXPECT_FALSE(ch.isSurrogate()) << safe.toStdString();
+  }
+  EXPECT_FALSE(safe.toUtf8().contains('?')) << safe.toStdString();
+}
+
+TEST(EMailMimeTest, SanitizerCapsAnOverlongExtension) {
+  const auto safe = SanitizeAttachmentFileName("a." + QString(300, 'x'));
+
+  EXPECT_LE(safe.toUtf8().size(), 180);
+  EXPECT_TRUE(safe.startsWith("a.x")) << safe.toStdString();
 }
 
 TEST(EMailMimeTest, DuplicateNamesAreNumberedDeterministically) {
@@ -868,6 +994,25 @@ TEST(EMailMimeTest, APlaintextThatIsNotMimeIsShownAsText) {
       << shown.constData();
 }
 
+TEST(EMailMimeTest, APlaintextOpeningLikeAFieldIsShownWhole) {
+  const QByteArray outer =
+      "From: alice@example.org\r\n"
+      "Content-Type: multipart/encrypted; boundary=b\r\n\r\nx\r\n";
+
+  // A first line that reads as "Name: value", then a line that is not a
+  // field: a sentence, kept whole rather than cut to the last paragraph.
+  const QByteArray note = "Note: call me\nat 5pm\n\nThanks\n";
+  auto shown = DecryptedUnderEnvelope(outer, note);
+  EXPECT_TRUE(shown.endsWith("\r\n\r\n" + note)) << shown.constData();
+
+  // Every line a field, but none that says what the body is.
+  const QByteArray agenda = "Agenda: budget\nTime: 5pm\n\nSee you\n";
+  shown = DecryptedUnderEnvelope(outer, agenda);
+  EXPECT_TRUE(shown.endsWith("\r\n\r\n" + agenda)) << shown.constData();
+  EXPECT_TRUE(shown.contains("Content-Type: text/plain; charset=utf-8"))
+      << shown.constData();
+}
+
 // --- content that is not a message yet -------------------------------------
 //
 // The sign/encrypt handlers take a different path when the tab's content does
@@ -1259,6 +1404,15 @@ TEST(EMailMimeTest, OpenableRefusesExecutables) {
        {"invoice.exe", "setup.msi", "run.bat", "run.cmd", "script.ps1",
         "install.sh", "payload.scr", "shortcut.lnk", "macro.vbs", "app.jar",
         "tool.com", "lib.dll", "thing.app", "pkg.deb", "pkg.rpm"}) {
+    EXPECT_FALSE(IsSafeToOpenAttachment(AttachmentNamed(name))) << name;
+  }
+}
+
+TEST(EMailMimeTest, OpenableRefusesMacroCarryingOfficeFormats) {
+  // Written out with no Mark of the Web, these open in Office as the user's
+  // own files: one click from running the sender's VBA macros.
+  for (const auto* name : {"letter.doc", "sheet.xls", "slides.ppt",
+                           "letter.DOC", "letter.docm", "sheet.xlsm"}) {
     EXPECT_FALSE(IsSafeToOpenAttachment(AttachmentNamed(name))) << name;
   }
 }
@@ -1902,6 +2056,43 @@ TEST(EMailMimeTest, AReplyToAPlainMessageQuotesIt) {
   EXPECT_TRUE(eml.contains("<p1@example.org>")) << eml.constData();
 }
 
+// RFC 5322 allows several Reply-To addresses: the reply goes to each, named
+// or bare, not to one recipient made of all of them.
+TEST(EMailMimeTest, AReplyGoesToEveryReplyToAddress) {
+  for (const QByteArray reply_to :
+       {QByteArray("Alice <a@x.example>, Bob <b@y.example>"),
+        QByteArray("a@x.example, b@y.example")}) {
+    const QByteArray raw =
+        "From: Carol <carol@example.org>\r\n"
+        "Reply-To: " +
+        reply_to +
+        "\r\n"
+        "To: Me <me@example.org>\r\n"
+        "Subject: Plans\r\n"
+        "MIME-Version: 1.0\r\n"
+        "Content-Type: text/plain; charset=utf-8\r\n"
+        "\r\n"
+        "hi\r\n";
+
+    EMailMetaData source;
+    bool readable = false;
+    ASSERT_TRUE(ReadForReply(raw, source, readable));
+    ASSERT_EQ(source.reply_to.size(), 2) << reply_to.constData();
+
+    QByteArray eml;
+    QString subject;
+    ASSERT_EQ(BuildDerivedEML(source, EMailReplyMode::kREPLY,
+                              {"me@example.org"}, true, eml, subject),
+              0);
+    EMailMetaData reply;
+    bool reply_readable = false;
+    ASSERT_TRUE(ReadForReply(eml, reply, reply_readable));
+    ASSERT_EQ(reply.to.size(), 2) << eml.constData();
+    EXPECT_EQ(AddressOfUid(reply.to[0]), QString("a@x.example"));
+    EXPECT_EQ(AddressOfUid(reply.to[1]), QString("b@y.example"));
+  }
+}
+
 TEST(EMailMimeTest, AReplyToAnEncryptedMessageQuotesNothing) {
   const QByteArray raw =
       "From: Alice <alice@example.org>\r\n"
@@ -2058,6 +2249,24 @@ TEST(EMailMimeTest, MessageIdListsAreReadInOrderWithoutRepeats) {
   EXPECT_TRUE(ParseMessageIdList("").isEmpty());
 }
 
+// A name holding '/' or '%' comes back as one name; a path written before
+// the escape, without "%25" or "%2F", reads as it did.
+TEST(EMailMimeTest, AFolderPathKeepsEveryNameWhole) {
+  const QStringList names{QStringLiteral("INBOX"), QStringLiteral("a/b"),
+                          QStringLiteral("50%"), QStringLiteral("%2F")};
+  const auto path = EMailFolderPathJoin(names);
+  EXPECT_EQ(path, QStringLiteral("INBOX/a%2Fb/50%25/%252F"));
+  EXPECT_EQ(EMailFolderPathSplit(path), names);
+  EXPECT_EQ(EMailFolderPathLeaf(path), QStringLiteral("%2F"));
+
+  EXPECT_EQ(EMailFolderPathSplit(QStringLiteral("Work/Projects/100%")),
+            (QStringList{QStringLiteral("Work"), QStringLiteral("Projects"),
+                         QStringLiteral("100%")}));
+  EXPECT_EQ(EMailFolderPathSplit(QStringLiteral("a%2fb")),
+            QStringList{QStringLiteral("a/b")});
+  EXPECT_EQ(EMailFolderPathLeaf(QString{}), QString{});
+}
+
 // The protocol parameter is mandatory, but a multipart/encrypted message that
 // lacks it is still worth offering to decrypt; the marker is only a hint.
 TEST(EMailMimeTest, AnEncryptedTypeWithoutAProtocolIsStillMarked) {
@@ -2127,6 +2336,145 @@ TEST(EMailMimeTest, OnlyTheSendersOneAutocryptKeyIsOffered) {
   twice.append(
       QPair<QString, QString>{"Autocrypt", "addr=alice@x.org; keydata=BAUG"});
   EXPECT_FALSE(FindAutocryptKey(twice, "alice@x.org").has_value());
+}
+
+namespace {
+
+/// One packet as the Host's inspector frames it: tag, wire octets and the
+/// length of their header.
+auto InspectedPacket(int tag, const QByteArray& wire, int header_length)
+    -> QJsonObject {
+  return {{"tag", tag},
+          {"headerLength", header_length},
+          {"bodyLength", wire.size() - header_length},
+          {"raw", QString::fromLatin1(wire.toHex())},
+          {"rawTruncated", false},
+          {"error", QJsonValue::Null}};
+}
+
+/// A User ID packet holding @p uid.
+auto UidPacket(const QByteArray& uid) -> QJsonObject {
+  QByteArray wire;
+  wire.append(static_cast<char>(0xCD));
+  wire.append(static_cast<char>(uid.size()));
+  wire.append(uid);
+  return InspectedPacket(13, wire, 2);
+}
+
+/// The primary key of the sample version 4 key of RFC 9580, appendix A.
+auto V4KeyPacket() -> QJsonObject {
+  return InspectedPacket(
+      6,
+      QByteArray::fromHex("c6330453f35f0b16092b06010401da470f010107403f098994bd"
+                          "d916ed4053197934e4a87c80733a1280d62f8010992e43ee3b24"
+                          "06"),
+      2);
+}
+
+/// The primary key of the sample version 6 certificate of RFC 9580.
+auto V6KeyPacket() -> QJsonObject {
+  return InspectedPacket(
+      6,
+      QByteArray::fromHex("c62a0663877fe31b00000020f94da7bb48d60a61e567706a6587"
+                          "d0331999bb9d891a08242ead84543df895a3"),
+      2);
+}
+
+auto Inspected(const QList<QJsonObject>& packets) -> QJsonObject {
+  QJsonArray array;
+  for (const auto& packet : packets) array.append(packet);
+  return {{"format", "binary"},
+          {"errors", QJsonArray{}},
+          {"blocks", QJsonArray{QJsonObject{{"kind", "certificate"},
+                                            {"offset", 0},
+                                            {"error", QJsonValue::Null},
+                                            {"packets", array}}}}};
+}
+
+constexpr auto kV4Fingerprint = "C959BDBAFA32A2F89A153B678CFDE12197965A9A";
+
+}  // namespace
+
+// One certificate whose User IDs all name the sender: offered, and imported
+// by its fingerprint alone.
+TEST(EMailMimeTest, TheSendersOwnAutocryptCertificateIsFound) {
+  const auto signature = InspectedPacket(2, QByteArray::fromHex("c2020000"), 2);
+  EXPECT_EQ(AutocryptCertificate(
+                Inspected({V4KeyPacket(), UidPacket("Alice <alice@x.org>"),
+                           signature, UidPacket("alice@x.org"), signature}),
+                "Alice@x.org"),
+            QString(kV4Fingerprint));
+  EXPECT_EQ(AutocryptCertificate(
+                Inspected({V6KeyPacket(), UidPacket("<alice@x.org>")}),
+                "alice@x.org"),
+            QString("CB186C4F0609A697E4D52DFA6C722B0C1F1E27C18A56708F6525EC2"
+                    "7BAD9ACC9"));
+}
+
+// What a forged header could carry beside the sender's key is not imported
+// with it: the whole offer is withdrawn.
+TEST(EMailMimeTest, AnAutocryptKeyForAnyoneElseIsNotOffered) {
+  const auto alice = UidPacket("Alice <alice@x.org>");
+  // Another address, alone or beside the sender's.
+  EXPECT_TRUE(AutocryptCertificate(
+                  Inspected({V4KeyPacket(), UidPacket("Bank <bank@y.org>")}),
+                  "alice@x.org")
+                  .isEmpty());
+  EXPECT_TRUE(AutocryptCertificate(Inspected({V4KeyPacket(), alice,
+                                              UidPacket("Boss <boss@z.org>")}),
+                                   "alice@x.org")
+                  .isEmpty());
+  // A second certificate.
+  EXPECT_TRUE(AutocryptCertificate(
+                  Inspected({V4KeyPacket(), alice, V6KeyPacket(), alice}),
+                  "alice@x.org")
+                  .isEmpty());
+  // No User ID, or not starting with a primary key.
+  EXPECT_TRUE(AutocryptCertificate(Inspected({V4KeyPacket()}), "alice@x.org")
+                  .isEmpty());
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({alice, V4KeyPacket()}), "alice@x.org")
+          .isEmpty());
+  // Anything secret.
+  auto secret = V4KeyPacket();
+  secret.insert("tag", 5);
+  EXPECT_TRUE(AutocryptCertificate(Inspected({secret, alice}), "alice@x.org")
+                  .isEmpty());
+  // Framing the inspector could not finish, or cut short.
+  auto cut = V4KeyPacket();
+  cut.insert("rawTruncated", true);
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({cut, alice}), "alice@x.org").isEmpty());
+  auto broken = Inspected({V4KeyPacket(), alice});
+  broken.insert("errors", QJsonArray{"trailing bytes"});
+  EXPECT_TRUE(AutocryptCertificate(broken, "alice@x.org").isEmpty());
+  auto armored = Inspected({V4KeyPacket(), alice});
+  armored.insert("format", "armored");
+  EXPECT_TRUE(AutocryptCertificate(armored, "alice@x.org").isEmpty());
+  // No address to match.
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({V4KeyPacket(), alice}), "").isEmpty());
+  // Another key version.
+  auto v5 = InspectedPacket(6, QByteArray::fromHex("c606050000000016"), 2);
+  EXPECT_TRUE(
+      AutocryptCertificate(Inspected({v5, alice}), "alice@x.org").isEmpty());
+}
+
+// The Host's filtered import reads armor; the keydata is binary. The
+// checksum is the one GnuPG computes for these octets.
+TEST(EMailMimeTest, AutocryptKeydataIsArmoredForImport) {
+  const auto keydata = QByteArray::fromBase64(
+      "xjMEU/"
+      "NfCxYJKwYBBAHaRw8BAQdAPwmJlL3ZFu1AUxl5NOSofIBzOhKA1i+AEJkuQ+47JAY=");
+  EXPECT_EQ(
+      AutocryptArmored(keydata),
+      QByteArray("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"
+                 "\n"
+                 "xjMEU/NfCxYJKwYBBAHaRw8BAQdAPwmJlL3ZFu1AUxl5NOSofIBzOhKA1i+"
+                 "AEJku\n"
+                 "Q+47JAY=\n"
+                 "=zD4a\n"
+                 "-----END PGP PUBLIC KEY BLOCK-----\n"));
 }
 
 // --- a part fetched on its own ----------------------------------------------

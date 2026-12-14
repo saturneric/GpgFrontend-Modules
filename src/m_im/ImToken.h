@@ -31,6 +31,7 @@
 #include <QByteArray>
 #include <QString>
 #include <cstddef>
+#include <cstdint>
 
 /**
  * @file ImToken.h
@@ -93,6 +94,18 @@ auto Encode(const QByteArray& pgp_message, const QString& phrase) -> QString;
 auto Decode(const QString& text, const QString& phrase) -> DecodeResult;
 
 /// The current container format version (the inner tag's version).
+/**
+ * @brief Wipes and forgets every book derived so far, so a phrase that is no
+ *        longer in use leaves no book behind; the next token derives its
+ *        book again. A book still held by a call under way is wiped by it.
+ */
+void ForgetBooks();
+
+/**
+ * @brief How many derived books are kept for reuse; for tests.
+ */
+auto RememberedBookCount() -> int;
+
 auto FormatVersion() -> int;
 
 /**
@@ -141,9 +154,34 @@ auto CurrentKdfCost() -> KdfCost;
  */
 void SetKdfCostForTesting(KdfCost cost);
 
+/**
+ * @brief A token whose frame says @p version, @p type and @p declared_len
+ * over @p payload, whitened with the book @p phrase names. **Tests only.**
+ *
+ * The default book is public, so anyone can build such frames; this lets a
+ * test feed Decode() the ones Encode() never writes. Empty when @p payload
+ * is larger than MaxPayloadBytes().
+ */
+auto EncodeFrameForTesting(const QByteArray& payload, const QString& phrase,
+                           uint8_t version, uint8_t type, quint32 declared_len)
+    -> QString;
+
 /// Make every phrase's Argon2id fail (as out of memory), or stop. **Tests
 /// only.** Encode() and Decode() then refuse a phrase; never the default book
 /// in its place.
 void FailBookDerivationForTesting(bool fail);
+
+/**
+ * @brief Where the token code reports a failure.
+ *
+ * This code is free of any SDK symbol so it can be linked into a plain test
+ * binary, so the module's logger is handed in instead: the module points the
+ * sink at it on activation, and the tests leave the default, which drops the
+ * message. Sizes and reasons only, never a phrase or message content.
+ */
+using LogFn = void (*)(const QString&);
+
+/// Points the sink at @p fn. Passing nullptr restores the default.
+void SetLogSink(LogFn fn);
 
 }  // namespace ImToken

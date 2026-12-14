@@ -28,6 +28,10 @@
 
 #include <gtest/gtest.h>
 
+#include <QElapsedTimer>
+#include <QTimer>
+#include <ctime>
+
 #include "NotePersistence.h"
 
 using namespace gf::notes;
@@ -80,6 +84,34 @@ TEST(NotePersistenceTest, JobsRunInTheOrderAsked) {
   EXPECT_EQ(h.Last().kind, JobKind::kSAVE);
   h.Finish();
   EXPECT_EQ(h.Last().kind, JobKind::kSAVE_PLAIN);
+}
+
+TEST(NotePersistenceTest, AnEncryptRunningIsNotASaveInFlight) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.p.Revise(h.Snap(1), "r1");
+  EXPECT_TRUE(h.p.Busy());
+  EXPECT_TRUE(h.p.RevisionPending());
+  EXPECT_FALSE(h.p.SaveInFlight()) << "a Save asked now must not be dropped";
+
+  // Asked while the Encrypt runs: queued behind it, and writes what it made.
+  h.p.Save("dest");
+  EXPECT_TRUE(h.p.SaveInFlight());
+  h.Finish();  // the revision
+  EXPECT_FALSE(h.p.RevisionPending());
+  ASSERT_EQ(h.Last().kind, JobKind::kSAVE);
+  EXPECT_EQ(h.Last().source, u"r1"_s);
+  h.Finish();
+  EXPECT_FALSE(h.p.SaveInFlight());
+  EXPECT_TRUE(h.p.IsClean());
+}
+
+TEST(NotePersistenceTest, APlainSaveQueuedIsASaveInFlight) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.p.Revise(h.Snap(1), "r1");
+  h.p.SavePlain(h.Snap(1), "a.textpack");
+  EXPECT_TRUE(h.p.SaveInFlight()) << "queued counts as well as running";
 }
 
 TEST(NotePersistenceTest, AFailedSaveChangesNothing) {
@@ -298,4 +330,25 @@ TEST(NotePersistenceTest, ALostEditorKeepsASavedFileNewerThanTheSnapshot) {
   h.p.Lost(2);
   EXPECT_FALSE(h.p.HasUnsavedWork()) << "the file holds more than the snapshot";
   EXPECT_EQ(h.p.EditGen(), 4U);
+}
+
+TEST(NotePersistenceTest, WaitingSleepsUntilTheWorkIsDone) {
+  bool done = false;
+  QTimer::singleShot(300, [&done] { done = true; });
+  QElapsedTimer wall;
+  wall.start();
+  const auto cpu_before = std::clock();
+  WaitUntil([&done] { return done; }, 5000);
+  const auto cpu_ms = (std::clock() - cpu_before) * 1000 / CLOCKS_PER_SEC;
+  EXPECT_TRUE(done);
+  EXPECT_GE(wall.elapsed(), 250);
+  EXPECT_LT(cpu_ms, wall.elapsed() / 2) << "it spun instead of sleeping";
+}
+
+TEST(NotePersistenceTest, WaitingGivesUpAtTheLimit) {
+  QElapsedTimer wall;
+  wall.start();
+  WaitUntil([] { return false; }, 300);
+  EXPECT_GE(wall.elapsed(), 300);
+  EXPECT_LT(wall.elapsed(), 2000);
 }

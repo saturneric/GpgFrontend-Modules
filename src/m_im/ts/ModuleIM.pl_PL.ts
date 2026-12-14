@@ -284,5 +284,10 @@ Aby to uzyskać, ustaw frazę i przekaż ją prywatnie osobie, do której piszes
         <source>Could not be calculated</source>
         <translation>Nie udało się obliczyć</translation>
     </message>
+    <message>
+        <location filename="../ImModule.cpp" line="242"/>
+        <source>The message could not be encrypted.</source>
+        <translation>Nie można zaszyfrować wiadomości.</translation>
+    </message>
 </context>
 </TS>

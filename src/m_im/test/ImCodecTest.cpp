@@ -130,3 +130,15 @@ TEST(ImCodecTest, PhraseBlobRoundTripsIncludingEmpty) {
   EXPECT_EQ(ImCodec::DecodePhraseBlob(QByteArray("\x01") + "legacy"),
             "legacy");
 }
+
+// A phrase stored before phrases were generated can hold spaces. Typing in
+// the page, or pasting it, took them out and silently changed the book.
+TEST(ImCodecTest, CleaningAPhraseKeepsItsSpaces) {
+  const auto stored =
+      ImCodec::DecodePhraseBlob(QByteArray("\x01") + "legacy phrase");
+  EXPECT_EQ(ImCodec::CleanPhrase(stored), stored);
+  // What a chat app's wrapping adds comes out.
+  EXPECT_EQ(ImCodec::CleanPhrase("abc\ndef\r\nghi\tjkl"), "abcdefghijkl");
+  EXPECT_EQ(ImCodec::CleanPhrase(QString("abc") + QChar(0x2028) + "def"),
+            "abcdef");
+}

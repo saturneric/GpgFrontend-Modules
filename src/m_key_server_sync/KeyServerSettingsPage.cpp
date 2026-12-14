@@ -34,6 +34,7 @@
 #include <QUrl>
 
 #include "GFModule.h"
+#include "KeyServerBatchLogic.h"
 
 //
 #include "ui_KeyServerSettingsPage.h"
@@ -51,7 +52,7 @@ constexpr int kColumnCount = 6;
 }  // namespace
 
 KeyServerSettingsPage::KeyServerSettingsPage(QWidget* parent)
-    : QWidget(parent), ui_(SdkCreateSharedObject<Ui_KeyServerSettingsPage>()) {
+    : QWidget(parent), ui_(std::make_shared<Ui_KeyServerSettingsPage>()) {
   ui_->setupUi(this);
 
   ui_->keyServerListGroupBox->setTitle(tr("Key Server List"));
@@ -149,13 +150,10 @@ auto KeyServerSettingsPage::selected_row() const -> int {
 }
 
 void KeyServerSettingsPage::slot_add() {
-  auto url = ui_->addKeyServerEdit->text().trimmed();
+  // A bare host is https, hkps:// the https it stands for.
+  const auto url =
+      KeyServerBatchLogic::NormaliseServerUrl(ui_->addKeyServerEdit->text());
   if (url.isEmpty()) return;
-
-  // Someone typing a bare hostname means https, and silently guessing http
-  // would downgrade them without asking.
-  if (!url.contains("://")) url.prepend("https://");
-  while (url.endsWith('/')) url.chop(1);
 
   const QUrl parsed(url);
   if (!parsed.isValid() || parsed.host().isEmpty()) {
@@ -175,7 +173,7 @@ void KeyServerSettingsPage::slot_add() {
     return;
   }
 
-  if (parsed.scheme() == "http") {
+  if (KeyServerBatchLogic::IsPlainHttpServer(url)) {
     const auto answer = QMessageBox::warning(
         this, tr("Insecure Key Server Address"),
         tr("%1 uses plain HTTP, so anyone on the network can see and change "

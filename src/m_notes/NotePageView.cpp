@@ -108,20 +108,29 @@ struct Payload {
   ProtectionConfig config;
   QString bundle;
   int channel = 0;
+
+  Payload() = default;
+  Payload(const Payload&) = default;
+  Payload(Payload&&) = default;
+  auto operator=(const Payload&) -> Payload& = default;
+  auto operator=(Payload&&) -> Payload& = default;
+  // The snapshot is the note in the clear. What only it still holds is
+  // overwritten when it goes; what the tab shares with it, the tab wipes.
+  ~Payload() {
+    gf::sdk::WipeIfDetached(note.markdown);
+    // Walked only when the container is this payload's alone: walking a
+    // shared one would copy it first, and wipe nothing.
+    if (note.assets.isDetached()) {
+      for (auto& a : note.assets) gf::sdk::WipeIfDetached(a);
+    }
+    if (note.preserved.isDetached()) {
+      for (auto& e : note.preserved) gf::sdk::WipeIfDetached(e.data);
+    }
+  }
 };
 
-// Overwrites the bytes only when this is their last reference: on a shared
-// buffer fill() would zero a fresh copy and leave the original to be freed
-// with the plaintext in it. A shared buffer is just released; whoever still
-// holds it is the one to wipe it.
-template <typename Bytes>
-void Wipe(Bytes& bytes) {
-  if (bytes.isDetached()) bytes.fill({});
-  bytes.clear();
-}
-
 auto DecryptFailure(uint32_t error) -> QString {
-  switch (static_cast<CryptoError>(error)) {
+  switch (CryptoErrorOf(error)) {
     case CryptoError::kBAD_PASSPHRASE:
       return GTrC::tr("That passphrase does not open this note.");
     case CryptoError::kNO_SECKEY:
@@ -169,6 +178,7 @@ NotePageView::~NotePageView() {
   // Nothing in flight may finish into a page that is gone, nor ask the user
   // anything about a view that is going.
   closing_ = true;
+  if (tick_ != nullptr) tick_->stop();
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
   // Revisions belong to this tab; what was saved is a copy.
@@ -190,11 +200,12 @@ auto DisplayName(const QString& path) -> QString {
   return name;
 }
 
-/// "0x1D70 14AD 87F5 A975", easier to compare by eye than one run.
+/// "1D70 14AD 87F5 A975", easier to compare by eye than one run. A
+/// fingerprint is shortened to its key ID first.
 auto GroupedId(const QString& id) -> QString {
-  const auto tail = id.right(16).toUpper();
+  const auto key_id = gf::sdk::KeyIdOfFingerprint(id).toUpper();
   QStringList parts;
-  for (int i = 0; i < tail.size(); i += 4) parts << tail.mid(i, 4);
+  for (int i = 0; i < key_id.size(); i += 4) parts << key_id.mid(i, 4);
   return parts.join(u' ');
 }
 
@@ -261,8 +272,8 @@ void NotePageView::build_ui() {
 
   // Open: a slim header and the editor page. On the left, whether the note
   // is saved; on the right, the status button: whether the note is
-  // encrypted, and for whom, with a menu that says what that means and what
-  // to do next. Anything else worth saying goes there too.
+  // encrypted, and for whom, with a menu of who can read it. Anything else
+  // worth saying goes there too.
   auto* open = new QWidget();
   auto* o = new QVBoxLayout(open);
   o->setContentsMargins(0, 0, 0, 0);
@@ -339,7 +350,7 @@ void NotePageView::show_encrypted(const QString& status) {
   const QFileInfo info(path_);
   encrypted_title_->setText(DisplayName(path_));
   encrypted_facts_->setText(QStringList{
-      GTrC::tr("Encrypted note"), QLocale().formattedDataSize(info.size()),
+      GTrC::tr("Encrypted note"), gf::sdk::HumanSize(info.size()),
       GTrC::tr("modified %1")
           .arg(QLocale().toString(info.lastModified(), QLocale::ShortFormat))}
                                 .join(u"  \u00B7  "_s));
@@ -540,31 +551,20 @@ void NotePageView::refresh_strip() {
   status_button_->setToolTip(u"<qt>%1<br><br>%2</qt>"_s.arg(
       text.toHtmlEscaped(), hint.toHtmlEscaped().replace(u"\n"_s, u"<br>"_s)));
   status_button_->setIcon(QIcon(icon));
+  // Nothing to look up about a note that is not encrypted: then the button
+  // is only a label.
+  status_button_->setMenu(revision.exists ? status_menu_ : nullptr);
   auto pal = status_button_->palette();
   pal.setColor(QPalette::ButtonText, colour);
   status_button_->setPalette(pal);
 }
 
 void NotePageView::rebuild_status_menu() {
-  // Actions only, as the e-mail view's menu: what the state means is the
-  // button's tooltip.
+  // What can be looked up about the state, as the e-mail view's menu: what
+  // it means is the button's tooltip, and Encrypt and Decrypt are the
+  // Host's, in the Operations menu and the toolbar, which act on this tab.
   status_menu_->clear();
   const auto revision = persistence_.Revision();
-  const bool outdated = revision.exists && !persistence_.RevisionCurrent();
-  const bool selection_changed = revision.exists && checked_.has_value() &&
-                                 !(*checked_ == revision.readers);
-
-  QString encrypt_text = GTrC::tr("Encrypt...");
-  if (outdated) {
-    encrypt_text = GTrC::tr("Update Encryption");
-  } else if (selection_changed) {
-    encrypt_text = GTrC::tr("Encrypt for the Checked Keys");
-  } else if (revision.exists) {
-    encrypt_text = GTrC::tr("Encrypt Again");
-  }
-  auto* encrypt_action = status_menu_->addAction(encrypt_text);
-  encrypt_action->setEnabled(!encrypting_);
-  connect(encrypt_action, &QAction::triggered, this, [this] { encrypt(); });
   if (!revision.exists) return;
 
   // Who can read the encrypted version: the snapshot's readers, not what
@@ -577,12 +577,6 @@ void NotePageView::rebuild_status_menu() {
     connect(readers->addAction(GTrC::tr("Check These Keys in the Key ToolBox")),
             &QAction::triggered, this, [this] { restore_checked_keys(); });
   }
-  status_menu_->addSeparator();
-  auto* remove = status_menu_->addAction(GTrC::tr("Remove Encryption"));
-  remove->setToolTip(GTrC::tr(
-      "Remove encryption from this note. Keep the current text and save as "
-      ".textpack."));
-  connect(remove, &QAction::triggered, this, [this] { remove_encryption(); });
 }
 
 void NotePageView::notice(const QString& text, bool warning, bool sticky,
@@ -627,46 +621,45 @@ void NotePageView::post_ui() {
   };
   // The page's words, in the application's language.
   static const std::array<std::pair<const char*, const char*>, 39> kWords = {{
-      {"formatting", QT_TRANSLATE_NOOP("ModuleNotes", "Formatting")},
-      {"paragraph", QT_TRANSLATE_NOOP("ModuleNotes", "Normal text")},
-      {"heading1", QT_TRANSLATE_NOOP("ModuleNotes", "Heading 1")},
-      {"heading2", QT_TRANSLATE_NOOP("ModuleNotes", "Heading 2")},
-      {"heading3", QT_TRANSLATE_NOOP("ModuleNotes", "Heading 3")},
-      {"heading4", QT_TRANSLATE_NOOP("ModuleNotes", "Heading 4")},
-      {"heading5", QT_TRANSLATE_NOOP("ModuleNotes", "Heading 5")},
-      {"heading6", QT_TRANSLATE_NOOP("ModuleNotes", "Heading 6")},
-      {"textStyle", QT_TRANSLATE_NOOP("ModuleNotes", "Text style")},
-      {"bold", QT_TRANSLATE_NOOP("ModuleNotes", "Bold")},
-      {"italic", QT_TRANSLATE_NOOP("ModuleNotes", "Italic")},
-      {"strike", QT_TRANSLATE_NOOP("ModuleNotes", "Strikethrough")},
-      {"code", QT_TRANSLATE_NOOP("ModuleNotes", "Inline code")},
-      {"link", QT_TRANSLATE_NOOP("ModuleNotes", "Link")},
-      {"bulletList", QT_TRANSLATE_NOOP("ModuleNotes", "Bulleted list")},
-      {"orderedList", QT_TRANSLATE_NOOP("ModuleNotes", "Numbered list")},
-      {"taskList", QT_TRANSLATE_NOOP("ModuleNotes", "Checklist")},
-      {"quote", QT_TRANSLATE_NOOP("ModuleNotes", "Quote")},
-      {"codeBlock", QT_TRANSLATE_NOOP("ModuleNotes", "Code block")},
-      {"rule", QT_TRANSLATE_NOOP("ModuleNotes", "Divider")},
-      {"table", QT_TRANSLATE_NOOP("ModuleNotes", "Table")},
-      {"rowAdd", QT_TRANSLATE_NOOP("ModuleNotes", "Add row below")},
-      {"colAdd", QT_TRANSLATE_NOOP("ModuleNotes", "Add column to the right")},
-      {"rowDelete", QT_TRANSLATE_NOOP("ModuleNotes", "Delete row")},
-      {"colDelete", QT_TRANSLATE_NOOP("ModuleNotes", "Delete column")},
-      {"tableDelete", QT_TRANSLATE_NOOP("ModuleNotes", "Delete table")},
-      {"undo", QT_TRANSLATE_NOOP("ModuleNotes", "Undo")},
-      {"redo", QT_TRANSLATE_NOOP("ModuleNotes", "Redo")},
-      {"find", QT_TRANSLATE_NOOP("ModuleNotes", "Find")},
-      {"more", QT_TRANSLATE_NOOP("ModuleNotes", "More")},
-      {"findPlaceholder", QT_TRANSLATE_NOOP("ModuleNotes", "Find in note")},
-      {"noResults", QT_TRANSLATE_NOOP("ModuleNotes", "No results")},
-      {"previous", QT_TRANSLATE_NOOP("ModuleNotes", "Previous")},
-      {"next", QT_TRANSLATE_NOOP("ModuleNotes", "Next")},
-      {"close", QT_TRANSLATE_NOOP("ModuleNotes", "Close")},
-      {"linkPlaceholder",
-       QT_TRANSLATE_NOOP("ModuleNotes", "Paste or type a web address")},
-      {"apply", QT_TRANSLATE_NOOP("ModuleNotes", "Apply")},
-      {"removeLink", QT_TRANSLATE_NOOP("ModuleNotes", "Remove link")},
-      {"placeholder", QT_TRANSLATE_NOOP("ModuleNotes", "Start writing...")},
+      {"formatting", GTrC::Noop("Formatting")},
+      {"paragraph", GTrC::Noop("Normal text")},
+      {"heading1", GTrC::Noop("Heading 1")},
+      {"heading2", GTrC::Noop("Heading 2")},
+      {"heading3", GTrC::Noop("Heading 3")},
+      {"heading4", GTrC::Noop("Heading 4")},
+      {"heading5", GTrC::Noop("Heading 5")},
+      {"heading6", GTrC::Noop("Heading 6")},
+      {"textStyle", GTrC::Noop("Text style")},
+      {"bold", GTrC::Noop("Bold")},
+      {"italic", GTrC::Noop("Italic")},
+      {"strike", GTrC::Noop("Strikethrough")},
+      {"code", GTrC::Noop("Inline code")},
+      {"link", GTrC::Noop("Link")},
+      {"bulletList", GTrC::Noop("Bulleted list")},
+      {"orderedList", GTrC::Noop("Numbered list")},
+      {"taskList", GTrC::Noop("Checklist")},
+      {"quote", GTrC::Noop("Quote")},
+      {"codeBlock", GTrC::Noop("Code block")},
+      {"rule", GTrC::Noop("Divider")},
+      {"table", GTrC::Noop("Table")},
+      {"rowAdd", GTrC::Noop("Add row below")},
+      {"colAdd", GTrC::Noop("Add column to the right")},
+      {"rowDelete", GTrC::Noop("Delete row")},
+      {"colDelete", GTrC::Noop("Delete column")},
+      {"tableDelete", GTrC::Noop("Delete table")},
+      {"undo", GTrC::Noop("Undo")},
+      {"redo", GTrC::Noop("Redo")},
+      {"find", GTrC::Noop("Find")},
+      {"more", GTrC::Noop("More")},
+      {"findPlaceholder", GTrC::Noop("Find in note")},
+      {"noResults", GTrC::Noop("No results")},
+      {"previous", GTrC::Noop("Previous")},
+      {"next", GTrC::Noop("Next")},
+      {"close", GTrC::Noop("Close")},
+      {"linkPlaceholder", GTrC::Noop("Paste or type a web address")},
+      {"apply", GTrC::Noop("Apply")},
+      {"removeLink", GTrC::Noop("Remove link")},
+      {"placeholder", GTrC::Noop("Start writing...")},
   }};
   QJsonObject strings;
   for (const auto& [key, text] : kWords) {
@@ -735,7 +728,8 @@ void NotePageView::decrypt_file() {
         [self, result = std::move(result)]() mutable {
           // On every way out: a tab closed before the worker returned left
           // the decrypted note to be freed as it was.
-          const auto wipe = qScopeGuard([&result]() { Wipe(result.data); });
+          const auto wipe = qScopeGuard(
+              [&result]() { gf::sdk::WipeIfDetached(result.data); });
           if (self.isNull()) return;
           --self->jobs_in_flight_;
           // The tab is closing: nothing is opened into it any more.
@@ -747,7 +741,7 @@ void NotePageView::decrypt_file() {
             return;
           }
           const auto why = self->opened(result.data);
-          Wipe(result.data);
+          gf::sdk::WipeIfDetached(result.data);
           // Decrypted, and opened in this tab -- or not a note after all.
           self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result,
                               why.isEmpty() ? GF_DOCUMENT_OUTPUT_APPLIED
@@ -787,7 +781,13 @@ void NotePageView::report_crypto(int operation, const CryptoResult& result,
 
 auto NotePageView::opened(const QByteArray& zip) -> QString {
   QString why;
-  const auto entries = ZipRead(zip, Budgets{}, &why);
+  auto entries = ZipRead(zip, Budgets{}, &why);
+  // The unpacked note: what the opened note shares stays with it, the rest
+  // (info.json as it was read, say) is overwritten on every way out.
+  const auto wipe = qScopeGuard([&entries]() {
+    if (!entries.has_value()) return;
+    for (auto& e : *entries) gf::sdk::WipeIfDetached(e.data);
+  });
   const auto note = entries.has_value() ? ReadPack(*entries, Budgets{}, &why)
                                         : std::optional<Note>{};
   if (!note.has_value()) {
@@ -832,8 +832,8 @@ void NotePageView::open_note(const Note& note, bool unsaved) {
   } else {
     persistence_.Opened(0, plain_);
   }
-  Wipe(file_);
-  Wipe(last_markdown_);
+  gf::sdk::WipeIfDetached(file_);
+  gf::sdk::WipeIfDetached(last_markdown_);
   have_last_markdown_ = false;
   start_editor();
 }
@@ -925,9 +925,14 @@ void NotePageView::on_ready() {
   post_ui();
   // A restarted page gets back what it last handed over, not the file: even
   // when that was empty, the user having deleted everything.
-  const auto body = have_last_markdown_ ? last_markdown_
-                                        : QString::fromUtf8(note_.markdown.mid(
-                                              front_matter_.toUtf8().size()));
+  // Read through a view: a slice of the note would be one more copy of it.
+  const auto body =
+      have_last_markdown_
+          ? last_markdown_
+          : QString::fromUtf8(
+                QByteArrayView(note_.markdown)
+                    .sliced(std::min<qsizetype>(front_matter_.toUtf8().size(),
+                                                note_.markdown.size())));
   editor_.Post(bridge_.Request(u"load"_s, {{u"markdown"_s, body}}, Now()));
   last_markdown_ = body;
   have_last_markdown_ = true;
@@ -935,9 +940,9 @@ void NotePageView::on_ready() {
 
 void NotePageView::on_loaded(const QJsonObject& msg) {
   static const QHash<QString, const char*> kNames = {
-      {u"footnotes"_s, QT_TRANSLATE_NOOP("ModuleNotes", "footnotes")},
-      {u"html"_s, QT_TRANSLATE_NOOP("ModuleNotes", "HTML")},
-      {u"math"_s, QT_TRANSLATE_NOOP("ModuleNotes", "math")},
+      {u"footnotes"_s, GTrC::Noop("footnotes")},
+      {u"html"_s, GTrC::Noop("HTML")},
+      {u"math"_s, GTrC::Noop("math")},
   };
   QStringList what;
   for (const auto& v : msg.value(u"unsupported"_s).toArray()) {
@@ -968,16 +973,12 @@ void NotePageView::on_link(const QUrl& url) {
 
 void NotePageView::on_notice(const QString& text) {
   static const QHash<QString, const char*> kNotices = {
-      {u"image-too-large"_s,
-       QT_TRANSLATE_NOOP("ModuleNotes", "That image is larger than 20 MiB.")},
+      {u"image-too-large"_s, GTrC::Noop("That image is larger than 20 MiB.")},
       {u"unsupported-image"_s,
-       QT_TRANSLATE_NOOP("ModuleNotes",
-                         "Only PNG, JPEG, GIF and WebP images can be pasted.")},
-      {u"images-busy"_s,
-       QT_TRANSLATE_NOOP("ModuleNotes", "Still storing the previous images.")},
+       GTrC::Noop("Only PNG, JPEG, GIF and WebP images can be pasted.")},
+      {u"images-busy"_s, GTrC::Noop("Still storing the previous images.")},
       {u"link-scheme"_s,
-       QT_TRANSLATE_NOOP("ModuleNotes",
-                         "Links may only be web or e-mail addresses.")},
+       GTrC::Noop("Links may only be web or e-mail addresses.")},
   };
   if (const auto* t = kNotices.value(text)) notice(GTrC::tr(t), true);
 }
@@ -1000,9 +1001,9 @@ void NotePageView::on_image(const QJsonObject& msg) {
         QCoreApplication::instance(),
         [self, stored = std::move(stored), why, token, epoch]() mutable {
           // The image left unused when the page is gone; one kept in the note
-          // is shared, and Wipe() only lets go of it.
+          // is shared, and WipeIfDetached() only lets go of it.
           const auto wipe = qScopeGuard([&stored]() {
-            if (stored.has_value()) Wipe(stored->data);
+            if (stored.has_value()) gf::sdk::WipeIfDetached(stored->data);
           });
           if (self.isNull()) return;
           --self->jobs_in_flight_;
@@ -1039,6 +1040,7 @@ void NotePageView::encrypt() {
   const auto give_up = [self](const QString& why) {
     if (self.isNull()) return;
     self->encrypting_ = false;
+    self->drop_pending_save();
     self->notice(GTrC::tr("Encryption failed"), true, true, why);
   };
   const auto asked = Commands().Invoke<gf::cmd::host::KeysChecked>(
@@ -1086,6 +1088,7 @@ void NotePageView::encrypt() {
               // The encryption was taken off while this waited: it stays off.
               if (w->removals_ != removals || w->state_ != State::kOPEN) {
                 w->encrypting_ = false;
+                w->drop_pending_save();
                 return;
               }
               auto payload = std::make_shared<Payload>(
@@ -1093,15 +1096,32 @@ void NotePageView::encrypt() {
               payload->config = readers;
               s->readers = readers;
               s->payload = std::move(payload);
+              const auto dir = w->revision_dir();
+              if (dir.isEmpty()) {
+                give_up(
+                    GTrC::tr("The folder for its encrypted copy could not "
+                             "be made."));
+                return;
+              }
               // Named by time, so the newest sorts last.
-              const auto file = w->revision_dir() + u"/"_s +
+              const auto file = dir + u"/"_s +
                                 QDateTime::currentDateTimeUtc().toString(
                                     u"yyyyMMdd-HHmmsszzz"_s) +
                                 QString::fromLatin1(kSuffix);
               w->persistence_.Revise(*s, file);
+              // A Save asked meanwhile writes this one.
+              if (!w->pending_save_.isEmpty()) {
+                w->persistence_.Save(std::exchange(w->pending_save_, {}));
+              }
             });
       });
   if (!asked.Ok()) give_up(GTrC::tr("The Key ToolBox could not be read."));
+}
+
+void NotePageView::drop_pending_save() {
+  if (pending_save_.isEmpty()) return;
+  pending_save_.clear();
+  set_status(GTrC::tr("Not saved"));
 }
 
 void NotePageView::remove_encryption() {
@@ -1164,8 +1184,11 @@ auto NotePageView::choose_destination(bool save_as, bool encrypted) -> QString {
                         ? destination.endsWith(suffix, Qt::CaseInsensitive)
                         : IsPlainPath(destination);
   if (save_as || destination.isEmpty() || !fits) {
-    const auto dir =
-        QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    // The user's default folder, as the other modules' save dialogs use.
+    auto dir = gf::sdk::UserFilePath(GFModuleSdkContext());
+    if (dir.isEmpty()) {
+      dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
     // Windows appends the filter's extension itself, and takes ".gpg" alone
     // for the extension of a name already ending in ".textpack.gpg".
 #ifdef Q_OS_WIN
@@ -1237,12 +1260,17 @@ auto NotePageView::revision_dir() -> QString {
                                      QFileDevice::ExeOwner);
     };
     make_owner_only(root);
-    revision_dir_ =
+    const auto dir =
         root + u"/"_s + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    make_owner_only(revision_dir_);
-    auto lock = std::make_unique<QLockFile>(revision_dir_ + u".lock"_s);
+    // The lock first, then the folder: a folder without a held lock is an
+    // orphan to another instance's sweep, which would remove the encrypted
+    // copy Save is about to write out. Without the lock there is no folder.
+    auto lock = std::make_unique<QLockFile>(dir + u".lock"_s);
     lock->setStaleLockTime(0);
-    if (lock->tryLock(0)) revision_lock_ = std::move(lock);
+    if (!lock->tryLock(0)) return {};
+    make_owner_only(dir);
+    revision_lock_ = std::move(lock);
+    revision_dir_ = dir;
   }
   return revision_dir_;
 }
@@ -1314,6 +1342,7 @@ void NotePageView::finish_snapshot(const QJsonObject& reply) {
 auto NotePageView::build_snapshot(const QJsonObject& reply)
     -> std::optional<Snapshot> {
   const auto markdown = reply.value(u"markdown"_s).toString();
+  gf::sdk::WipeIfDetached(last_markdown_);
   last_markdown_ = markdown;
   have_last_markdown_ = true;
   QStringList referenced;
@@ -1326,7 +1355,19 @@ auto NotePageView::build_snapshot(const QJsonObject& reply)
 
   auto payload = std::make_shared<Payload>();
   payload->note = note_;
-  payload->note.markdown = front_matter_.toUtf8() + markdown.toUtf8();
+  {
+    // Put together in one buffer of its own: the halves, converted on the
+    // way, are overwritten rather than left behind.
+    auto front = front_matter_.toUtf8();
+    auto body = markdown.toUtf8();
+    QByteArray whole;
+    whole.reserve(front.size() + body.size());
+    whole.append(QByteArrayView(front));
+    whole.append(QByteArrayView(body));
+    gf::sdk::WipeIfDetached(front);
+    gf::sdk::WipeIfDetached(body);
+    payload->note.markdown = std::move(whole);
+  }
   QStringList kept_managed;
   for (const auto& m : managed_) {
     (referenced.contains(m) ? kept_managed : payload->drop) << m;
@@ -1364,14 +1405,21 @@ void NotePageView::run_job(const Job& job) {
           ReadNoteFile(source, kMaxFileBytes, &cipher, &why) &&
           WriteNoteFile(target, EncryptedPackage::FromCiphertext(cipher), &why);
     } else if (payload != nullptr) {
-      const auto entries =
-          WritePack(payload->note, payload->bundle, payload->drop);
+      auto entries = WritePack(payload->note, payload->bundle, payload->drop);
+      // What was packed is the note in the clear: overwritten on every way
+      // out, where the snapshot does not share it.
+      const auto wipe_entries = qScopeGuard([&entries]() {
+        for (auto& e : entries) gf::sdk::WipeIfDetached(e.data);
+      });
       if (const auto over = CheckBudgets(entries, Budgets{});
           over.has_value()) {
         why = *over;
       } else if (auto zip = ZipWrite(entries); !zip.has_value()) {
         why = u"the note could not be packed"_s;
       } else {
+        // The pack too, whether it was saved or refused.
+        const auto wipe_zip =
+            qScopeGuard([&zip]() { gf::sdk::WipeIfDetached(*zip); });
         // The pack must read back as what was written, under the same
         // budgets, or it is not saved.
         QString read_why;
@@ -1381,11 +1429,11 @@ void NotePageView::run_job(const Job& job) {
         const bool read_back = read.has_value();
         // Only checked: the plaintext read back goes now.
         if (back.has_value()) {
-          for (auto& e : *back) Wipe(e.data);
+          for (auto& e : *back) gf::sdk::WipeIfDetached(e.data);
         }
         if (read.has_value()) {
-          Wipe(read->markdown);
-          for (auto& a : read->assets) Wipe(a);
+          gf::sdk::WipeIfDetached(read->markdown);
+          for (auto& a : read->assets) gf::sdk::WipeIfDetached(a);
         }
         if (!read_back) {
           why = u"the packed note did not read back: "_s + read_why;
@@ -1403,9 +1451,9 @@ void NotePageView::run_job(const Job& job) {
               ok = WriteNoteFile(
                   target, EncryptedPackage::FromCiphertext(crypto->data), &why);
             }
-            Wipe(crypto->data);  // the ciphertext is on disk, or not wanted
+            gf::sdk::WipeIfDetached(
+                crypto->data);  // the ciphertext is on disk, or not wanted
           }
-          Wipe(*zip);
         }
       }
     }
@@ -1502,6 +1550,8 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
 }
 
 void NotePageView::autosave_tick() {
+  // A wait while the view goes handles events, this timer's among them.
+  if (closing_) return;
   bridge_.Expire(Now());
   // The Key ToolBox has no event for its checks; a look every few seconds,
   // while there is a snapshot they could differ from.
@@ -1570,16 +1620,18 @@ auto NotePageView::SuggestedFileName() const -> QString {
 
 auto NotePageView::SaveRequested(bool save_as) -> bool {
   if (!holds_note()) return false;
-  if (persistence_.SaveInFlight()) return true;
+  if (persistence_.SaveInFlight() || !pending_save_.isEmpty()) return true;
   // Nothing new to write: the text is in the file, in the form wanted.
-  if (!save_as && persistence_.IsClean() && persistence_.WrittenIsCurrent()) {
+  if (!save_as && !encrypting_ && persistence_.IsClean() &&
+      persistence_.WrittenIsCurrent()) {
     return true;
   }
 
   // With an encrypted snapshot, exactly that; without one, the text as a
   // plain TextPack. Never an encryption, and never a passphrase asked for.
   // Either way a file of the other kind is kept: Save As, to a new name.
-  const bool encrypted = persistence_.Revision().exists;
+  // An Encrypt under way is the snapshot: Save writes it once it is made.
+  const bool encrypted = persistence_.Revision().exists || encrypting_;
   if (!encrypted && PlainSaveDropsEncryption(path_, plain_)) {
     // The note's file is encrypted, and nothing encrypts it again unless
     // asked: never a plaintext copy beside it without the user saying so.
@@ -1601,7 +1653,13 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
   clear_notice();
   set_status(GTrC::tr("Saving..."));
   if (encrypted) {
-    persistence_.Save(destination);
+    if (encrypting_ && !persistence_.RevisionPending()) {
+      // Its keys or its text are still being gathered: queued behind it
+      // once it is queued itself.
+      pending_save_ = destination;
+    } else {
+      persistence_.Save(destination);
+    }
     return true;
   }
   QPointer<NotePageView> self(this);
@@ -1619,10 +1677,7 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
 }
 
 void NotePageView::wait_until(const std::function<bool()>& ready) {
-  const auto deadline = Now() + kWaitLimitMs;
-  while (!ready() && Now() < deadline) {
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-  }
+  WaitUntil(ready, kWaitLimitMs);
 }
 
 auto NotePageView::ask_and_close() -> bool {
@@ -1717,12 +1772,13 @@ void NotePageView::forget() {
     editor_.Destroy();
   }
   bridge_.NewEpoch();
-  Wipe(note_.markdown);
-  for (auto& a : note_.assets) Wipe(a);
+  gf::sdk::WipeIfDetached(note_.markdown);
+  for (auto& a : note_.assets) gf::sdk::WipeIfDetached(a);
   note_ = {};
-  Wipe(last_markdown_);
+  gf::sdk::WipeIfDetached(last_markdown_);
   have_last_markdown_ = false;
   lost_ = false;
+  pending_save_.clear();
   front_matter_.clear();
   managed_.clear();
 
@@ -1734,7 +1790,7 @@ void NotePageView::forget() {
 void NotePageView::WipeContent() {
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
-  Wipe(file_);
+  gf::sdk::WipeIfDetached(file_);
   file_readers_ = {};
 }
 

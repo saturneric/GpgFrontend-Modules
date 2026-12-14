@@ -38,19 +38,11 @@
 #include <QWebEngineView>
 #include <memory>
 
+#include "GFModuleWipe.h"
 #include "GFSDKTypes.h"
 #include "WebEngineLockdown.h"
 
 namespace {
-
-/// Overwrites the document only when this is its last reference: fill() on a
-/// shared buffer would zero a fresh copy and leave the original to be freed
-/// with the content in it. A shared one is just released; whoever still holds
-/// it is the one to wipe it.
-void Wipe(QByteArray& bytes) {
-  if (bytes.isDetached()) bytes.fill('\0');
-  bytes.clear();
-}
 
 auto PartScheme() -> QLatin1StringView {
   return QLatin1StringView(GF_HTML_PART_SCHEME);
@@ -235,11 +227,11 @@ WebEngineView::~WebEngineView() {
   delete view_;
   delete page_;
   delete profile_;
-  Wipe(document_);
+  gf::sdk::WipeIfDetached(document_);
 }
 
 void WebEngineView::Load(const QString& session, const QByteArray& document) {
-  Wipe(document_);
+  gf::sdk::WipeIfDetached(document_);
   session_ = session;
   document_ = document;
   expected_main_ = QUrl(QString("%1://%2/").arg(PartScheme(), session));
@@ -249,7 +241,7 @@ void WebEngineView::Load(const QString& session, const QByteArray& document) {
 
 void WebEngineView::Clear() {
   session_.clear();
-  Wipe(document_);
+  gf::sdk::WipeIfDetached(document_);
   expected_main_ = QUrl(QStringLiteral("about:blank"));
   awaiting_load_ = false;
   view_->setUrl(expected_main_);

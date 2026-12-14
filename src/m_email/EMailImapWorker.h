@@ -84,14 +84,15 @@ struct EMailFolderValidators {
   quint32 uid_validity{0};
   quint32 uid_next{0};       ///< rises when mail arrives
   quint64 message_count{0};  ///< falls when mail is expunged
-  /// Messages without \Seen. Shown, never compared: reading mail elsewhere
-  /// changes it without changing anything a cached listing depends on.
+  /// Messages without \Seen. Moves when mail is read or marked unread in
+  /// another client, which the rows show: without CONDSTORE it is the only
+  /// field that sees that.
   quint64 unseen{0};
 
-  /// Rises on any change INCLUDING a flag change, so it catches a message
-  /// marked read in another client -- which none of the fields above can. Only
-  /// servers advertising CONDSTORE report it; 0 means "not offered", and is
-  /// then left out of the comparison rather than treated as a change.
+  /// Rises on any change INCLUDING a flag change, so it also catches a
+  /// message flagged in another client. Only servers advertising CONDSTORE
+  /// report it; 0 means "not offered", and is then left out of the comparison
+  /// rather than treated as a change.
   quint64 highest_mod_seq{0};
 
   /// Every field above agreeing is what makes a cached listing reusable.
@@ -100,6 +101,7 @@ struct EMailFolderValidators {
     if (uid_validity != other.uid_validity) return false;
     if (uid_next != other.uid_next) return false;
     if (message_count != other.message_count) return false;
+    if (unseen != other.unseen) return false;
     // Compared only when both sides have it; a server that stopped offering
     // CONDSTORE must not invalidate everything it ever cached.
     if (highest_mod_seq != 0 && other.highest_mod_seq != 0 &&
@@ -465,10 +467,10 @@ class EMailImapWorker : public QObject {
   /**
    * @brief Put a just-sent message in the account's Sent folder.
    *
-   * The ONE operation in this class that writes to a mailbox, and the only
-   * reason the read-only invariant below has an exception. It runs after the
-   * message has already been accepted over SMTP, so nothing it does or fails
-   * to do changes whether the message was sent.
+   * One of the writes listed in the class comment, each an exception to the
+   * read-only invariant. It runs after the message has already been accepted
+   * over SMTP, so nothing it does or fails to do changes whether the message
+   * was sent.
    *
    * Checks before it writes: a server that filed its own copy -- Gmail does,
    * most do not -- must not end up with two. That check needs a Message-ID, so

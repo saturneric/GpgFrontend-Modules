@@ -32,6 +32,8 @@
 #include <QObject>
 #include <QString>
 
+#include "KeyServerProbeRules.h"
+
 class QNetworkAccessManager;
 
 /**
@@ -44,38 +46,6 @@ void CapReply(QNetworkReply* reply, qint64 max_bytes);
 
 /// Whether CapReply() stopped @p reply.
 auto ReplyTooLarge(const QNetworkReply* reply) -> bool;
-
-/**
- * @brief What a single protocol probe concluded.
- */
-enum class ProbeVerdict {
-  kConforms,       ///< answered the way the protocol says it should
-  kNotAKeyServer,  ///< answered, but not as a key server
-  kUnreachable,    ///< never got far enough to tell
-};
-
-/**
- * @brief Judge an HKP probe response.
- *
- * Split out from the request so the rules can be read, and reasoned about,
- * without a network in the picture.
- *
- * @param network_error QNetworkReply::NetworkError as an int
- * @param http_status HTTP status code, 0 when the request never got a response
- * @param content_type the Content-Type header, may be empty
- * @param body the response body, only the start of it is examined
- * @return ProbeVerdict
- */
-auto ClassifyHkpProbe(int network_error, int http_status,
-                      const QString& content_type, const QByteArray& body)
-    -> ProbeVerdict;
-
-/**
- * @brief Judge a VKS probe response. @see ClassifyHkpProbe
- */
-auto ClassifyVksProbe(int network_error, int http_status,
-                      const QString& content_type, const QByteArray& body)
-    -> ProbeVerdict;
 
 /**
  * @brief Ask a URL whether it speaks the key server protocols.
@@ -120,5 +90,8 @@ class KeyServerProber : public QObject {
   Result result_;
   ProbeVerdict hkp_verdict_{ProbeVerdict::kUnreachable};
   ProbeVerdict vks_verdict_{ProbeVerdict::kUnreachable};
+  /// Why the first reply that never reached HTTP failed, in Qt's words: a
+  /// certificate, a name lookup, a refused connection, the timeout.
+  QString transport_error_;
   int outstanding_{0};
 };

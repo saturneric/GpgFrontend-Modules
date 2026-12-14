@@ -706,5 +706,10 @@ Aby zachować szyfrowanie, anuluj i najpierw naciśnij Szyfruj.</translation>
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation>Zaszyfrowana notatka (*.textpack.gpg);;TextPack (*.textpack);;Wszystkie pliki (*)</translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation>Nie można utworzyć folderu na zaszyfrowaną kopię.</translation>
+    </message>
 </context>
 </TS>

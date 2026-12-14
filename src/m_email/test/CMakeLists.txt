@@ -30,15 +30,6 @@
 # binary with nothing but Qt Core and vmime behind it. That is the whole reason
 # the split exists; keep it that way, or this target stops linking.
 
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping e-mail module tests")
-  return()
-endif()
-
 add_executable(gf_mod_email_test
   EMailMimeTest.cpp
   # The fuzz harness itself, replayed over the corpus. See
@@ -134,7 +125,11 @@ add_executable(gf_mod_email_net_test
   EMailTabRegistryTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../EMailTabRegistry.cpp
   EMailMailboxTaskTest.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxTask.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailMailboxTask.cpp
+  # The account list and the credentials, against the harness's settings.
+  EMailAccountStoreTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailAccountStore.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../EMailCredentialStore.cpp)
 
 target_include_directories(gf_mod_email_net_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
@@ -214,12 +209,14 @@ gf_register_module_test(gf_mod_email_crypto_test)
 #         -DGPGFRONTEND_MODULES_BUILD_FUZZERS=ON \
 #         -DCMAKE_CXX_COMPILER=clang++ \
 #         -DCMAKE_CXX_FLAGS="-fsanitize=fuzzer-no-link,address,undefined"
-#   build-fuzz/artifacts/modules/gf_mod_email_fuzz \
+#   build-fuzz/artifacts/modules/gf_mod_email_fuzz build-fuzz/fuzz-corpus \
 #         modules/src/m_email/test/corpus/public -max_len=1048576
 #
 # corpus/public is the seed set: those messages are malformed on purpose, so
 # they are the interesting starting points. corpus/golden works too, but it is
-# well-formed by construction and explores less.
+# well-formed by construction and explores less. libFuzzer writes what it finds
+# into the first directory, so that is a scratch one (mkdir it first) and the
+# committed seeds come after it.
 option(GPGFRONTEND_MODULES_BUILD_FUZZERS
   "Build libFuzzer harnesses for the modules (requires clang)" OFF)
 

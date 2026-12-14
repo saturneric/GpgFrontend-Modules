@@ -29,7 +29,9 @@
 #include "KeyServerSyncModule.h"
 
 #include <GFSDKGpg.h>
+#include <GFSDKPgp.h>
 
+#include <GFSDKBuffer.hpp>
 #include <QtCore>
 #include <QtNetwork>
 #include <QtWidgets>
@@ -79,29 +81,17 @@ void OpenSearch(const QString& fingerprint) {
       {gf::cmd::ViewRef{QStringLiteral(GF_MODULE_ID ".search")}});
 }
 
-using KeyCallback = std::function<void(const QString&)>;
-using ErrorCallback = std::function<void(const QString&, const QString&)>;
+}  // namespace
 
-/**
- * @brief Fetch one public key over whichever protocol @p route names.
- *
- * The two interfaces report in different shapes; normalising them here keeps
- * every caller free of the question, which is the only reason a server that
- * speaks just one of them can be used at all.
- *
- * @param by_fingerprint VKS has separate endpoints for the two handle kinds;
- *        HKP does not care.
- * @param owner when given, owns the request: deleting it aborts the request
- *        and guarantees neither callback runs.
- */
 void FetchKey(const KeyServerList::Route& route, const QString& handle,
               bool by_fingerprint, const KeyCallback& on_key,
-              const ErrorCallback& on_error, QObject* owner = nullptr) {
+              const ErrorCallback& on_error, QObject* owner,
+              QNetworkAccessManager* manager) {
   QObject* context = owner != nullptr
                          ? owner
                          : static_cast<QObject*>(QThread::currentThread());
   if (route.vks) {
-    auto* vks = new VKSInterface(route.url, owner);
+    auto* vks = new VKSInterface(route.url, owner, manager);
     QObject::connect(vks, &VKSInterface::SignalKeyRetrieved, context,
                      [on_key](const QString& key) { on_key(key); });
     QObject::connect(vks, &VKSInterface::SignalErrorOccurred, context,
@@ -121,7 +111,7 @@ void FetchKey(const KeyServerList::Route& route, const QString& handle,
     return;
   }
 
-  auto* pks = new PKSInterface(owner);
+  auto* pks = new PKSInterface(owner, manager);
   QObject::connect(
       pks, &PKSInterface::SignalKeyServerKeyLookupResult, context,
       [on_key, on_error](QNetworkReply::NetworkError error,
@@ -151,6 +141,8 @@ void FetchKey(const KeyServerList::Route& route, const QString& handle,
 
   pks->LookupKeyById(route.url, handle);
 }
+
+namespace {
 
 /**
  * @brief Ask before publishing over HKP.
@@ -192,7 +184,10 @@ std::atomic<int> g_key_database_reloads{0};
  *
  * Owns its requests: deleting it aborts them, and no callback runs after.
  * Spaced out so a large selection does not hammer the server, and finished
- * with one import (one dialog) and one summary rather than one per key.
+ * with one import (one dialog) and one summary rather than one per key. All
+ * of them go through one network manager of its own, so they share the
+ * connection to the server instead of opening one, and a TLS handshake, per
+ * key.
  */
 class KeyServerBatch : public QObject {
  public:
@@ -206,6 +201,13 @@ class KeyServerBatch : public QObject {
         keys_(std::move(keys)),
         route_(KeyServerList::SyncRoute()),
         reloads_at_start_(g_key_database_reloads.load()) {}
+
+  /// The request objects go before the manager their replies belong to, as
+  /// they did when each held its own.
+  ~KeyServerBatch() override {
+    qDeleteAll(findChildren<VKSInterface*>(Qt::FindDirectChildrenOnly));
+    qDeleteAll(findChildren<PKSInterface*>(Qt::FindDirectChildrenOnly));
+  }
 
   /// @return false when the user declined, and the batch is already gone
   auto Start() -> bool {
@@ -235,7 +237,7 @@ class KeyServerBatch : public QObject {
             failures_.append(u"%1: %2"_s.arg(key.fingerprint, error));
             Schedule();
           },
-          this);
+          this, network_);
       return;
     }
     Publish(key);
@@ -257,24 +259,32 @@ class KeyServerBatch : public QObject {
       failures_.append(u"%1: %2"_s.arg(key.fingerprint, error));
       Schedule();
     };
+    // Each request object goes once it has answered, as FetchKey's do,
+    // rather than one per key piling up until the batch ends.
     if (route_.vks) {
-      auto* vks = new VKSInterface(route_.url, this);
+      auto* vks = new VKSInterface(route_.url, this, network_);
       connect(
           vks, &VKSInterface::SignalKeyUploaded, this,
           [ok](const QString&, const QJsonObject&, const QString&) { ok(); });
       connect(
           vks, &VKSInterface::SignalErrorOccurred, this,
           [failed](const QString& error, const QString&) { failed(error); });
+      connect(vks, &VKSInterface::SignalKeyUploaded, vks,
+              &VKSInterface::deleteLater);
+      connect(vks, &VKSInterface::SignalErrorOccurred, vks,
+              &VKSInterface::deleteLater);
       vks->UploadKey(QString::fromUtf8(exported));
       return;
     }
-    auto* pks = new PKSInterface(this);
+    auto* pks = new PKSInterface(this, network_);
     connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, this,
             [ok, failed](QNetworkReply::NetworkError error,
                          const QString& error_string) {
               if (error != QNetworkReply::NoError) return failed(error_string);
               ok();
             });
+    connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, pks,
+            &PKSInterface::deleteLater);
     pks->UploadKey(route_.url, exported);
   }
 
@@ -343,6 +353,9 @@ class KeyServerBatch : public QObject {
   QList<QByteArray> blocks_;
   QStringList failures_;
   int reloads_at_start_;
+  /// Created with the batch, on its thread, and gone with it: deleting the
+  /// batch still aborts whatever is in flight.
+  QNetworkAccessManager* network_ = new QNetworkAccessManager(this);
 };
 
 /// The one batch that may run; a second request waits for it to finish.
@@ -675,6 +688,18 @@ auto DoRefreshKey(const gf::cmd::CommandContext& /*ctx*/, const KeyArgs& a)
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
+/// The User IDs in the key a server handed out, as the Host frames its
+/// packets; nullopt when that cannot be told.
+auto UserIdsInKey(const QString& key) -> std::optional<int> {
+  if (key.isEmpty()) return std::nullopt;
+  auto* ctx = GFModuleSdkContext();
+  auto in = GFBuf::Copy(ctx, key.toUtf8());
+  GFBuf json(ctx);
+  if (GFPgpInspectData(ctx, in.View(), json.Out()) != 0) return std::nullopt;
+  return KeyServerBatchLogic::UserIdCountIn(
+      QJsonDocument::fromJson(json.UnwipeableCopy()).object());
+}
+
 auto DoCheckPublication(const gf::cmd::CommandContext& /*ctx*/,
                         const KeyArgs& a) -> gf::cmd::Outcome<gf::cmd::Unit> {
   // Asked for, never automatic: looking a key up tells the server which key
@@ -687,9 +712,10 @@ auto DoCheckPublication(const gf::cmd::CommandContext& /*ctx*/,
   const auto title = GTrC::tr("Publication Status");
   FetchKey(
       route, fpr, true,
-      [title, host](const QString&) {
+      [title, host, vks = route.vks](const QString& key) {
         Tell(Severity::kInfo, title,
-             GTrC::tr("The public key has been published on %1.").arg(host));
+             KeyServerBatchLogic::PublishedText(
+                 host, vks, vks ? UserIdsInKey(key) : std::nullopt));
       },
       [title, host](const QString& error, const QString&) {
         if (KeyServerBatchLogic::IsNotFound(error)) {
@@ -712,116 +738,6 @@ auto DoSearchKey(const gf::cmd::CommandContext& /*ctx*/,
 
 }  // namespace
 
-auto OnRequestGetPublicKeyByFingerprint(const GFEvent& event) -> GFEventResult {
-  if (event.Str("fingerprint").isEmpty())
-    return GFEventResult::Bad("fingerprint is empty");
-
-  QString fingerprint = event.Str("fingerprint");
-  FLOG_DEBUG("try to get key info of fingerprint: %1", fingerprint);
-
-  const auto route = KeyServerList::SyncRoute();
-  const auto server = route.url;
-
-  FetchKey(
-      route, fingerprint, true,
-      [event, server](const QString& key) {
-        event.Answer().Ok({{"key_data", key}, {"key_server", server}});
-      },
-      [event, server](const QString& error, const QString& data) {
-        event.Answer().Fail(error,
-                            {{"reply_data", data}, {"key_server", server}});
-      });
-  return GFEventResult::Deferred();
-}
-
-auto OnRequestGetPublicKeyByKeyId(const GFEvent& event) -> GFEventResult {
-  if (event.Str("key_id").isEmpty())
-    return GFEventResult::Bad("key_id is empty");
-
-  QString key_id = event.Str("key_id");
-  FLOG_DEBUG("try to get key info of key id: %1", key_id);
-
-  const auto route = KeyServerList::SyncRoute();
-  const auto server = route.url;
-
-  FetchKey(
-      route, key_id, false,
-      [event, server](const QString& key) {
-        event.Answer().Ok({{"key_data", key}, {"key_server", server}});
-      },
-      [event, server](const QString& error, const QString& data) {
-        event.Answer().Fail(error,
-                            {{"reply_data", data}, {"key_server", server}});
-      });
-
-  return GFEventResult::Deferred();
-}
-
-auto OnRequestUploadPublicKey(const GFEvent& event) -> GFEventResult {
-  if (event.Str("key_text").isEmpty())
-    return GFEventResult::Bad("key_text is empty");
-
-  QByteArray key_text = event.Str("key_text").toLatin1();
-  FLOG_DEBUG("uploading a public key of %1 bytes", key_text.size());
-
-  const auto route = KeyServerList::SyncRoute();
-  const auto server = route.url;
-
-  if (!route.vks) {
-    // No widget to ask through here, and the callers of this event already
-    // confirm that publishing is permanent. Report the protocol so the
-    // caller can say what actually happened rather than promise a
-    // verification mail that is never coming.
-    auto* pks = new PKSInterface();
-    QObject::connect(
-        pks, &PKSInterface::SignalKeyServerKeyUploadResult,
-        QThread::currentThread(),
-        [event, server](QNetworkReply::NetworkError error,
-                        const QString& error_string) {
-          if (error != QNetworkReply::NoError) {
-            event.Answer().Fail(error_string,
-                                {{"key_server", server}, {"protocol", "hkp"}});
-            return;
-          }
-
-          event.Answer().Ok({{"key_server", server}, {"protocol", "hkp"}});
-        });
-    QObject::connect(pks, &PKSInterface::SignalKeyServerKeyUploadResult, pks,
-                     &PKSInterface::deleteLater);
-
-    pks->UploadKey(server, key_text);
-    return GFEventResult::Deferred();
-  }
-
-  auto* vks = new VKSInterface(server);
-  QObject::connect(
-      vks, &VKSInterface::SignalKeyUploaded, QThread::currentThread(),
-      [event, server](const QString& fpr, const QJsonObject& status,
-                      const QString& token) {
-        event.Answer().Ok(
-            {{"fingerprint", fpr},
-             {"status", QString::fromUtf8(QJsonDocument(status).toJson())},
-             {"token", token},
-             {"key_server", server},
-             {"protocol", "vks"}});
-      });
-  QObject::connect(vks, &VKSInterface::SignalErrorOccurred,
-                   QThread::currentThread(),
-                   [event, server](const QString& error, const QString& data) {
-                     event.Answer().Fail(error, {{"reply_data", data},
-                                                 {"key_server", server},
-                                                 {"protocol", "vks"}});
-                   });
-  // Released on the signals an upload actually sends: it never retrieves a
-  // key, so connecting to that one left every upload task behind.
-  QObject::connect(vks, &VKSInterface::SignalKeyUploaded, vks,
-                   &VKSInterface::deleteLater);
-  QObject::connect(vks, &VKSInterface::SignalErrorOccurred, vks,
-                   &VKSInterface::deleteLater);
-  vks->UploadKey(key_text);
-  return GFEventResult::Deferred();
-}
-
 auto OnRequestSearchPublicKeyByFingerprint(const GFEvent& event)
     -> GFEventResult {
   const auto fingerprint = event.Str("fingerprint").trimmed();
@@ -843,15 +759,11 @@ auto OnUnload() -> void {
 }
 
 // The module's whole framework surface.
-constexpr std::array<GFEventBinding, 5> kEvents = {{
+constexpr std::array<GFEventBinding, 2> kEvents = {{
     // Batches already running stop, rather than act on retired channels.
     {"KEY_DATABASES_RELOADED", &OnKeyDatabasesReloaded},
-    {"REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT",
-     &OnRequestGetPublicKeyByFingerprint},
-    {"REQUEST_GET_PUBLIC_KEY_BY_KEY_ID", &OnRequestGetPublicKeyByKeyId},
     {"REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT",
      &OnRequestSearchPublicKeyByFingerprint},
-    {"REQUEST_UPLOAD_PUBLIC_KEY", &OnRequestUploadPublicKey},
 }};
 
 const std::array<gf::cmd::Binding, 4> kCommands = {

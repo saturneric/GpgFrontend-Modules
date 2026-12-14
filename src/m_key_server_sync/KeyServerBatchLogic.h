@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -83,6 +84,20 @@ inline constexpr qint64 kMaxReplyBytes = 16LL * 1024 * 1024;
  */
 auto LooksLikePublicKey(const QByteArray& data) -> bool;
 
+/**
+ * @brief A key server address as typed, made what it means.
+ *
+ * A bare host is https: guessing http would downgrade it without asking.
+ * hkps:// is the https it stands for. Trailing slashes go. The settings page
+ * and the search dialog both read an address through this, so a typed one
+ * means the same in either.
+ */
+auto NormaliseServerUrl(const QString& typed) -> QString;
+
+/// Whether @p url goes over plain HTTP, where anyone on the network can see
+/// and change what is looked up or published.
+auto IsPlainHttpServer(const QString& url) -> bool;
+
 /// What a lookup failure says when the reply was not a key.
 auto NotAKeyText() -> QString;
 
@@ -92,6 +107,27 @@ auto NotFoundText() -> QString;
 
 /// Whether @p error is NotFoundText().
 auto IsNotFound(const QString& error) -> bool;
+
+/**
+ * @brief What Check Publication Status says when @p host had the key.
+ *
+ * A VKS server such as keys.openpgp.org hands a key out by fingerprint
+ * before any of its email addresses is confirmed, with the addresses taken
+ * out: having the key says nothing about whether anyone can find it by
+ * address, so it is not called published there. @p confirmed is the number
+ * of User IDs in the copy the server handed out, which on such a server are
+ * the confirmed addresses; without it the text says that is not known.
+ */
+auto PublishedText(const QString& host, bool vks,
+                   std::optional<int> confirmed = std::nullopt) -> QString;
+
+/**
+ * @brief The User IDs in the keys @p inspected describes: the JSON
+ *        GFPgpInspectData gives for a server's answer.
+ *
+ * nullopt when the answer was not read as OpenPGP data without errors.
+ */
+auto UserIdCountIn(const QJsonObject& inspected) -> std::optional<int>;
 
 /// What a finished refresh says, e.g. "3 of 4 keys fetched" plus failures.
 auto RefreshSummary(int fetched, int total, const QStringList& failures)

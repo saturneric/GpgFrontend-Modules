@@ -291,22 +291,6 @@ void EMailSecurityView::show_row_menu(const QPoint& pos) {
     }
   }
 
-  // Offered whenever there is something to check. Opening this tab no longer
-  // verifies the message behind the user's back -- looking at a message is
-  // not asking for a crypto operation -- so this is where the asking happens,
-  // and a tab that says nothing has verified it yet has to offer the way to.
-  //
-  // The wording follows the state: "again" is a promise that work was already
-  // done, and on a message nothing has checked it would be a lie.
-  QAction* verify_again = nullptr;
-  if (has_regions_) {
-    menu.addSeparator();
-    verify_again =
-        menu.addAction(verify_state_ == EMailVerifyState::kNOT_ATTEMPTED
-                           ? tr("Verify Signatures")
-                           : tr("Verify Again"));
-  }
-
   auto* chosen = menu.exec(tree_->viewport()->mapToGlobal(pos));
   if (chosen == nullptr) return;
 
@@ -319,8 +303,6 @@ void EMailSecurityView::show_row_menu(const QPoint& pos) {
     clipboard->setText(label);
   } else if (import != nullptr && chosen == import) {
     emit SignalImportMessageKeysRequested();
-  } else if (verify_again != nullptr && chosen == verify_again) {
-    emit SignalVerifyAgainRequested();
   }
 }
 
@@ -365,11 +347,12 @@ void EMailSecurityView::add_signature_section(
     region_item->setText(kColItem,
                          tr("Signature %1").arg(region.region_id + 1));
     region_item->setText(
-        kColValue, region.nesting_depth == 0
-                       ? tr("covers %1").arg(EMailHumanSize(region.raw_length))
-                       : tr("covers %1, nested %2 deep")
-                             .arg(EMailHumanSize(region.raw_length))
-                             .arg(region.nesting_depth));
+        kColValue,
+        region.nesting_depth == 0
+            ? tr("covers %1").arg(gf::sdk::HumanSize(region.raw_length))
+            : tr("covers %1, nested %2 deep")
+                  .arg(gf::sdk::HumanSize(region.raw_length))
+                  .arg(region.nesting_depth));
 
     // Results are gathered by region id. Position in either list means
     // nothing: a region can produce several signatures, or none at all.
@@ -538,54 +521,38 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
     if (email.isEmpty() || seen.contains(email)) continue;
     seen.append(email);
 
-    // The address stays ours: every SDK argument is borrowed, so the
-    // QByteArray below is safe to let die at the end of the statement.
-    GFGpgKeyBriefListRef briefs = nullptr;
-    GFGpgFindKeys(GFModuleSdkContext(), channel, email.toUtf8().constData(),
-                  &briefs);
-    const auto count =
-        static_cast<int>(GFGpgKeyBriefCount(GFModuleSdkContext(), briefs));
+    const auto keys = gf::sdk::FindKeys(GFModuleSdkContext(), channel, email);
 
     auto* item = new QTreeWidgetItem(group);
     item->setText(kColItem, email);
 
-    if (count == 0) {
+    if (keys.isEmpty()) {
       item->setText(kColValue, tr("no key found"));
       EMailSetCellTone(item, kColValue, EMailTone::kWARN, this);
       // Recorded on the row so the menu knows this is an address with nothing
       // behind it, which is the one case where importing is worth offering.
       item->setData(kColItem, kRoleMissingKey, true);
-      GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
       continue;
     }
 
-    const auto key_count = static_cast<int>(count);
+    const auto key_count = static_cast<int>(keys.size());
     item->setText(kColValue, tr("%n key(s)", nullptr, key_count));
 
-    for (size_t i = 0; i < static_cast<size_t>(count); ++i) {
-      // Borrowed accessors throughout: nothing here is separately releasable,
-      // so the whole list goes back in one call at the end.
+    for (const auto& key : keys) {
       auto* key_item = new QTreeWidgetItem(item);
-      key_item->setText(
-          kColItem, QString::fromUtf8(
-                        GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->uid));
+      key_item->setText(kColItem, key.uid);
 
       // Usability. Says whether the key can be used at all -- and nothing
       // whatsoever about whose key it is.
-      const auto usability =
-          GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->usability;
       key_item->setText(kColValue,
-                        tr("key is %1").arg(DescribeUsability(usability)));
+                        tr("key is %1").arg(DescribeUsability(key.usability)));
       EMailSetCellTone(
           key_item, kColValue,
-          usability == kUSABLE ? EMailTone::kGOOD : EMailTone::kWARN, this);
+          key.usability == kUSABLE ? EMailTone::kGOOD : EMailTone::kWARN, this);
 
       auto* fpr = new QTreeWidgetItem(key_item);
       fpr->setText(kColItem, tr("Fingerprint"));
-      fpr->setText(
-          kColValue,
-          QString::fromUtf8(
-              GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->fingerprint));
+      fpr->setText(kColValue, key.fingerprint);
       EMailSetCellTone(fpr, kColItem, EMailTone::kMUTED, this);
 
       // Identity binding, kept as its own row. A usable key carrying this
@@ -593,13 +560,11 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
       // single combined verdict would bury.
       auto* identity = new QTreeWidgetItem(key_item);
       identity->setText(kColItem, tr("Identity"));
-      if (GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)
-              ->matched_uid_revoked != 0) {
+      if (key.matched_uid_revoked) {
         identity->setText(
             kColValue, tr("this address is on a REVOKED user ID of the key"));
         EMailSetCellTone(identity, kColValue, EMailTone::kWARN, this);
-      } else if (GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)
-                     ->matched_uid_is_primary != 0) {
+      } else if (key.matched_uid_is_primary) {
         identity->setText(kColValue, tr("this address is the key's primary "
                                         "user ID"));
         EMailSetCellTone(identity, kColValue, EMailTone::kGOOD, this);
@@ -609,15 +574,13 @@ void EMailSecurityView::add_key_section(const QStringList& addresses,
         EMailSetCellTone(identity, kColValue, EMailTone::kMUTED, this);
       }
 
-      if (GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i)->can_encrypt == 0) {
+      if (!key.can_encrypt) {
         auto* note = new QTreeWidgetItem(key_item);
         note->setText(kColItem, tr("Note"));
         note->setText(kColValue, tr("this key cannot be used for encryption"));
         EMailSetCellTone(note, kColValue, EMailTone::kWARN, this);
       }
     }
-
-    GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
   }
 }
 
@@ -654,10 +617,8 @@ void EMailSecurityView::SetMessage(
     const QList<EMailRecipientRow>& recipients, const QStringList& addresses,
     const QString& from, int channel, const QList<EMailFinding>& findings,
     EMailVerifyState verify_state, bool message_carries_key) {
-  verify_state_ = verify_state;
   from_ = from;
   message_carries_key_ = message_carries_key;
-  has_regions_ = !regions.isEmpty();
   // Kept because the headline's colour depends on it and these arguments are
   // gone by the time a theme change arrives.
   state_ = state;

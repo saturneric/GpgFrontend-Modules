@@ -23,24 +23,23 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Unit tests for the SDK-free half of the key server batch.
+# Unit tests for the SDK-free half of the module: the batch decisions, the
+# probe verdicts, the HKP index reader and the server routing.
 #
-# KeyServerBatchLogic.cpp carries no GF SDK symbol, no widget and no network,
-# so it compiles straight into a plain gtest binary with nothing but Qt Core
-# behind it. Keep it that way, or this target stops linking.
-
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping key server sync module tests")
-  return()
-endif()
+# Those files carry no GF SDK symbol, no widget and no request, so they
+# compile straight into a plain gtest binary with nothing but Qt Core (and
+# Network's error codes) behind them. Keep it that way, or this target stops
+# linking.
 
 add_executable(gf_mod_key_server_sync_test
   KeyServerBatchLogicTest.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerBatchLogic.cpp)
+  KeyServerIndexTest.cpp
+  KeyServerProbeRulesTest.cpp
+  KeyServerRoutingTest.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerBatchLogic.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerIndex.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerProbeRules.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../KeyServerRouting.cpp)
 
 target_include_directories(gf_mod_key_server_sync_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/.."
@@ -48,7 +47,7 @@ target_include_directories(gf_mod_key_server_sync_test PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}/..")
 
 target_link_libraries(gf_mod_key_server_sync_test PRIVATE
-  GTest::gtest GTest::gtest_main Qt::Core)
+  GTest::gtest GTest::gtest_main Qt::Core Qt::Network)
 
 set_target_properties(gf_mod_key_server_sync_test PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${GPGFRONTEND_MODULE_TEST_OUTPUT_DIR}")

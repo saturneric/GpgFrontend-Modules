@@ -168,6 +168,23 @@ TEST(ImTokenTest, NormalRoundTrip) {
   EXPECT_EQ(r.pgp_message, blob);
 }
 
+// A phrase given up leaves no book behind, and the next token derives its
+// book again.
+TEST(ImTokenTest, ForgottenBooksAreDerivedAgain) {
+  const QByteArray blob = PgpLikeBlob();
+  const auto token = Encode(blob, u"a phrase for this test"_s);
+  ASSERT_FALSE(token.isEmpty());
+  EXPECT_GE(ImToken::RememberedBookCount(), 1);
+
+  ImToken::ForgetBooks();
+  EXPECT_EQ(ImToken::RememberedBookCount(), 0);
+
+  const auto r = Decode(token, u"a phrase for this test"_s);
+  EXPECT_TRUE(r.ok);
+  EXPECT_EQ(r.pgp_message, blob);
+  EXPECT_EQ(ImToken::RememberedBookCount(), 1);
+}
+
 TEST(ImTokenTest, EncodeEmptyIsEmpty) {
   EXPECT_TRUE(Encode(QByteArray()).isEmpty());
 }
@@ -281,6 +298,47 @@ TEST(ImTokenTest, NonBase58InputIsRejected) {
     s[100] = bad;
     EXPECT_FALSE(Decode(s).ok)
         << "accepted a token containing '" << bad.toLatin1() << "'";
+  }
+}
+
+// A token damaged in transit, cut short or with a character changed where it
+// holds the per-message seed, is no token at all.
+TEST(ImTokenTest, ADamagedTokenDoesNotDecode) {
+  const auto token = Encode(PgpLikeBlob(), kPhrase);
+  ASSERT_TRUE(Decode(token, kPhrase).ok);
+  EXPECT_FALSE(Decode(token.chopped(1), kPhrase).ok);
+  EXPECT_FALSE(Decode(token.mid(1), kPhrase).ok);
+  QString changed = token;
+  changed[0] = changed[0] == QChar('z') ? QChar('y') : QChar('z');
+  EXPECT_FALSE(Decode(changed, kPhrase).ok);
+}
+
+// The default book ships in every copy, so anyone can write a frame whose
+// tag is right but whose header is not one Decode() reads: another version,
+// another type, or a length that runs past the frame.
+TEST(ImTokenTest, AFrameWithTheRightTagButAWrongHeaderDoesNotDecode) {
+  const auto blob = PgpLikeBlob();
+  const auto len = static_cast<quint32>(blob.size());
+  const auto version = static_cast<uint8_t>(ImToken::FormatVersion());
+  const auto frame = [&blob](uint8_t v, uint8_t type, quint32 declared) {
+    const auto token =
+        ImToken::EncodeFrameForTesting(blob, {}, v, type, declared);
+    EXPECT_FALSE(token.isEmpty());
+    return Decode(token);
+  };
+
+  // The frame Encode() writes: the builder itself is sound.
+  const auto good = frame(version, 0, len);
+  ASSERT_TRUE(good.ok);
+  EXPECT_EQ(good.pgp_message, blob);
+
+  EXPECT_FALSE(frame(version + 1, 0, len).ok);
+  EXPECT_FALSE(frame(version - 1, 0, len).ok);
+  EXPECT_FALSE(frame(version, 1, len).ok);
+  // Past any frame a 200-byte message is padded to, and the largest values
+  // the field holds, which would wrap a 32-bit sum.
+  for (const quint32 declared : {12000U, 0x7FFFFFFFU, 0xFFFFFFFFU}) {
+    EXPECT_FALSE(frame(version, 0, declared).ok) << declared;
   }
 }
 

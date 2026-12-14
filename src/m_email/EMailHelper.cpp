@@ -44,6 +44,7 @@
 #include <array>
 #include <cctype>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include "GFModuleTr.h"
@@ -127,24 +128,6 @@ auto ExtractFieldValueMailBox(const vmime::shared_ptr<vmime::header>& header,
   }
 
   return FormatMailBox(field_value);
-}
-
-auto ExtractFieldValueAddressList(
-    const vmime::shared_ptr<vmime::header>& header, const QString& field_name)
-    -> QString {
-  auto field = TryGetField(header, field_name);
-  if (!field) {
-    MimeLog(QString("cannot get '%1' field from header").arg(field_name));
-    return {};
-  }
-
-  auto field_value = field->getValue<vmime::addressList>();
-  if (!field_value) {
-    MimeLog(QString("cannot get '%1' field value from header").arg(field_name));
-    return {};
-  }
-
-  return ExtractFieldValueAddressListItems(header, field_name).join(", ");
 }
 
 auto ExtractFieldValueAddressListItems(
@@ -485,7 +468,7 @@ auto GetEMLMetaData(vmime::shared_ptr<vmime::message>& message,
   // always empty -- which meant replies ignored it and nothing could notice a
   // Reply-To pointing somewhere unrelated.
   meta_data.reply_to =
-      ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
+      ExtractFieldValueAddressListItems(header, vmime::fields::REPLY_TO);
   meta_data.organization =
       ExtractFieldValueText(header, vmime::fields::ORGANIZATION);
 
@@ -493,8 +476,10 @@ auto GetEMLMetaData(vmime::shared_ptr<vmime::message>& message,
 }
 namespace {
 
-// Windows refuses these as filenames whatever extension follows, and a file
-// named after one can be a nuisance on other systems too.
+/// How much of a subject becomes a file name. Long enough to tell two messages
+/// apart, short enough that the dialog shows the whole thing.
+constexpr int kSuggestedNameLength = 60;
+
 /// Extensions this program will hand to the desktop to open.
 ///
 /// Documents, images, audio, video and plain text: file types whose registered
@@ -502,14 +487,15 @@ namespace {
 /// an installer or an archive -- an archive because what comes out of it is
 /// unknown until it is out, and by then nobody has been asked anything. See
 /// IsSafeToOpenAttachment for why this is an allow-list and not a blocklist.
-/// How much of a subject becomes a file name. Long enough to tell two messages
-/// apart, short enough that the dialog shows the whole thing.
-constexpr int kSuggestedNameLength = 60;
-
+///
+/// No "doc", "xls" or "ppt": those carry VBA macros, and a file written here
+/// has no mark of where it came from (Windows' Mark of the Web), so Office
+/// treats it as the user's own: no Protected View, and one "Enable Content"
+/// click runs the sender's macros. The x-formats cannot carry them.
 const QStringList kOpenableExtensions = {
     // documents
     "pdf", "txt", "text", "log", "md", "markdown", "csv", "tsv", "rtf", "odt",
-    "ods", "odp", "odg", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub",
+    "ods", "odp", "odg", "docx", "xlsx", "pptx", "epub",
     // images
     "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "avif",
     "ico",
@@ -521,14 +507,22 @@ const QStringList kOpenableExtensions = {
     // stranger's code.
     "json", "xml", "yaml", "yml", "ini", "conf", "eml", "ics", "vcf"};
 
+// Windows refuses these as filenames whatever extension follows, and a file
+// named after one can be a nuisance on other systems too.
 const QStringList kReservedDeviceNames = {
     "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4",
     "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3",
     "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"};
 
 // Long enough for real filenames, short enough to leave room for a directory
-// and a " (12)" suffix inside the usual 255-byte limit.
-constexpr int kMaxFileNameLength = 180;
+// and a " (12)" suffix inside the usual 255-byte limit. Counted in UTF-8
+// bytes, which is what that limit counts: a CJK character is three. No fewer
+// than the UTF-16 units Windows counts, so its limit holds as well.
+constexpr qsizetype kMaxFileNameBytes = 180;
+
+// Longer than any real one: a sender's "a." followed by 300 characters is a
+// name with a dot in it, not a name with an extension.
+constexpr qsizetype kMaxExtensionLength = 16;
 
 auto ExtensionForMimeType(const QString& mime_type) -> QString {
   static const QMap<QString, QString> kMap = {
@@ -546,6 +540,24 @@ auto SplitExtension(const QString& name) -> QPair<QString, QString> {
   const auto dot = name.lastIndexOf('.');
   if (dot <= 0 || dot == name.size() - 1) return {name, {}};
   return {name.left(dot), name.mid(dot)};
+}
+
+// The longest start of @p text that is at most @p max_bytes in UTF-8, cut
+// between code points: QString::left() can split a surrogate pair, and the
+// half left over is written as '?'.
+auto LeftUtf8Bytes(const QString& text, qsizetype max_bytes) -> QString {
+  qsizetype bytes = 0;
+  qsizetype end = 0;
+  while (end < text.size()) {
+    const bool pair = text.at(end).isHighSurrogate() && end + 1 < text.size() &&
+                      text.at(end + 1).isLowSurrogate();
+    const auto units = pair ? 2 : 1;
+    const auto size = text.mid(end, units).toUtf8().size();
+    if (bytes + size > max_bytes) break;
+    bytes += size;
+    end += units;
+  }
+  return text.left(end);
 }
 
 }  // namespace
@@ -632,6 +644,10 @@ auto SanitizeAttachmentFileName(const QString& raw, const QString& mime_type)
   }
 
   auto [stem, ext] = SplitExtension(cleaned);
+  if (ext.size() > kMaxExtensionLength) {
+    stem = cleaned;
+    ext.clear();
+  }
 
   // Reserved names are rejected on everything before the FIRST dot: Windows
   // opens the device for "NUL.txt" and "NUL.tar.gz" alike, and a check on
@@ -642,8 +658,9 @@ auto SanitizeAttachmentFileName(const QString& raw, const QString& mime_type)
     stem.insert(first < 0 ? stem.size() : first, '_');
   }
 
-  if (stem.size() + ext.size() > kMaxFileNameLength) {
-    stem = stem.left(qMax(1, kMaxFileNameLength - ext.size()));
+  if (const auto ext_bytes = ext.toUtf8().size();
+      stem.toUtf8().size() + ext_bytes > kMaxFileNameBytes) {
+    stem = LeftUtf8Bytes(stem, kMaxFileNameBytes - ext_bytes);
   }
 
   return stem + ext;
@@ -701,8 +718,10 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
   if (auto field =
           part->getHeader()->findField(vmime::fields::CONTENT_DISPOSITION)) {
     auto disp = vmime::dynamicCast<const vmime::contentDispositionField>(field);
+    // Converted, not read raw: RFC 2231 and 2047 names arrive decoded but
+    // still in the sender's charset.
     if (disp && disp->hasParameter("filename")) {
-      return Q_SC(disp->getFilename().getBuffer());
+      return Q_SC(disp->getFilename().getConvertedText(vmime::charsets::UTF_8));
     }
   }
 
@@ -712,7 +731,7 @@ auto PartFileName(const vmime::shared_ptr<const vmime::bodyPart>& part)
     // insert the parameter when it is missing.
     if (ct) {
       if (auto name = ct->findParameter("name")) {
-        return Q_SC(name->getValue().getBuffer());
+        return Q_SC(name->getValue().getConvertedText(vmime::charsets::UTF_8));
       }
     }
   }
@@ -737,6 +756,16 @@ auto DecodePart(const vmime::shared_ptr<const vmime::bodyPart>& part)
 auto IsProtocolPart(const QString& content_type) -> bool {
   return content_type == "application/pgp-encrypted" ||
          content_type == "application/pgp-signature";
+}
+
+// A multipart/signed is OpenPGP's unless it names another protocol. S/MIME
+// (application/pkcs7-signature) is not verified here: its parts are shown as
+// they are. One naming none is still taken for OpenPGP, so the verify can say
+// what is missing.
+auto IsOpenPGPSigned(const EMailPart& part) -> bool {
+  return part.content_type == "multipart/signed" &&
+         (part.protocol.isEmpty() ||
+          part.protocol == "application/pgp-signature");
 }
 
 }  // namespace
@@ -826,6 +855,7 @@ void BuildNode(const vmime::shared_ptr<const vmime::bodyPart>& part,
   node.index = state.next_index++;
   node.depth = depth;
   node.content_type = PartContentType(part);
+  node.protocol = ContentTypeParam(part, "protocol").toLower();
   node.charset = ContentTypeParam(part, "charset");
   node.disposition = PartDisposition(part);
   node.filename = PartFileName(part);
@@ -870,7 +900,7 @@ void BuildNode(const vmime::shared_ptr<const vmime::bodyPart>& part,
   // headers included -- that is the entity RFC 3156 signs, and the same slice
   // the verify path hashes. The signature part itself is not covered.
   auto child_covering = covering;
-  const bool opens_region = node.content_type == "multipart/signed";
+  const bool opens_region = IsOpenPGPSigned(node);
   int region_id = -1;
   int region_slot = -1;
   if (opens_region) {
@@ -1167,7 +1197,7 @@ auto ClassifyOpenPGPStructure(const EMailPart& root,
   bool malformed = false;
 
   for (const auto* part : flat) {
-    if (part->content_type == "multipart/signed") {
+    if (IsOpenPGPSigned(*part)) {
       has_signed = true;
       // RFC 3156 is exact about this: two parts, and a signature part.
       if (part->children.size() != 2) malformed = true;
@@ -1198,17 +1228,18 @@ auto ClassifyOpenPGPStructure(const EMailPart& root,
 
 namespace {
 
+/// The last look, or nullopt when @p source cannot be read to take it.
 auto CheckBeforeLeaving(const QByteArray& source,
                         const QStringList& compose_bcc, bool answers_encrypted)
-    -> EMailExportCheck {
+    -> std::optional<EMailExportCheck> {
   EMailExportCheck check;
 
   vmime::shared_ptr<vmime::message> parsed;
-  if (!CheckIfEMLMessage(source, parsed)) return check;
+  if (!CheckIfEMLMessage(source, parsed)) return std::nullopt;
 
   EMailPart root;
   QList<EMailSignatureRegion> regions;
-  if (ParseMimeTree(parsed, source, root, regions) != 0) return check;
+  if (ParseMimeTree(parsed, source, root, regions) != 0) return std::nullopt;
 
   EMailMetaData meta;
   GetEMLMetaData(parsed, meta);
@@ -1232,12 +1263,43 @@ auto CheckBeforeLeaving(const QByteArray& source,
 }  // namespace
 
 auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck {
-  return CheckBeforeLeaving(source, {}, false);
+  return CheckBeforeLeaving(source, {}, false).value_or(EMailExportCheck{});
 }
 
 auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt,
                      bool answers_encrypted) -> EMailExportCheck {
-  return CheckBeforeLeaving(eml, blind_rcpt, answers_encrypted);
+  if (auto check = CheckBeforeLeaving(eml, blind_rcpt, answers_encrypted)) {
+    return *check;
+  }
+  // Unlike a file, a sent message cannot be taken back: one that could not
+  // be looked at is asked about, not let through as if nothing was found.
+  EMailExportCheck check;
+  check.risks.append(QString("%1 - %2").arg(
+      GTrC::tr("Not checked"),
+      GTrC::tr("This message could not be read back to check it "
+               "before sending: it is larger or has more parts than "
+               "this program reads. Whether it is encrypted, and "
+               "whether it reveals blind recipients, was not "
+               "checked.")));
+  check.needs_confirmation = true;
+  return check;
+}
+
+auto IsWhollyEncrypted(const QByteArray& eml) -> bool {
+  vmime::shared_ptr<vmime::message> parsed;
+  if (!CheckIfEMLMessage(eml, parsed)) return false;
+  EMailPart root;
+  QList<EMailSignatureRegion> regions;
+  if (ParseMimeTree(parsed, eml, root, regions) != 0) return false;
+
+  if (root.content_type == "multipart/encrypted") {
+    return FindEncryptedCiphertextPart(root) != nullptr;
+  }
+  if (root.is_multipart) return false;
+  const auto text = root.data.trimmed();
+  return text.startsWith("-----BEGIN PGP MESSAGE-----") &&
+         text.endsWith("-----END PGP MESSAGE-----") &&
+         text.count("-----BEGIN PGP MESSAGE-----") == 1;
 }
 
 namespace {
@@ -1512,7 +1574,7 @@ void MergeVerifiedMetaData(EMailMetaData& decrypted,
 
   prefer(decrypted.from, verified.from);
   prefer(decrypted.subject, verified.subject);
-  prefer(decrypted.reply_to, verified.reply_to);
+  prefer_list(decrypted.reply_to, verified.reply_to);
   prefer(decrypted.organization, verified.organization);
   prefer(decrypted.message_id, verified.message_id);
   prefer(decrypted.in_reply_to, verified.in_reply_to);
@@ -1915,12 +1977,12 @@ void BuildDerivedMetaData(const EMailMetaData& source, EMailReplyMode mode,
     // Reply-To exists precisely so the sender can redirect answers; honouring
     // From instead would send the reply somewhere the sender asked it not to
     // go.
-    const auto reply_target =
-        source.reply_to.trimmed().isEmpty() ? source.from : source.reply_to;
+    auto reply_targets = NormalizedAddresses(source.reply_to);
+    if (reply_targets.isEmpty())
+      reply_targets = NormalizedAddresses({source.from});
 
     QStringList seen;
-    out.to = WithoutDuplicatesOrSelf(NormalizedAddresses({reply_target}),
-                                     self_address, seen);
+    out.to = WithoutDuplicatesOrSelf(reply_targets, self_address, seen);
 
     // Answering a message the user sent: the reply goes to the people it was
     // sent to, not back to the user.
@@ -2118,7 +2180,7 @@ auto ApplyProtectedHeaders(const vmime::shared_ptr<vmime::message>& inner,
   // An address list, like everywhere else Reply-To is read; as a mailbox it
   // never had a value.
   if (const auto reply_to =
-          ExtractFieldValueAddressList(header, vmime::fields::REPLY_TO);
+          ExtractFieldValueAddressListItems(header, vmime::fields::REPLY_TO);
       !reply_to.isEmpty()) {
     meta.reply_to = reply_to;
   }
@@ -2170,15 +2232,26 @@ auto DecryptedUnderEnvelope(const QByteArray& outer,
   const auto outer_split = SplitAtHeaderEnd(outer);
   const auto outer_fields = SplitRawHeaderFields(outer_split.header);
 
-  // A plaintext that does not open with a header field is not a MIME entity
-  // at all: all of it is the text.
+  // A plaintext that does not open with a header block is not a MIME entity
+  // at all: all of it is the text. A block is one only when every line in it
+  // is a field and one of them says what the body is: "Note: call me" over
+  // more text is a sentence, and taking it for a header dropped every line
+  // up to the first blank one.
   auto inner_split = SplitAtHeaderEnd(plaintext);
   auto inner_fields = SplitRawHeaderFields(inner_split.header);
+  const auto is_field = [](const EMailRawHeaderField& f) {
+    return !f.name.isEmpty() && !f.name.contains(' ');
+  };
+  const auto describes_body = [](const EMailRawHeaderField& f) {
+    return IsContentField(f.name) ||
+           f.name.compare(u"MIME-Version"_s, Qt::CaseInsensitive) == 0;
+  };
   const bool is_entity =
       !plaintext.isEmpty() &&
       (WithoutEnding(plaintext.left(plaintext.indexOf('\n') + 1)).isEmpty() ||
-       (!inner_fields.isEmpty() && !inner_fields.front().name.isEmpty() &&
-        !inner_fields.front().name.contains(' ')));
+       (std::all_of(inner_fields.cbegin(), inner_fields.cend(), is_field) &&
+        std::any_of(inner_fields.cbegin(), inner_fields.cend(),
+                    describes_body)));
   if (!is_entity) {
     inner_fields =
         SplitRawHeaderFields("Content-Type: text/plain; charset=utf-8\r\n");
@@ -2513,9 +2586,10 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
   // A Reply-To on another domain is ordinary for mailing lists and support
   // systems, so this is a note rather than an accusation -- but it is the
   // mechanism behind most reply-hijacking, and it is invisible until you look.
-  if (!meta.reply_to.trimmed().isEmpty() && !meta.from.trimmed().isEmpty()) {
-    const auto reply_domain = DomainOf(meta.reply_to);
-    const auto from_domain = DomainOf(meta.from);
+  // Every address replies would go to, once for the first that differs.
+  const auto from_domain = DomainOf(meta.from);
+  for (const auto& reply_to : meta.reply_to) {
+    const auto reply_domain = DomainOf(reply_to);
     if (!reply_domain.isEmpty() && !from_domain.isEmpty() &&
         reply_domain.compare(from_domain, Qt::CaseInsensitive) != 0) {
       findings.append(
@@ -2523,6 +2597,7 @@ auto InspectMessage(const EMailMetaData& meta, const EMailPart& root,
            GTrC::tr("This message is from \"%1\", but replies would be "
                     "sent to \"%2\", which is a different domain.")
                .arg(from_domain, reply_domain)});
+      break;
     }
   }
 
@@ -3049,8 +3124,9 @@ auto StripPreviousSignature(const vmime::shared_ptr<vmime::message>& message)
   // signature exposes the container holding the previous signer's key, and
   // collapsing that container exposes the signature under it.
   //
-  // Bounded so that a message built to nest forever cannot spin here. Eight
-  // layers is four re-signs deep, well past anything that arrives by accident.
+  // Bounded so that a message built to nest forever cannot spin here. Sixteen
+  // layers is eight re-signs deep, well past anything that arrives by
+  // accident.
   constexpr int kMaxLayers = 16;
 
   bool changed = false;
@@ -3114,6 +3190,44 @@ auto ClassifyListedStructure(const QList<EMailPartInfo>& parts)
     if (p.attachment || !p.name.isEmpty()) out.attachments.append(p);
   }
   return out;
+}
+
+auto EMailFolderPathJoin(const QStringList& names) -> QString {
+  QStringList parts;
+  parts.reserve(names.size());
+  for (auto name : names) {
+    name.replace(u'%', u"%25"_s);
+    name.replace(u'/', u"%2F"_s);
+    parts.append(name);
+  }
+  return parts.join(u'/');
+}
+
+auto EMailFolderPathSplit(const QString& path) -> QStringList {
+  QStringList names;
+  for (const auto& part : path.split(u'/', Qt::SkipEmptyParts)) {
+    QString name;
+    name.reserve(part.size());
+    for (qsizetype i = 0; i < part.size(); ++i) {
+      const auto escape = part.mid(i, 3);
+      if (escape == u"%25"_s) {
+        name.append(u'%');
+        i += 2;
+      } else if (escape.compare(u"%2F"_s, Qt::CaseInsensitive) == 0) {
+        name.append(u'/');
+        i += 2;
+      } else {
+        name.append(part.at(i));
+      }
+    }
+    names.append(name);
+  }
+  return names;
+}
+
+auto EMailFolderPathLeaf(const QString& path) -> QString {
+  const auto names = EMailFolderPathSplit(path);
+  return names.isEmpty() ? QString{} : names.last();
 }
 
 auto ParseMessageIdList(const QString& value) -> QStringList {

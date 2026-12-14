@@ -43,6 +43,7 @@
 #include <vmime/security/cert/serverIdentityException.hpp>
 #include <vmime/security/cert/unsupportedCertificateTypeException.hpp>
 
+#include "EMailAuthNotAttempted.h"
 #include "EMailCertificateDistrusted.h"
 #include "GFModule.h"
 #include "GFModuleTr.h"
@@ -480,8 +481,8 @@ auto SecureAuthenticator::getPassword() const -> vmime::string {
     auto service = getService().lock();
     if (!IsSecured(service)) {
       LOG_ERROR("refusing to send mail password over an unencrypted link");
-      throw vmime::exceptions::authentication_error(
-          "refusing to authenticate over an unencrypted connection");
+      throw AuthNotAttemptedException(
+          AuthNotAttemptedException::Reason::kCLEARTEXT);
     }
   }
   // A copy vmime owns and goes on to copy again while encoding AUTH.
@@ -497,9 +498,14 @@ auto SecureAuthenticator::getAcceptableMechanisms(
     -> std::vector<vmime::shared_ptr<vmime::security::sasl::SASLMechanism>> {
   // SASL is used for SMTP only (IMAP keeps its LOGIN command), and SMTP never
   // authenticates over a cleartext link, loopback included. vmime used to
-  // refuse that itself; its SASL path does not, so offer nothing to pick.
+  // refuse that itself; its SASL path does not, so nothing is picked. Thrown
+  // rather than an empty list, which vmime reports in the same words as a
+  // server without mechanisms, so that it is not taken for a wrong password.
   std::vector<vmime::shared_ptr<vmime::security::sasl::SASLMechanism>> result;
-  if (!IsSecured(getService().lock())) return result;
+  if (!IsSecured(getService().lock())) {
+    throw AuthNotAttemptedException(
+        AuthNotAttemptedException::Reason::kCLEARTEXT);
+  }
 
   // PLAIN first: one round trip, and the one RFC 4954 servers are sure to
   // have. LOGIN after it for the servers that offer nothing else.
@@ -507,6 +513,11 @@ auto SecureAuthenticator::getAcceptableMechanisms(
     for (const auto& mech : available) {
       if (mech && mech->getName() == name) result.push_back(mech);
     }
+  }
+  // Only XOAUTH2, CRAM-MD5 and the like: none of them takes this password.
+  if (result.empty()) {
+    throw AuthNotAttemptedException(
+        AuthNotAttemptedException::Reason::kNO_MECHANISM);
   }
   return result;
 }

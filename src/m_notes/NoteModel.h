@@ -110,7 +110,9 @@ auto BundleNameFor(const QString& title) -> QString;
 /// name that already has it.
 auto WithNoteSuffix(const QString& path, const QString& suffix) -> QString;
 
-/// The bytes of the YAML front matter that opens @p markdown, or 0.
+/// The bytes of the YAML front matter that opens @p markdown, or 0. The
+/// editor writes a divider as "---" too, so a block counts only when it
+/// opens with a "key:" line and every other line could be YAML.
 auto FrontMatterLength(const QByteArray& markdown) -> qsizetype;
 
 /// An unsaved note, as the Host's recovery cache keeps it for the tab.

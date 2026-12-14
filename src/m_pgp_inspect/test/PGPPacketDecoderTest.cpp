@@ -523,6 +523,41 @@ TEST(PGPPacketDecoderTest, AnUnprotectedSecretNeverReachesTheFieldsOrTheDump) {
   }
 }
 
+TEST(PGPPacketDecoderTest,
+     ASecretKeyHandedOverWithoutItsSecretStillSaysItsSize) {
+  // The engine hands a secret key over up to its protection, and the
+  // packet's length says how much followed: that is the size shown, and the
+  // missing part is no defect.
+  for (const auto& name :
+       {QStringLiteral("key1.pgp"),
+        QStringLiteral("rfc9580_a4_v6_secret_unlocked.pgp")}) {
+    for (const auto& [wire, whole] : DecodeAll(name)) {
+      if (Tag(wire) != 5 && Tag(wire) != 7) continue;
+      const auto what =
+          name.toStdString() + " tag " + std::to_string(Tag(wire));
+      const auto secret =
+          std::find_if(whole.spans.begin(), whole.spans.end(),
+                       [](const PGPHexSpan& s) { return s.redacted; });
+      ASSERT_NE(secret, whole.spans.end()) << what;
+      ASSERT_EQ(secret->offset + secret->length, wire.size()) << what;
+
+      const auto shared = wire.left(secret->offset);
+      const auto packet = PGPDecodePacket(shared, wire.size());
+      EXPECT_TRUE(packet.error.isEmpty())
+          << what << ": " << packet.error.toStdString();
+      EXPECT_NE(Value(packet.material, "Secret Material"), QString("<absent>"))
+          << what;
+      EXPECT_EQ(Value(packet.material, "Secret Material"),
+                Value(whole.material, "Secret Material"))
+          << what;
+      EXPECT_EQ(Value(packet.material, "Secret Key"),
+                Value(whole.material, "Secret Key"))
+          << what;
+      ExpectCovered(shared, packet, what);
+    }
+  }
+}
+
 TEST(PGPPacketDecoderTest, AMalformedSecretKeyStillHidesItsRest) {
   // A v4 RSA secret key whose protection names an S2K type nobody knows:
   // the walk stops there, and the octets after it -- the secret part, for

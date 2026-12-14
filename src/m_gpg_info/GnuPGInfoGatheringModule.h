@@ -29,3 +29,13 @@
 #pragma once
 
 #include "GFModule.h"
+
+/**
+ * @brief Runs gpgconf for the components, the directories and every
+ * component's options, and publishes what it finds in the module's state.
+ *
+ * Blocks until every gpgconf run has finished.
+ *
+ * @return 0, or -1 when there is nothing to gather from
+ */
+auto StartGatheringAllGnuPGInfo() -> int;

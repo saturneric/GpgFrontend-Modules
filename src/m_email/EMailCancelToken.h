@@ -81,13 +81,24 @@ class EMailCancelToken {
   /// Deliberately does NOT clear a cancel already issued for @p seq: that
   /// stop was aimed at this very operation.
   void Begin(quint64 seq) {
+    shielded_.store(false, std::memory_order_relaxed);
     current_.store(seq, std::memory_order_relaxed);
   }
 
+  /// From here on the operation running now is stopped by CancelAll() only.
+  ///
+  /// For a short exchange on a connection that outlives it: vmime closes a
+  /// connection whose reply it stopped reading, so a stop there would cost
+  /// the next request its link. The answer is dropped instead.
+  void Shield() { shielded_.store(true, std::memory_order_relaxed); }
+
   [[nodiscard]] auto IsCancelled() const -> bool {
     const auto current = current_.load(std::memory_order_relaxed);
-    return current != 0 &&
-           current <= cancelled_through_.load(std::memory_order_relaxed);
+    const auto through = cancelled_through_.load(std::memory_order_relaxed);
+    if (shielded_.load(std::memory_order_relaxed)) {
+      return through == std::numeric_limits<quint64>::max();
+    }
+    return current != 0 && current <= through;
   }
 
  private:
@@ -95,6 +106,8 @@ class EMailCancelToken {
   std::atomic<quint64> current_{0};
   /// Every operation numbered at or below this is cancelled.
   std::atomic<quint64> cancelled_through_{0};
+  /// Whether the operation running now ignores Cancel(); see Shield().
+  std::atomic<bool> shielded_{false};
 };
 
 using EMailCancelTokenPtr = std::shared_ptr<EMailCancelToken>;

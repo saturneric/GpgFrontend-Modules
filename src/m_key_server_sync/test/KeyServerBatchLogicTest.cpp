@@ -28,6 +28,8 @@
 
 #include <gtest/gtest.h>
 
+#include <QJsonDocument>
+
 #include "KeyServerBatchLogic.h"
 
 using KeyServerBatchLogic::BatchKey;
@@ -98,6 +100,56 @@ TEST(KeyServerBatchLogicTest, SummariesCountAndListFailures) {
   EXPECT_TRUE(published.contains("keys.openpgp.org"));
 }
 
+// keys.openpgp.org hands out a key whose addresses were never confirmed,
+// without them: that it has the key does not make the key findable.
+TEST(KeyServerBatchLogicTest, AVksServerHavingTheKeyIsNotCalledPublished) {
+  const auto hkp =
+      KeyServerBatchLogic::PublishedText("keys.example.org", false);
+  EXPECT_TRUE(hkp.contains("published on keys.example.org"));
+
+  const auto vks = KeyServerBatchLogic::PublishedText("keys.openpgp.org", true);
+  EXPECT_TRUE(vks.contains("keys.openpgp.org"));
+  EXPECT_FALSE(vks.contains("published"));
+  EXPECT_TRUE(vks.contains("confirmed"));
+}
+
+// The copy a VKS server hands out holds only the confirmed addresses: how
+// many it holds is what can be said about finding the key by address.
+TEST(KeyServerBatchLogicTest, AVksAnswerSaysHowManyAddressesAreConfirmed) {
+  const auto none =
+      KeyServerBatchLogic::PublishedText("keys.openpgp.org", true, 0);
+  EXPECT_TRUE(none.contains("none of its email addresses")) << none.toStdString();
+  EXPECT_FALSE(none.contains("published"));
+
+  const auto two =
+      KeyServerBatchLogic::PublishedText("keys.openpgp.org", true, 2);
+  EXPECT_TRUE(two.contains("keys.openpgp.org"));
+  EXPECT_TRUE(two.contains("2 confirmed")) << two.toStdString();
+
+  // HKP serves what it was given: the count changes nothing there.
+  EXPECT_EQ(KeyServerBatchLogic::PublishedText("keys.example.org", false, 0),
+            KeyServerBatchLogic::PublishedText("keys.example.org", false));
+}
+
+TEST(KeyServerBatchLogicTest, UserIdsAreCountedAcrossTheInspectedBlocks) {
+  const auto doc = [](const char* json) {
+    return QJsonDocument::fromJson(QByteArray(json)).object();
+  };
+  EXPECT_EQ(KeyServerBatchLogic::UserIdCountIn(doc(
+                R"({"errors":[],"blocks":[{"packets":[{"tag":6},{"tag":13},)"
+                R"({"tag":2},{"tag":14},{"tag":2}]},{"packets":[{"tag":6},)"
+                R"({"tag":13}]}]})")),
+            2);
+  EXPECT_EQ(KeyServerBatchLogic::UserIdCountIn(
+                doc(R"({"errors":[],"blocks":[{"packets":[{"tag":6}]}]})")),
+            0);
+  EXPECT_EQ(KeyServerBatchLogic::UserIdCountIn(
+                doc(R"({"errors":["not OpenPGP"],"blocks":[]})")),
+            std::nullopt);
+  EXPECT_EQ(KeyServerBatchLogic::UserIdCountIn(doc(R"({"blocks":[]})")),
+            std::nullopt);
+}
+
 TEST(KeyServerBatchLogicTest, AnInterruptedBatchSaysHowFarItGot) {
   const auto text = KeyServerBatchLogic::InterruptedSummary(2, 5);
   EXPECT_TRUE(text.contains("2 of 5"));
@@ -129,4 +181,25 @@ TEST(KeyServerBatchLogicTest, OnlyAKeyIsAKey) {
       "<!DOCTYPE html><html><body>Please log in</body></html>"));
   EXPECT_FALSE(LooksLikePublicKey({}));
   EXPECT_FALSE(LooksLikePublicKey(QByteArray::fromHex("c20b")));
+}
+
+TEST(KeyServerBatchLogicTest, ATypedServerAddressIsReadAsItIsMeant) {
+  using KeyServerBatchLogic::IsPlainHttpServer;
+  using KeyServerBatchLogic::NormaliseServerUrl;
+  // A bare host is https, never a silent http.
+  EXPECT_EQ(NormaliseServerUrl(" keys.example.org/ "),
+            "https://keys.example.org");
+  // hkps:// is the https it stands for.
+  EXPECT_EQ(NormaliseServerUrl("HKPS://keys.example.org"),
+            "https://keys.example.org");
+  EXPECT_EQ(NormaliseServerUrl("https://keys.example.org//"),
+            "https://keys.example.org");
+  EXPECT_TRUE(NormaliseServerUrl("  ").isEmpty());
+
+  // Plain HTTP is said to be, whatever the case it is typed in.
+  EXPECT_TRUE(IsPlainHttpServer(NormaliseServerUrl("http://keys.example.org")));
+  EXPECT_TRUE(IsPlainHttpServer("HTTP://keys.example.org"));
+  EXPECT_FALSE(IsPlainHttpServer(NormaliseServerUrl("keys.example.org")));
+  EXPECT_FALSE(
+      IsPlainHttpServer(NormaliseServerUrl("hkps://keys.example.org")));
 }

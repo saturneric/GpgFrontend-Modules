@@ -305,7 +305,8 @@ TEST(EMailSmtpNetTest, AnOAuthOnlyServerGetsNoPassword) {
   EXPECT_FALSE(attempt.accepted);
   EXPECT_FALSE(SentAuthCommand(attempt.commands));
   EXPECT_TRUE(attempt.seen_password.isEmpty());
-  EXPECT_EQ(attempt.error.category, MailErrorCategory::kAUTH);
+  // Not "the password was refused": the server was never asked.
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kNO_SIGN_IN);
 }
 
 TEST(EMailSmtpNetTest, NoCredentialIsSentOverACleartextLink) {
@@ -316,6 +317,8 @@ TEST(EMailSmtpNetTest, NoCredentialIsSentOverACleartextLink) {
   ASSERT_FALSE(attempt.commands.isEmpty());
   EXPECT_TRUE(attempt.seen_password.isEmpty());
   EXPECT_TRUE(attempt.seen_username.isEmpty());
+  // Said as what it is, not as a password the server refused.
+  EXPECT_EQ(attempt.error.category, MailErrorCategory::kTLS_REQUIRED);
 }
 
 // ---------------------------------------------------------------------------
@@ -708,6 +711,21 @@ TEST(EMailFolderValidatorsTest, NewMailAndExpungesAreBothNoticed) {
   EXPECT_FALSE(before.SameAs(expunged));
 }
 
+// Without CONDSTORE, a message read or marked unread in another client moves
+// only the unread count; the rows show it, so the page is not reusable.
+TEST(EMailFolderValidatorsTest, MailReadElsewhereIsNoticed) {
+  EMailFolderValidators before;
+  before.known = true;
+  before.uid_validity = 1;
+  before.uid_next = 10;
+  before.message_count = 9;
+  before.unseen = 3;
+
+  auto read = before;
+  read.unseen = 2;
+  EXPECT_FALSE(before.SameAs(read));
+}
+
 // CONDSTORE is optional. A server that does not offer it reports 0, and that
 // must read as "no opinion" rather than as a change -- otherwise the cache
 // could never be reused against such a server at all.
@@ -746,6 +764,25 @@ TEST_F(EMailImapNetTest, ACancelledOperationDoesNotPoisonTheSession) {
 
   EXPECT_NE(last_error_.category, MailErrorCategory::kCANCELLED);
   EXPECT_FALSE(page_.rows.isEmpty());
+}
+
+// A shielded exchange is seen through whatever a stop says, until teardown;
+// the next operation is stoppable again.
+TEST(EMailCancelTokenTest, AShieldHoldsUntilTheNextOperation) {
+  EMailCancelToken token;
+  token.Begin(4);
+  token.Shield();
+  token.Cancel(4);
+  EXPECT_FALSE(token.IsCancelled());
+
+  token.Begin(5);
+  token.Cancel(5);
+  EXPECT_TRUE(token.IsCancelled());
+
+  token.Begin(6);
+  token.Shield();
+  token.CancelAll();
+  EXPECT_TRUE(token.IsCancelled()) << "teardown still stops it";
 }
 
 TEST_F(EMailImapNetTest, AStopBeforeARequestStartsStillStopsIt) {

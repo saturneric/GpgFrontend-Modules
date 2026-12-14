@@ -538,6 +538,24 @@ Erreur : %2</translation>
         <source>The key server&apos;s reply was too large.</source>
         <translation>La réponse du serveur de clés était trop volumineuse.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="110"/>
+        <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
+        <translation>%1 possède cette clé publique. Il n&apos;affiche les adresses e-mail d&apos;une clé qu&apos;une fois chacune confirmée : on ne sait donc pas ici si la clé peut être trouvée par ses adresses.</translation>
+    </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 possède cette clé publique, mais aucune de ses adresses e-mail n&apos;y a été confirmée : la clé ne peut donc pas être trouvée par une adresse.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 possède cette clé publique avec %n adresse e-mail confirmée, par laquelle la clé peut être trouvée.</numerusform>
+            <numerusform>%1 possède cette clé publique avec %n adresses e-mail confirmées, par lesquelles la clé peut être trouvée.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>
@@ -695,6 +713,16 @@ Erreur : %2</translation>
         <location filename="../SearchKeyDialog.ui" line="105"/>
         <source>Tips: double click to import the selected key.</source>
         <translation>Astuce : double-cliquez pour importer la clé sélectionnée.</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Adresse de serveur de clés non sécurisée</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 utilise HTTP non chiffré : n&apos;importe qui sur le réseau peut voir et modifier ce que vous recherchez. Rechercher quand même ?</translation>
     </message>
 </context>
 </TS>

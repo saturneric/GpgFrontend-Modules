@@ -1,15 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The SDK-free half of the notes module: TextPack, protection, the save and
 # draft coordinator, images, the page bridge, file writes.
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping notes module tests")
-  return()
-endif()
-
 add_executable(gf_mod_notes_test
   NotesTestMain.cpp
   NoteModelTest.cpp
@@ -18,6 +9,7 @@ add_executable(gf_mod_notes_test
   NoteImageTest.cpp
   NoteBridgeTest.cpp
   NoteFilesTest.cpp
+  NoteCryptoTest.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../NoteModel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../NoteProtection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../NotePersistence.cpp

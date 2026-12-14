@@ -163,7 +163,11 @@ class NotePersistence {
   [[nodiscard]] auto Busy() const -> bool {
     return running_.has_value() || !queue_.isEmpty();
   }
+  /// A save is running or waiting: another one now would write the same.
+  /// An Encrypt alone is not one; a save asked meanwhile waits for it.
   [[nodiscard]] auto SaveInFlight() const -> bool;
+  /// An Encrypt is running or waiting: Save, asked now, writes what it makes.
+  [[nodiscard]] auto RevisionPending() const -> bool;
   /// Whether the recovery record should be refreshed now.
   [[nodiscard]] auto CaptureDue(qint64 now) const -> bool;
 
@@ -190,5 +194,9 @@ class NotePersistence {
   qint64 last_edit_ = -1;
   quint64 captured_gen_ = 0;
 };
+
+/// Wait, handling events, until @p ready or @p limit_ms have passed. Asleep
+/// between events, never spinning: work finishing elsewhere wakes it.
+void WaitUntil(const std::function<bool()>& ready, qint64 limit_ms);
 
 }  // namespace gf::notes

@@ -83,30 +83,32 @@ auto Save(const QString& account_id, const EMailSecret& password) -> bool {
         "it is only as protected as the profile itself");
   }
 
-  //
-  // Both arguments are handed over owned, from the allocators the SDK will
-  // release them through: the key ordinary, the secret secure. Passing a
-  // QByteArray's internal pointer here would have the SDK free memory Qt owns.
   // Deliberately the raw buffer API rather than the QString convenience: a
   // QString cannot be erased, and routing a password through one would add a
-  // copy this module could never wipe. The buffer is wiped on release.
-  //
-  // The secure tier BORROWS now, like every other argument in this SDK. It
-  // used to take ownership of both arguments and free them through two
-  // different allocators, a rule nothing in the signature hinted at.
+  // copy this module could never wipe. The secret's own buffer is passed
+  // straight through; the SDK borrows it.
   auto* ctx = GFModuleSdkContext();
-  auto* buffer = GFBufferNewFromBytes(ctx, password.Data(), password.Size());
-  if (buffer == nullptr) {
+
+  // A secret that holds nothing has no buffer at all, and is stored as an
+  // empty value.
+  GFBuf empty(ctx);
+  auto view = password.View();
+  if (view == nullptr) {
+    empty = GFBuf::Copy(ctx, QByteArray());
+    view = empty.View();
+  }
+  if (view == nullptr) {
     LOG_ERROR("could not allocate a secure buffer for a mail credential");
     return false;
   }
 
   const auto result = GFStorageCacheSet(
       ctx, GF_STORE_SECURE_DURABLE,
-      CredentialKey(account_id).toUtf8().constData(), buffer, 0);
-  GFBufferRelease(ctx, buffer);
+      CredentialKey(account_id).toUtf8().constData(), view, 0);
 
-  if (result != 0) LOG_ERROR("failed to store mail credential");
+  if (result != 0) {
+    LOG_ERROR(QString("failed to store mail credential: %1").arg(result));
+  }
   return result == 0;
 }
 
@@ -123,7 +125,7 @@ auto Load(const QString& account_id) -> EMailSecretPtr {
     return std::make_shared<EMailSecret>();
   }
 
-  // AdoptBuffer copies the bytes out and releases the buffer, which wipes it.
+  // AdoptBuffer keeps the buffer, which wipes itself when it is released.
   return EMailSecret::AdoptBuffer(ctx, raw);
 }
 

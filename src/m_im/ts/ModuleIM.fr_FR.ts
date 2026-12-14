@@ -284,5 +284,10 @@ Pour y parvenir, définissez une phrase et partagez-la en privé avec votre corr
         <source>Could not be calculated</source>
         <translation>Calcul impossible</translation>
     </message>
+    <message>
+        <location filename="../ImModule.cpp" line="242"/>
+        <source>The message could not be encrypted.</source>
+        <translation>Le message n&apos;a pas pu être chiffré.</translation>
+    </message>
 </context>
 </TS>

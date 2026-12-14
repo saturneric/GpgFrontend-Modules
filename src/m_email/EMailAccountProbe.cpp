@@ -152,6 +152,12 @@ auto EMailAccountProbe::Describe(const MailError& error) -> QString {
     case MailErrorCategory::kAUTH:
       advice = tr("Check the user name and password.");
       break;
+    case MailErrorCategory::kNO_SIGN_IN:
+      advice =
+          tr("The server does not offer signing in with a password, so none "
+             "was sent. Check whether the provider has a different server "
+             "for mail programs.");
+      break;
     case MailErrorCategory::kDNS:
       advice = tr("Check the server address for a typo.");
       break;

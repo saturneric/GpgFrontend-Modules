@@ -77,6 +77,10 @@ void EMailMailboxNotifyChanged(const QString& account_id,
 /// says @p note in its status line. GUI thread.
 void EMailMailboxNotifySent(const QString& account_id, const QString& note);
 
+/// The stored mail accounts changed (Settings): every Mailbox reads them
+/// again. GUI thread.
+void EMailMailboxNotifyAccountsChanged();
+
 /**
  * @brief The Mailbox: one account's folders, a list of its messages and a
  *        card describing the selected one.
@@ -114,6 +118,9 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   void NotifyChanged(const QString& account_id, const QString& folder);
   /// A message went out from @p account_id; @p note says how it went.
   void NotifySent(const QString& account_id, const QString& note);
+  /// The stored accounts changed: read again, and the open one opened again
+  /// when it was removed or its server settings changed.
+  void NotifyAccountsChanged();
 
   void Opened(const QCborMap& args) override;
   void WipeContent() override;

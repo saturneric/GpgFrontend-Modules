@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- OpenPGP structure inspector: where it is offered.
 --
 -- What the entry does, what it is called and when it is enabled all belong

@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Instant messaging: where it is offered.
 --
 -- Decrypting a token needs no entry at all: the module's decoder is offered

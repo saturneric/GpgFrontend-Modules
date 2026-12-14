@@ -33,6 +33,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
+#include <QUuid>
 #include <algorithm>
 #include <memory>
 
@@ -48,10 +49,16 @@ constexpr int kFormat = 1;
 /// cache does not rewrite it.
 constexpr qint64 kTouchSeconds = 24LL * 3600;
 
+/// Where the mark of the keyring the verdicts were found with is kept. One
+/// for every account: a keyring change is about all of them.
+constexpr auto kKeyringKey = "mailbox/keyring";
+
 struct Registry {
   QHash<QString, std::shared_ptr<EMailMailboxCache>> caches;
   EMailMailboxCacheStore store;
   EMailMailboxCache::Limits limits;
+  /// The keyring mark; empty until first asked for.
+  QString keyring;
 };
 
 auto TheRegistry() -> Registry& {
@@ -65,13 +72,11 @@ auto Sha256(const QString& text) -> QByteArray {
   return QCryptographicHash::hash(text.toUtf8(), QCryptographicHash::Sha256);
 }
 
-/// A Message-ID without its angle brackets or the space around them.
-auto NormalId(const QString& message_id) -> QString {
-  auto id = message_id.trimmed();
-  if (id.startsWith(u'<') && id.endsWith(u'>')) {
-    id = id.mid(1, id.size() - 2).trimmed();
-  }
-  return id;
+/// What an answer is kept under: a digest of its place, so no folder path
+/// is written out with it.
+auto PlaceId(const QString& place) -> QString {
+  if (place.isEmpty()) return {};
+  return QString::fromLatin1(Sha256(place).toHex().left(32));
 }
 
 auto BucketOf(const QString& id) -> int {
@@ -103,6 +108,25 @@ void Store(const QString& key, QJsonObject object) {
   object.insert(u"v"_s, kFormat);
   store.save(key, QString::fromUtf8(
                       QJsonDocument(object).toJson(QJsonDocument::Compact)));
+}
+
+/// A new keyring mark, kept from now on: every verdict on disk was found with
+/// another one.
+void NewKeyringMark() {
+  auto& registry = TheRegistry();
+  registry.keyring = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  Store(QString::fromLatin1(kKeyringKey), {{u"t"_s, registry.keyring}});
+}
+
+/// The mark of the keyring the verdicts on disk were found with.
+auto KeyringMark() -> QString {
+  auto& registry = TheRegistry();
+  if (registry.keyring.isEmpty()) {
+    registry.keyring =
+        Load(QString::fromLatin1(kKeyringKey)).value(u"t"_s).toString();
+  }
+  if (registry.keyring.isEmpty()) NewKeyringMark();
+  return registry.keyring;
 }
 
 auto Text(const QString& text) -> QString {
@@ -331,9 +355,12 @@ void EMailMailboxCache::ForgetAccount(const QString& account_id) {
   Of(account_id).clear_all();
 }
 
-void EMailMailboxCache::ForgetKeyAnswersEverywhere() {
+void EMailMailboxCache::KeyringChanged() {
+  // The accounts not opened in this run as well: what they keep on disk was
+  // found with the old mark.
+  NewKeyringMark();
   for (const auto& cache : std::as_const(TheRegistry().caches)) {
-    cache->ForgetKeyAnswers();
+    cache->forget_answers();
   }
 }
 
@@ -342,6 +369,7 @@ void EMailMailboxCache::ResetAll() {
   registry.caches.clear();
   registry.store = {};
   registry.limits = {};
+  registry.keyring.clear();
 }
 
 auto EMailMailboxCache::KeptOnDisk(EMailRowCheck::State state) -> bool {
@@ -379,7 +407,10 @@ auto EMailMailboxCache::bucket(int index) -> Bucket& {
   auto& b = buckets_.at(index);
   if (b.loaded) return b;
   b.loaded = true;
-  const auto json = Load(bucket_key(index)).value(u"e"_s).toObject();
+  const auto stored = Load(bucket_key(index));
+  // Found with another keyring: nothing of it holds now.
+  if (stored.value(u"k"_s).toString() != KeyringMark()) return b;
+  const auto json = stored.value(u"e"_s).toObject();
   for (auto it = json.begin(); it != json.end(); ++it) {
     const auto array = it.value().toArray();
     const auto state = State(array.at(0).toInt(-1));
@@ -396,9 +427,10 @@ auto EMailMailboxCache::bucket(int index) -> Bucket& {
   return b;
 }
 
-auto EMailMailboxCache::Answer(const EMailMessageSummary& row)
+auto EMailMailboxCache::Answer(const QString& place,
+                               const EMailMessageSummary& row)
     -> std::optional<EMailRowCheck> {
-  const auto id = NormalId(row.message_id);
+  const auto id = PlaceId(place);
   if (id.isEmpty()) return std::nullopt;
   const auto facts = facts_of(row);
 
@@ -421,9 +453,10 @@ auto EMailMailboxCache::Answer(const EMailMessageSummary& row)
   return std::nullopt;
 }
 
-void EMailMailboxCache::PutAnswer(const EMailMessageSummary& row,
+void EMailMailboxCache::PutAnswer(const QString& place,
+                                  const EMailMessageSummary& row,
                                   const EMailRowCheck& check) {
-  const auto id = NormalId(row.message_id);
+  const auto id = PlaceId(place);
   if (id.isEmpty()) return;
   const Entry entry{check, facts_of(row), Now()};
   const auto& limits = TheRegistry().limits;
@@ -450,11 +483,21 @@ void EMailMailboxCache::PutAnswer(const EMailMessageSummary& row,
   }
 }
 
-void EMailMailboxCache::DropKeyAnswer(const EMailMessageSummary& row) {
-  key_answers_.remove(NormalId(row.message_id));
+void EMailMailboxCache::DropKeyAnswer(const QString& place) {
+  key_answers_.remove(PlaceId(place));
 }
 
 void EMailMailboxCache::ForgetKeyAnswers() { key_answers_.clear(); }
+
+void EMailMailboxCache::forget_answers() {
+  for (auto& b : buckets_) {
+    // A bucket not read yet may still be on disk under the old mark: taken
+    // off as well, so what no longer holds is not kept either.
+    const bool dirty = !b.loaded || !b.entries.isEmpty() || b.dirty;
+    b = {true, dirty, {}};
+  }
+  key_answers_.clear();
+}
 
 void EMailMailboxCache::trim(QHash<QString, Entry>& entries, int cap,
                              const QString& keep) {
@@ -639,7 +682,9 @@ void EMailMailboxCache::Save() {
                                 static_cast<double>(e.used)});
     }
     Store(bucket_key(i),
-          entries.isEmpty() ? QJsonObject{} : QJsonObject{{u"e"_s, entries}});
+          entries.isEmpty()
+              ? QJsonObject{}
+              : QJsonObject{{u"e"_s, entries}, {u"k"_s, KeyringMark()}});
   }
 
   if (folders_.dirty) {

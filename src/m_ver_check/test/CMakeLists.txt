@@ -31,15 +31,6 @@
 # (for versions that are not SemVer), needs no host either, so the real
 # module-side SDK is linked for it; libsodium checks the index signatures.
 
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping version checking module tests")
-  return()
-endif()
-
 add_executable(gf_mod_ver_check_test
   AppImageUpdateTest.cpp
   ContractTest.cpp

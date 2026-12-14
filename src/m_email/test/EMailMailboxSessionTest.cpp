@@ -43,7 +43,11 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QThread>
+#include <algorithm>
 #include <atomic>
+#include <functional>
+#include <memory>
+#include <optional>
 
 #include "EMailFakeImapServer.h"
 #include "EMailMailboxCache.h"
@@ -185,12 +189,14 @@ class EMailMailboxSessionTest : public ::testing::Test {
   void Check(bool* key_here, int* verified) {
     EMailMessageChecker checker;
     checker.signers = [this, key_here](const QByteArray& signature) {
-      ++sniffed_;
       EXPECT_TRUE(signature.startsWith("-----BEGIN PGP SIGNATURE-----"));
       EMailEncRecipient signer;
       signer.key_id = "0123456789ABCDEF";
       signer.key_found = *key_here;
       signer.uid = "Alice <alice@example.org>";
+      // Counted last: a test that waits for the count may return at once,
+      // and *key_here lives on its stack.
+      ++sniffed_;
       return QList<EMailEncRecipient>{signer};
     };
     checker.recipients = [](const QByteArray&) {
@@ -812,12 +818,10 @@ TEST_F(EMailMailboxSessionTest, TheUsersDownloadComesBeforeTheChecks) {
       WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kBAD; }));
 }
 
-// A verdict belongs to one UID in one UIDVALIDITY: when the folder's
-// UIDVALIDITY changes, the message is checked again.
-// A verdict belongs to the message, not to its number: the server numbering
-// its folder anew does not cost a second download.
-TEST_F(EMailMailboxSessionTest,
-       AChangedUidValidityKeepsAVerdictForTheSameMessage) {
+// A verdict is kept by the server's numbers, which the sender cannot choose:
+// once the server numbers its folder anew, a UID may name another message,
+// and the one there is verified again.
+TEST_F(EMailMailboxSessionTest, AChangedUidValidityVerifiesAgain) {
   ServeASignedMessage();
   Open();
   bool key_here = true;
@@ -830,9 +834,35 @@ TEST_F(EMailMailboxSessionTest,
   session_->Reload();
   ASSERT_TRUE(WaitFor(
       [this] { return !session_->Busy() && session_->UidValidity() == 7; }));
-  EXPECT_EQ(StateOf(1), EMailRowCheck::State::kGOOD);
-  WaitFor([] { return false; }, 300);
-  EXPECT_EQ(verified, 1);
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+}
+
+// A verdict found with the old keyring is not kept past a change of it: the
+// signer's key may have been revoked or deleted.
+TEST_F(EMailMailboxSessionTest, AKeyringChangeVerifiesAgain) {
+  ServeASignedMessage();
+  Open();
+  bool key_here = true;
+  int verified = 0;
+  Check(&key_here, &verified);
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+  ASSERT_EQ(verified, 1);
+
+  EMailMailboxCache::KeyringChanged();
+  session_->RecheckKeys();
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 2; }));
+  ASSERT_TRUE(
+      WaitFor([this] { return StateOf(1) == EMailRowCheck::State::kGOOD; }));
+
+  // Nor in the next run.
+  EMailMailboxCache::KeyringChanged();
+  Restart();
+  Open();
+  Check(&key_here, &verified);
+  ASSERT_TRUE(WaitFor([&verified] { return verified == 3; }));
 }
 
 // The next run shows the folders and the inbox's rows before the server has
@@ -966,7 +996,7 @@ TEST_F(EMailMailboxSessionTest, AnAnswerAboutTheKeysLastsTheRunOnly) {
   WaitFor([] { return false; }, 300);
   EXPECT_EQ(sniffed_, 1) << "not read again in the same run";
 
-  EMailMailboxCache::ForgetKeyAnswersEverywhere();
+  EMailMailboxCache::KeyringChanged();
   session_.reset();
   Open();
   Check(&key_here, &verified);
@@ -1066,6 +1096,54 @@ TEST_F(EMailMailboxSessionTest, WithoutMoveOnlyTheMovedAreExpunged) {
   // Never the CLOSE or plain EXPUNGE that would take others with them.
   EXPECT_EQ(commands.filter(QRegularExpression(" EXPUNGE$")).size(), 0);
   EXPECT_EQ(CountVerb(commands, "CLOSE"), 0);
+}
+
+// Without MOVE, a failure after the COPY leaves the messages in both
+// folders: that is not "nothing was moved", which invites a second copy.
+TEST_F(EMailMailboxSessionTest, ARefusedStoreAfterTheCopyIsNotNothingMoved) {
+  server_.search_uids = {1, 2, 3};
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.refuse_store = true;
+  server_.ResetCommands();
+
+  std::optional<MailError> failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor([&failed] { return failed.has_value(); }));
+  EXPECT_TRUE(failed->copied_not_removed);
+  const auto commands = server_.Commands();
+  EXPECT_EQ(CountVerb(commands, "COPY"), 1)
+      << commands.join("\n").toStdString();
+  EXPECT_EQ(CountVerb(commands, "EXPUNGE"), 0)
+      << commands.join("\n").toStdString();
+}
+
+TEST_F(EMailMailboxSessionTest, ARefusedExpungeLeavesNothingMarkedDeleted) {
+  server_.search_uids = {1, 2, 3};
+  server_.uidplus = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+  server_.refuse_expunge = true;
+  server_.ResetCommands();
+
+  std::optional<MailError> failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor([&failed] { return failed.has_value(); }));
+  EXPECT_TRUE(failed->copied_not_removed);
+  // Marked \Deleted and left so, it would vanish at the next expunge by any
+  // client, though the user was told it is still here.
+  Settle();
+  EXPECT_FALSE(server_.flags.value(2).contains("\\Deleted"))
+      << server_.Commands().join("\n").toStdString();
 }
 
 TEST_F(EMailMailboxSessionTest, AServerThatCannotMoveIsNotAsked) {
@@ -1726,6 +1804,45 @@ TEST_F(EMailMailboxManageTest, TheInboxIsNotRenamed) {
   EXPECT_EQ(CountVerb(server_.Commands(), "RENAME"), 0);
 }
 
+// On a server whose delimiter is '.', "a/b" is one name. Joined with '/'
+// and split on it again, it named the mailbox "INBOX.a.b": a different one,
+// which a write meant for it would reach. Its '/' is escaped in the path,
+// so it is listed under its own name and opens itself.
+TEST_F(EMailMailboxSessionTest, AFolderNameWithASlashIsNotTakenForAnother) {
+  server_.delimiter = ".";
+  server_.more_folders = {"INBOX.a", "INBOX.a.b", "INBOX.a/b"};
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return !session_->Folders().isEmpty(); }));
+
+  QMap<QString, QString> named;
+  for (const auto& folder : session_->Folders()) {
+    if (folder.path.startsWith(QStringLiteral("INBOX/a/")) ||
+        folder.path.startsWith(QStringLiteral("INBOX/a%"))) {
+      named.insert(folder.path, folder.display_name);
+    }
+  }
+  EXPECT_EQ(named.value(QStringLiteral("INBOX/a/b")), QStringLiteral("b"));
+  EXPECT_EQ(named.value(QStringLiteral("INBOX/a%2Fb")), QStringLiteral("a/b"));
+  EXPECT_EQ(named.size(), 2);
+  EXPECT_EQ(session_->FolderPathName(QStringLiteral("INBOX/a%2Fb")),
+            QStringLiteral("Inbox/a/b"));
+
+  server_.ResetCommands();
+  session_->SelectFolder(QStringLiteral("INBOX/a%2Fb"));
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() &&
+           session_->Folder() == QStringLiteral("INBOX/a%2Fb");
+  }));
+  const auto commands = server_.Commands().join(" | ");
+  // Quoted or not, as the client likes: the one name, not "INBOX.a.b".
+  static const QRegularExpression kOpened(
+      QStringLiteral(R"(EXAMINE "?INBOX\.a/b"?( |$))"));
+  static const QRegularExpression kOther(
+      QStringLiteral(R"(EXAMINE "?INBOX\.a\.b"?( |$))"));
+  EXPECT_TRUE(commands.contains(kOpened)) << commands.toStdString();
+  EXPECT_FALSE(commands.contains(kOther)) << commands.toStdString();
+}
+
 TEST_F(EMailMailboxSessionTest, TheServersTrashAndArchiveAreKnown) {
   server_.list_trash = true;
   Open();
@@ -1752,6 +1869,174 @@ TEST_F(EMailMailboxSessionTest, EveryFewChecksTheOtherFoldersAreCountedAgain) {
   }
   EXPECT_TRUE(WaitFor([this] { return session_->UnseenOf("Sent Mail") == 4; }))
       << server_.Commands().join("\n").toStdString();
+}
+
+// An account removed in Settings while its Mailbox is open: what the session
+// held is not written back after the account's cache entries were removed.
+TEST_F(EMailMailboxSessionTest, ARemovedAccountWritesNothingBack) {
+  Open();
+  Settle();
+  EMailMailboxCache::ForgetAccount("test");
+  auto left = disk_.keys();
+
+  session_->Discard();
+  // Longer than the session's delayed save.
+  WaitFor([] { return false; }, 1300);
+  auto now = disk_.keys();
+  std::sort(left.begin(), left.end());
+  std::sort(now.begin(), now.end());
+  EXPECT_EQ(now.join(' ').toStdString(), left.join(' ').toStdString());
+  EXPECT_TRUE(session_->AccountId().isEmpty());
+}
+
+// A message read on another client changes no field but the unread count on a
+// server without CONDSTORE: the newest page is listed again for it.
+TEST_F(EMailMailboxSessionTest, MailReadElsewhereIsListedAgain) {
+  server_.search_uids = {1, 2};
+  server_.unseen.insert("INBOX", 2);
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->UnseenOf("INBOX") == 2; }));
+  Settle();
+  server_.ResetCommands();
+  server_.flags[1] = {"\\Seen"};
+  server_.unseen.insert("INBOX", 1);
+
+  session_->CheckForNew();
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(1)->seen; }))
+      << server_.Commands().join("\n").toStdString();
+  EXPECT_FALSE(session_->Row(2)->seen);
+}
+
+// The folder was re-created between listing and moving: nothing was moved,
+// and the rows taken off the list come back with the reason.
+TEST_F(EMailMailboxSessionTest, AMoveIntoARecreatedFolderSaysSoAndListsAgain) {
+  server_.search_uids = {1, 2, 3};
+  server_.move = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+
+  int moved = -1;
+  MailError failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoveFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+
+  server_.uid_validity = 7;
+  ASSERT_TRUE(session_->MoveMessages({2}, "Trash"));
+  ASSERT_TRUE(WaitFor(
+      [&failed] { return failed.category == MailErrorCategory::kFOLDER; }));
+  EXPECT_EQ(moved, -1) << "no \"Moved 0 messages\"";
+  ASSERT_TRUE(WaitFor([this] { return session_->Row(2) != nullptr; }));
+  EXPECT_EQ(server_.Commands().filter(" MOVE ").size(), 0);
+}
+
+TEST_F(EMailMailboxSessionTest, AFlagWriteToARecreatedFolderIsPutBack) {
+  Open();
+  MailError failed;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFlagWriteFailed,
+                   &scope, [&failed](const MailError& e) { failed = e; });
+
+  server_.uid_validity = 7;
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  EXPECT_TRUE(session_->Row(1)->flagged);
+  ASSERT_TRUE(WaitFor(
+      [&failed] { return failed.category == MailErrorCategory::kFOLDER; }));
+  ASSERT_TRUE(WaitFor([this] {
+    return session_->Row(1) != nullptr && !session_->Row(1)->flagged;
+  }));
+  EXPECT_EQ(CountVerb(server_.Commands(), "STORE"), 0);
+}
+
+// A background check waits for a move still on the wire, and moving on to
+// another message stops only the check's own download, never the move.
+TEST_F(EMailMailboxSessionTest, ACheckNeverStopsAMoveOnTheWire) {
+  ServeASignedMessage();
+  server_.search_uids = {1, 2, 3};
+  server_.move = true;
+  server_.list_trash = true;
+  Open();
+  ASSERT_TRUE(WaitFor([this] { return session_->Rows().size() == 3; }));
+
+  // The key lookup is held until the move has been sent. Shared: the pool
+  // thread may still look at it once this body has returned.
+  const auto release = std::make_shared<std::atomic<bool>>(false);
+  const std::unique_ptr<void, std::function<void(void*)>> let_go(
+      release.get(), [release](void*) { *release = true; });
+  EMailMessageChecker checker;
+  checker.signers = [this, release](const QByteArray&) {
+    ++sniffed_;
+    while (!*release) QThread::msleep(5);
+    EMailEncRecipient signer;
+    signer.key_id = "0123456789ABCDEF";
+    signer.key_found = true;
+    return QList<EMailEncRecipient>{signer};
+  };
+  checker.recipients = [](const QByteArray&) {
+    return QList<EMailEncRecipient>{};
+  };
+  checker.verify = [](const QByteArray&,
+                      const std::function<void(const EMailRowCheck&)>& done) {
+    done({EMailRowCheck::State::kGOOD, "Alice"});
+  };
+  session_->SetChecker(checker);
+  ASSERT_TRUE(WaitFor([this] { return sniffed_ == 1; }));
+
+  int moved = -1;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalMoved, &scope,
+                   [&moved](int count, const QString&) { moved = count; });
+  server_.SetDelay("MOVE", 1000);
+  ASSERT_TRUE(session_->MoveMessages({3}, "Trash"));
+  ASSERT_TRUE(WaitFor(
+      [this] { return server_.Commands().filter(" MOVE ").size() == 1; }));
+  *release = true;
+  // The key lookup's answer comes back to the session.
+  WaitFor([] { return false; }, 200);
+
+  session_->Fetch(2);
+  EXPECT_TRUE(WaitFor([&moved] { return moved == 1; }, 4000));
+  server_.ClearDelays();
+}
+
+// A stop that lands on a STATUS sent on the account's own connection does not
+// cost that connection: the next write goes through.
+TEST_F(EMailMailboxSessionTest, StoppingACheckOfAnotherFolderKeepsTheLink) {
+  Open();
+  session_->SelectFolder("Sent Mail");
+  ASSERT_TRUE(WaitFor([this] {
+    return !session_->Busy() && session_->Folder() == "Sent Mail";
+  }));
+  // The other folders' counts are done.
+  WaitFor([] { return false; }, 300);
+
+  bool write_failed = false;
+  QObject scope;
+  QObject::connect(session_.get(), &EMailMailboxSession::SignalFlagWriteFailed,
+                   &scope,
+                   [&write_failed](const MailError&) { write_failed = true; });
+
+  server_.ResetCommands();
+  server_.SetDelay("STATUS", 800);
+  session_->SelectFolder("INBOX");
+  ASSERT_TRUE(session_->Busy()) << "the cached page is being checked";
+  ASSERT_TRUE(
+      WaitFor([this] { return CountVerb(server_.Commands(), "STATUS") >= 1; }));
+  session_->CancelListing();
+  server_.ClearDelays();
+  WaitFor([] { return false; }, 1000);
+
+  failed_ = {};
+  session_->SetFlags({1}, EMailFlag::kFLAGGED, true);
+  EXPECT_TRUE(WaitFor([this] {
+    return server_.flags.value(1).contains("\\Flagged");
+  })) << server_.Commands().join("\n").toStdString();
+  WaitFor([] { return false; }, 300);
+  EXPECT_FALSE(write_failed);
+  EXPECT_TRUE(failed_.title.isEmpty()) << failed_.title.toStdString();
 }
 
 // Servers list folders in no particular order, and Dovecot's changes from one

@@ -221,9 +221,21 @@ auto WithNoteSuffix(const QString& path, const QString& suffix) -> QString {
 
 auto FrontMatterLength(const QByteArray& markdown) -> qsizetype {
   static const QRegularExpression kFront(
-      u"\\A---\\r?\\n[\\s\\S]*?\\r?\\n(---|\\.\\.\\.)\\r?\\n?"_s);
+      u"\\A---\\r?\\n([\\s\\S]*?)\\r?\\n(---|\\.\\.\\.)\\r?\\n?"_s);
+  // A mapping key, bare or quoted, then a colon that ends it.
+  static const QRegularExpression kKey(
+      uR"(\A(?:[A-Za-z0-9_][\w .-]*+|"[^"]*"|'[^']*')\s*:(?:\s|\z))"_s);
+  // What else a YAML block holds: an indented or list continuation, a
+  // comment, a blank line.
+  static const QRegularExpression kMore(uR"(\A(?:\s|-(?:\s|\z)|#|\z))"_s);
   const auto m = kFront.match(QString::fromUtf8(markdown));
-  return m.hasMatch() ? m.captured(0).toUtf8().size() : 0;
+  if (!m.hasMatch()) return 0;
+  const auto lines = m.captured(1).split(u'\n');
+  if (!kKey.match(lines.first()).hasMatch()) return 0;
+  for (const auto& line : lines) {
+    if (!kKey.match(line).hasMatch() && !kMore.match(line).hasMatch()) return 0;
+  }
+  return m.captured(0).toUtf8().size();
 }
 
 namespace {

@@ -770,10 +770,14 @@ auto ReadSecretPart(Reader& r, int version) -> PGPInspectField {
       }
   }
 
+  // The engine hands a secret key over only up to its secret part, so the
+  // size is the one the packet's length gives, not what arrived.
+  const auto on_wire = r.RemainingOnWire();
   const auto secret = r.Rest(
       *usage == 0 ? u"secret key material"_s : u"encrypted_mpis"_s, true);
-  group.children << Field(u"Secret Material"_s,
-                          u"%1, not shown"_s.arg(Size(secret.size())));
+  group.children << Field(
+      u"Secret Material"_s,
+      u"%1, not shown"_s.arg(Size(std::max<qint64>(secret.size(), on_wire))));
   return group;
 }
 

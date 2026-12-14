@@ -28,11 +28,15 @@
 
 #include "SearchKeyDialog.h"
 
+#include <QMessageBox>
 #include <QRegularExpression>
 
 #include "GFModule.h"
+#include "GFSDK.hpp"
 #include "GFSDKGpg.h"
+#include "KeyServerBatchLogic.h"
 #include "KeyServerList.h"
+#include "KeyServerSyncModule.h"
 #include "PKSInterface.h"
 #include "VKSInterface.h"
 
@@ -44,19 +48,6 @@ namespace {
 /// Row data slot holding the untruncated handle the keyserver reported, so the
 /// import lookup never has to reconstruct it from the shortened display text.
 constexpr int kKeyHandleRole = Qt::UserRole + 1;
-
-/// Shorten a keyserver handle to the conventional long key ID for display.
-///
-/// Where the key ID lives inside the fingerprint depends on the key version: a
-/// v4 fingerprint (SHA-1, 40 hex) ends with it, while a v6 fingerprint
-/// (SHA-256, 64 hex) starts with it (RFC 9580 §5.5.4.3). Blindly taking the
-/// last 16 chars -- as this used to -- turns a v6 fingerprint into a handle no
-/// keyserver can resolve.
-auto ShortenKeyHandle(const QString& handle) -> QString {
-  if (handle.size() == 64) return handle.left(16);
-  if (handle.size() == 40) return handle.right(16);
-  return handle;
-}
 
 /// Render a keyserver timestamp.
 ///
@@ -75,12 +66,12 @@ auto FormatKeyServerDate(const QString& seconds, const QString& absent)
 }  // namespace
 
 SearchKeyDialog::SearchKeyDialog(QWidget* parent)
-    : QDialog(parent), ui_(SdkCreateSharedObject<Ui_SearchKeyDialog>()) {
+    : QDialog(parent), ui_(std::make_shared<Ui_SearchKeyDialog>()) {
   init_ui();
 }
 
 SearchKeyDialog::SearchKeyDialog(const QString& fingerprint, QWidget* parent)
-    : QDialog(parent), ui_(SdkCreateSharedObject<Ui_SearchKeyDialog>()) {
+    : QDialog(parent), ui_(std::make_shared<Ui_SearchKeyDialog>()) {
   init_ui();
   SetPresetFingerprint(fingerprint);
 }
@@ -169,7 +160,9 @@ void SearchKeyDialog::slot_search() {
   ui_->tableWidget->clearContents();
   ui_->tableWidget->setRowCount(0);
 
-  auto url = ui_->keyServerComboBox->currentText();
+  // Read as Settings reads a typed address: a bare host is https.
+  const auto url = KeyServerBatchLogic::NormaliseServerUrl(
+      ui_->keyServerComboBox->currentText());
   if (url.isEmpty()) {
     slot_set_error_message(tr("Key server URL is empty."));
     slot_set_loading(false);
@@ -231,6 +224,22 @@ void SearchKeyDialog::slot_search() {
     slot_set_error_message(tr("Unknown search type."));
     slot_set_loading(false);
     return;
+  }
+
+  // A plain HTTP server typed here, not one added in Settings, which asked:
+  // the lookup, and the address searched for, would go in clear text.
+  if (KeyServerBatchLogic::IsPlainHttpServer(url) &&
+      !KeyServerList::Urls().contains(url)) {
+    const auto answer = QMessageBox::warning(
+        this, tr("Insecure Key Server Address"),
+        tr("%1 uses plain HTTP, so anyone on the network can see and change "
+           "what you look up. Search anyway?")
+            .arg(url),
+        QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Cancel);
+    if (answer != QMessageBox::Ok) {
+      slot_set_loading(false);
+      return;
+    }
   }
 
   // Made only once the search is sound, and gone with its answer.
@@ -298,7 +307,8 @@ void SearchKeyDialog::slot_search_finished_pks(
 
   int row = 0;
   for (const auto& key : keys) {
-    auto* keyid_item = new QTableWidgetItem(ShortenKeyHandle(key.keyid));
+    auto* keyid_item =
+        new QTableWidgetItem(gf::sdk::KeyIdOfFingerprint(key.keyid));
     // Import must look the key up by whatever the server reported -- for a v6
     // key that is the full 64-hex fingerprint, which the cell no longer shows.
     keyid_item->setData(kKeyHandleRole, key.keyid);
@@ -360,31 +370,27 @@ void SearchKeyDialog::slot_import(int row, int column) {
   if (handle.isEmpty()) handle = keyid_item->text();
   FLOG_DEBUG("importing key with handle %1", handle);
   // Searched by a full fingerprint: that is the key to import, whatever the
-  // server reported on the row.
-  pending_handle_ = searched_fpr_.isEmpty() ? handle : searched_fpr_;
+  // server reported on the row. Held by this request, so a second row picked
+  // before the first answers does not change what the first imports.
+  const auto wanted = searched_fpr_.isEmpty() ? handle : searched_fpr_;
 
-  auto* task = new PKSInterface(this);
-
-  connect(task, &PKSInterface::SignalKeyServerKeyLookupResult, this,
-          &SearchKeyDialog::slot_lookup_finished_pks);
-  connect(task, &PKSInterface::SignalKeyServerKeyLookupResult, task,
-          &PKSInterface::deleteLater);
-
-  // The server the row came from, not whatever the box says now.
-  task->LookupKeyById(searched_server_.isEmpty()
-                          ? ui_->keyServerComboBox->currentText()
-                          : searched_server_,
-                      handle);
+  // The server the row came from, not whatever the box says now. The rows
+  // came from an HKP search, so the key is fetched over HKP as well.
+  const KeyServerList::Route route{searched_server_.isEmpty()
+                                       ? ui_->keyServerComboBox->currentText()
+                                       : searched_server_,
+                                   false};
+  FetchKey(
+      route, handle, false,
+      [this, wanted](const QString& key) { import_key(key.toUtf8(), wanted); },
+      [this](const QString& error, const QString& /*data*/) {
+        slot_set_error_message(error);
+      },
+      this);
 }
 
-void SearchKeyDialog::slot_lookup_finished_pks(
-    QNetworkReply::NetworkError error, const QString& error_string,
-    const QByteArray& key_data) {
-  if (error != QNetworkReply::NoError) {
-    slot_set_error_message(error_string);
-    return;
-  }
-
+void SearchKeyDialog::import_key(const QByteArray& key_data,
+                                 const QString& wanted) {
   FLOG_DEBUG("importing key data of size %1", key_data.size());
 
   auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
@@ -396,7 +402,7 @@ void SearchKeyDialog::slot_lookup_finished_pks(
   // Only the key on the row that was picked. An eight-digit ID is anyone's
   // to choose, so it is never enough to name the key to import.
   if (gf::sdk::ImportKeysMatching(GFModuleSdkContext(), channel, key_data,
-                                  {pending_handle_}) == -2) {
+                                  {wanted}) == -2) {
     slot_set_error_message(
         tr("The key server did not return the key that was picked, or it "
            "can only be named by a short key ID. Nothing was imported."));

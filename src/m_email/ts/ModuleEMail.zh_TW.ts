@@ -98,6 +98,11 @@ SHA-256: %2
         <source>Stopped.</source>
         <translation>已停止。</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation>伺服器不提供密碼登入，因此未傳送任何密碼。請檢查服務商是否為郵件程式提供了其他伺服器。</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -562,6 +567,21 @@ SHA-256: %2
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>密碼未儲存</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>無法儲存 %1 的密碼，因此該帳戶無法登入。請在「設定」的「郵件帳戶」中重新輸入。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>傳送時會以使用者名稱登入，而密碼絕不會在未加密的情況下傳送。請選擇 TLS 或 STARTTLS，或清除使用者名稱以不登入傳送。</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -962,6 +982,11 @@ SHA-256: %2
     <message>
         <source>Connection</source>
         <translation type="vanished">連線</translation>
+    </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>我認識 %1，它屬於我的郵件服務商</translation>
     </message>
 </context>
 <context>
@@ -2228,6 +2253,26 @@ Only an empty folder is deleted: the server is asked first, and a folder that st
         <source>Copy Message-ID</source>
         <translation>複製 Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>密碼未儲存</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>無法儲存 %1 的密碼，因此該帳戶無法登入。請在「設定」的「郵件帳戶」中重新輸入。</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation>已複製，但未從此資料夾中移除：%1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation>伺服器不接受密碼</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -3124,6 +3169,11 @@ If the issue persists, consider seeking technical support or consulting the docu
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>未列於標頭中</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>此郵件已解密，但無法檢查其簽章，因此這裡無法說明寄件者是誰。</translation>
     </message>
 </context>
 <context>
@@ -5454,6 +5504,26 @@ This message came from somewhere else, so unless these have been saved already t
         <location filename="../EMailNetError.cpp" line="570"/>
         <source>Something went wrong inside this application</source>
         <translation>此應用程式內部發生錯誤。</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation>未嘗試登入</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation>連線未加密，因此從未傳送您的密碼。請選擇會加密連線的安全性設定。</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation>伺服器不提供密碼登入方式</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
+        <translation>本應用程式使用密碼登入，而伺服器在此不提供該方式，因此從未傳送您的密碼。有些服務商只允許透過其網頁登入。</translation>
     </message>
 </context>
 <context>

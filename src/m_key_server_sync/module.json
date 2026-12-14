@@ -7,16 +7,14 @@
   "capabilities": [
     "gpg",
     "network",
+    "pgp",
     "storage",
     "ui",
     "ui.custom"
   ],
   "events": [
     "KEY_DATABASES_RELOADED",
-    "REQUEST_GET_PUBLIC_KEY_BY_FINGERPRINT",
-    "REQUEST_GET_PUBLIC_KEY_BY_KEY_ID",
-    "REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT",
-    "REQUEST_UPLOAD_PUBLIC_KEY"
+    "REQUEST_SEARCH_PUBLIC_KEY_BY_FINGERPRINT"
   ],
   "commands": [
     "com.bktus.gpgfrontend.module.key_server_sync.check_publication",

@@ -233,3 +233,19 @@ TEST(NoteModelTest, FrontMatterIsMeasuredInBytes) {
             QByteArray("---\ntitle: é\n---\n").size());
   EXPECT_EQ(FrontMatterLength("# no front matter\n---\n"), 0);
 }
+
+TEST(NoteModelTest, ALeadingDividerIsNotFrontMatter) {
+  // The editor writes a divider as "---": a note that opens with one, a
+  // paragraph and another divider must keep them all in the page.
+  EXPECT_EQ(FrontMatterLength("---\nmeeting notes\n\n---\n\nrest\n"), 0);
+  EXPECT_EQ(FrontMatterLength("---\n- item\n---\n"), 0);
+  EXPECT_EQ(FrontMatterLength("---\n# Heading\n---\n"), 0);
+  EXPECT_EQ(FrontMatterLength("---\ntitle: x\nsome prose\n---\n"), 0);
+}
+
+TEST(NoteModelTest, FrontMatterMayHoldWhatYamlDoes) {
+  const QByteArray front(
+      "---\r\ntitle: \"A: B\"\r\ntags:\r\n  - one\r\n- two\r\n# note\r\n\r\n"
+      "'quoted key': 1\r\nempty:\r\n...\r\n");
+  EXPECT_EQ(FrontMatterLength(front + "body"), front.size());
+}

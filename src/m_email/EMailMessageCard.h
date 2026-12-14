@@ -139,6 +139,9 @@ class EMailMessageCard : public QScrollArea {
   QList<QByteArray> offered_keys_;
   /// The sender's Autocrypt key, when their own header carries one.
   QByteArray autocrypt_key_;
+  /// The fingerprint of the one certificate in @ref autocrypt_key_, when it
+  /// is fit to offer as the sender's own; empty otherwise.
+  QString autocrypt_fpr_;
   /// The keyring has a key for the sender's address.
   bool sender_has_key_{false};
   QList<EMailEncRecipient> signers_;

@@ -33,6 +33,7 @@
 #include <GFSDKPgp.h>
 #include <GFSDKUI.h>
 
+#include <GFSDK.hpp>
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
@@ -267,14 +268,7 @@ auto MaterialTabTitle(int tag) -> QString {
   }
 }
 
-auto HumanSize(qint64 bytes) -> QString {
-  // A pure helper: it writes into the caller's buffer rather than allocating,
-  // so there is no context and nothing to free. 64 bytes is far more than any
-  // formatted size needs.
-  std::array<char, 64> text{};
-  const auto written = GFUIHumanSize(bytes, text.data(), text.size());
-  return written < 0 ? QString() : QString::fromUtf8(text.data(), written);
-}
+using gf::sdk::HumanSize;
 
 /// Mark a structure row as having a problem: the colour for the eye, and
 /// the parser's own words as its tooltip and accessible description, so the
@@ -324,39 +318,28 @@ auto BlockProblems(const PGPInspectBlock& block) -> QList<PGPInspectField> {
 }  // namespace
 
 auto PGPInspectCurrentTabBytes() -> QByteArray {
-  auto* content = GFEditorTakeCurrentContent(GFModuleSdkContext());
-  if (content == nullptr) return {};
-
-  const auto* data =
-      static_cast<const char*>(GFBufferData(GFModuleSdkContext(), content));
-  const auto size =
-      static_cast<qsizetype>(GFBufferSize(GFModuleSdkContext(), content));
-  auto bytes = QByteArray(data == nullptr ? "" : data, size);
-  GFBufferRelease(GFModuleSdkContext(), content);
-  return bytes;
+  auto* ctx = GFModuleSdkContext();
+  return gf::sdk::TakeBytes(ctx, GFEditorTakeCurrentContent(ctx));
 }
 
 auto PGPInspectBytes(const QByteArray& data) -> PGPInspectDocument {
   PGPInspectDocument document;
   if (data.isEmpty()) return document;
 
-  auto* buffer = GFBufferNewFromBytes(GFModuleSdkContext(), data.constData(),
-                                      static_cast<size_t>(data.size()));
-  if (buffer == nullptr) return document;
-
-  GFBufferRef json = nullptr;
-  const auto status = GFPgpInspectData(GFModuleSdkContext(), buffer, &json);
-  GFBufferRelease(GFModuleSdkContext(), buffer);
-
-  if (status != 0 || json == nullptr) return document;
-
   auto* ctx = GFModuleSdkContext();
-  const auto* text = static_cast<const char*>(GFBufferData(ctx, json));
-  const auto size = static_cast<qsizetype>(GFBufferSize(ctx, json));
-  auto parsed =
-      ParsePGPInspectDocument(QByteArray(text == nullptr ? "" : text, size));
-  GFBufferRelease(ctx, json);
-  return parsed;
+  GFBufferRef json = nullptr;
+  int status = -1;
+  {
+    const gf::sdk::Bytes buffer(ctx, data);
+    if (buffer.view() == nullptr) return document;
+    status = GFPgpInspectData(ctx, buffer, &json);
+  }
+
+  // Taken whatever the status, so a buffer handed back with a failure is
+  // still released.
+  const auto text = gf::sdk::TakeBytes(ctx, json);
+  if (status != 0 || json == nullptr) return document;
+  return ParsePGPInspectDocument(text);
 }
 
 PGPInspectDialog::PGPInspectDialog(PGPInspectInput input, QWidget* parent)
@@ -417,16 +400,12 @@ void PGPInspectDialog::create_widgets() {
   // One line on what format the material is in, above it and quieter than
   // it. Selectable, so it can be copied like the rest of the text here.
   material_summary_ = new QLabel(this);
+  material_summary_->setTextFormat(Qt::PlainText);
   material_summary_->setWordWrap(true);
   material_summary_->setTextInteractionFlags(Qt::TextSelectableByMouse |
                                              Qt::TextSelectableByKeyboard);
   material_summary_->setAccessibleName(GTrC::tr("Material format"));
-  {
-    auto palette = material_summary_->palette();
-    palette.setColor(QPalette::WindowText,
-                     ThemeBrush(GF_UI_COLOR_MUTED_TEXT).color());
-    material_summary_->setPalette(palette);
-  }
+  apply_colors();
   auto* material_page = new QWidget(this);
   // Indented as the rows below it are, clear of the tab's frame.
   material_summary_->setContentsMargins(6, 4, 6, 4);
@@ -457,7 +436,10 @@ void PGPInspectDialog::create_widgets() {
   splitter_->setStretchFactor(1, 3);
   splitter_->setChildrenCollapsible(false);
 
+  // Plain text: the line carries the inspected file's name, which is the
+  // user's, not markup.
   summary_label_ = new QLabel(this);
+  summary_label_->setTextFormat(Qt::PlainText);
   summary_label_->setWordWrap(true);
 
   // What went wrong reading the input: a small icon and the parser's words,
@@ -667,6 +649,18 @@ void PGPInspectDialog::fit_to_content() {
   }
   resize(wanted);
   splitter_->setSizes({tree_width, wanted.width() - tree_width});
+}
+
+void PGPInspectDialog::apply_colors() {
+  gf::ui::SetLabelColor(material_summary_,
+                        ThemeBrush(GF_UI_COLOR_MUTED_TEXT).color());
+}
+
+void PGPInspectDialog::changeEvent(QEvent* event) {
+  QDialog::changeEvent(event);
+  if (gf::ui::IsRestyle(event) && material_summary_ != nullptr) {
+    apply_colors();
+  }
 }
 
 auto PGPInspectDialog::eventFilter(QObject* watched, QEvent* event) -> bool {

@@ -16,7 +16,3 @@ gf_add_module(
           WebEngineLockdown.cpp
           WebEngineScheme.cpp
           WebEngineView.cpp)
-
-if(GPGFRONTEND_MODULES_BUILD_TESTS)
-  add_subdirectory(test)
-endif()

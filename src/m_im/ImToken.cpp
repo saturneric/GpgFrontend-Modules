@@ -31,15 +31,18 @@
 #include <sodium.h>
 
 #include <QCryptographicHash>
-#include <QDebug>
 #include <QHash>
 #include <QList>
 #include <QMutex>
+#include <QScopeGuard>
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <initializer_list>
 #include <string_view>
+
+#include "GFModuleWipe.h"
 
 using namespace Qt::StringLiterals;
 
@@ -52,6 +55,17 @@ namespace ImToken {
 
 namespace {
 
+std::atomic<LogFn> g_log_sink{nullptr};
+
+/// Reports one failure through the current sink.
+void Log(const QString& message) {
+  if (auto* const fn = g_log_sink.load()) fn(message);
+}
+
+/// The token format is built on libsodium's Argon2id, ChaCha20 and BLAKE2b,
+/// none of which the SDK offers, so the module links libsodium itself. That
+/// copy may be a static one of its own, which the host's sodium_init() never
+/// reached: hence its own one-time initialisation here.
 auto EnsureSodiumInit() -> bool {
   static const bool kReady = sodium_init() >= 0;
   return kReady;
@@ -66,6 +80,8 @@ auto RandomBytes(int n) -> QByteArray {
 }
 
 }  // namespace
+
+void SetLogSink(LogFn fn) { g_log_sink.store(fn); }
 
 namespace {
 
@@ -330,7 +346,7 @@ auto DeriveBookSeed(const QString& phrase, BookSeed& seed) -> bool {
                                crypto_pwhash_ALG_ARGON2ID13);
   sodium_memzero(pw.data(), static_cast<size_t>(pw.size()));
   if (rc != 0) {
-    qWarning() << "argon2id derivation for instant-messaging book failed";
+    Log(u"argon2id derivation for instant-messaging book failed"_s);
     return false;
   }
   return true;
@@ -381,27 +397,34 @@ auto PhraseCacheKey(const QString& phrase) -> QByteArray {
           static_cast<qsizetype>(out.size())};
 }
 
-// Overwrites @p bytes only when this is their last reference; a copy still
-// held elsewhere is that holder's to let go of.
-void WipeIfLast(QByteArray& bytes) {
-  if (bytes.isDetached() && !bytes.isEmpty()) {
-    sodium_memzero(bytes.data(), static_cast<size_t>(bytes.size()));
-  }
-  bytes.clear();
-}
-
 // The raw book bytes for a phrase; empty when the phrase's Argon2id failed,
 // never the default book in its place (a message would then go out whitened
 // with the public book while the user believes it is theirs). Deriving one
 // runs Argon2id, so results are memoized: Decode() calls this on every token.
 // With @p remember false (the settings page's preview of what is typed), a
 // book not already known is derived and not kept.
+struct BookCache {
+  QMutex mutex;
+  QHash<QByteArray, QByteArray> books;
+};
+
+auto Books() -> BookCache& {
+  static BookCache cache;
+  return cache;
+}
+
+// Every book let go of is wiped, or left to its last holder to wipe.
+void WipeBooksLocked(BookCache& cache) {
+  for (auto& b : cache.books) gf::sdk::WipeIfDetached(b);
+  cache.books.clear();
+}
+
 auto BookBytesFor(const QString& phrase, bool remember = true) -> QByteArray {
-  static QMutex mutex;
-  static QHash<QByteArray, QByteArray> cache;
+  auto& books = Books();
+  auto& cache = books.books;
 
   const auto key = PhraseCacheKey(phrase);
-  QMutexLocker locker(&mutex);
+  QMutexLocker locker(&books.mutex);
   if (const auto it = cache.constFind(key); it != cache.constEnd()) {
     return *it;
   }
@@ -420,10 +443,7 @@ auto BookBytesFor(const QString& phrase, bool remember = true) -> QByteArray {
 
   // Bounded: a user tries a handful of phrases per session, and every entry
   // holds a derived secret we would rather not keep around indefinitely.
-  if (cache.size() >= 8) {
-    for (auto& b : cache) WipeIfLast(b);
-    cache.clear();
-  }
+  if (cache.size() >= 8) WipeBooksLocked(books);
   cache.insert(key, book);
   return book;
 }
@@ -604,6 +624,30 @@ auto Keystream(const std::array<unsigned char, 32>& master,
   return out;
 }
 
+// Wipes the byte arrays it names as it goes out of scope, early returns
+// included: book bytes and keystream slices are not left to the allocator.
+// One still shared (the cache's book) is only let go; its last holder wipes.
+class WipeOnExit {
+ public:
+  explicit WipeOnExit(std::initializer_list<QByteArray*> bytes)
+      : bytes_(bytes) {}
+  ~WipeOnExit() {
+    for (auto* b : bytes_) gf::sdk::WipeIfDetached(*b);
+  }
+  WipeOnExit(const WipeOnExit&) = delete;
+  auto operator=(const WipeOnExit&) -> WipeOnExit& = delete;
+
+ private:
+  QList<QByteArray*> bytes_;
+};
+
+// The permutation is derived from the book: overwritten once used.
+void WipePermutation(QList<int>& p) {
+  if (!p.isEmpty()) {
+    sodium_memzero(p.data(), static_cast<size_t>(p.size()) * sizeof(int));
+  }
+}
+
 // Keyed Fisher-Yates permutation P of [0, m) driven by 4 bytes per step.
 auto BuildPermutation(const QByteArray& material, int m) -> QList<int> {
   QList<int> p(m);
@@ -645,22 +689,15 @@ auto Normalize(const QString& text, QString& compact) -> bool {
   return compact.size() >= kMinTokenChars;
 }
 
-}  // namespace
-
-auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
-  if (pgp.isEmpty()) return {};
-
-  // Refuse anything Decode() would then refuse to read back. Callers should
-  // check MaxPayloadBytes() first so they can say something useful about it;
-  // this is the invariant guard for everyone else.
-  if (pgp.size() > kMaxPayloadBytes) {
-    qWarning() << "instant-messaging payload too long:" << pgp.size()
-               << "limit:" << kMaxPayloadBytes;
-    return {};
-  }
-
-  const auto book = BookBytesFor(phrase.trimmed());
+/// The whitened token of a frame holding @p pgp, its header saying
+/// @p version, @p type and @p declared_len. Encode() writes only what Decode()
+/// accepts; the tests write the rest (EncodeFrameForTesting).
+auto WriteFrame(const QByteArray& pgp, const QString& phrase, uint8_t version,
+                uint8_t type, quint32 declared_len) -> QString {
+  auto book = BookBytesFor(phrase.trimmed());
   if (book.isEmpty()) return {};  // the phrase's book could not be made
+  // Wiped here should the cache let go of it meanwhile.
+  const WipeOnExit wipe_book({&book});
 
   const QByteArray seed = RandomBytes(kSeedLen);
   if (seed.size() != kSeedLen) return {};
@@ -669,8 +706,9 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   if (!DeriveMaster(book, seed, master)) return {};
 
   // Read the tag and jitter first; they fix the padded frame length m.
-  const QByteArray prefix = Keystream(master, seed, kPrefixLen);
-  const QByteArray tag = prefix.left(kTagLen);
+  QByteArray prefix = Keystream(master, seed, kPrefixLen);
+  QByteArray tag = prefix.left(kTagLen);
+  const WipeOnExit wipe_prefix({&prefix, &tag});
   const quint32 jitter = ReadU32BE(prefix, kTagLen);
 
   // Length: pad by a keystream-chosen 30-50% of the content, then snap the
@@ -688,7 +726,7 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   // static_assert. Kept so a future change to the padding or the ladder cannot
   // quietly start emitting tokens Decode() refuses.
   if (kSeedLen + m > kMaxWireBytes) {
-    qWarning() << "instant-messaging frame exceeds the wire budget:" << m;
+    Log(u"instant-messaging frame exceeds the wire budget: %1"_s.arg(m));
     sodium_memzero(master.data(), master.size());
     return {};
   }
@@ -696,9 +734,9 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
   QByteArray inner;
   inner.reserve(m);
   inner.append(tag);
-  inner.append(static_cast<char>(kVersion));
-  inner.append(static_cast<char>(kTypeNormal));
-  AppendU32BE(inner, static_cast<quint32>(pgp.size()));
+  inner.append(static_cast<char>(version));
+  inner.append(static_cast<char>(type));
+  AppendU32BE(inner, declared_len);
   inner.append(pgp);
   if (pad_len > 0) {
     const auto pad = RandomBytes(pad_len);
@@ -709,23 +747,43 @@ auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
     inner.append(pad);
   }
 
-  const QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
-  const QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
-  const QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
+  QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
+  QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
+  QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
   sodium_memzero(master.data(), master.size());
 
   QByteArray t(m, Qt::Uninitialized);
+  const WipeOnExit wipe_stream({&stream, &perm_material, &xor_ks, &t});
   for (int i = 0; i < m; ++i) {
-    t[i] = static_cast<char>(inner[i] ^ xor_ks[i]);
+    t[i] = static_cast<char>(inner[i] ^ xor_ks.at(i));
   }
 
-  const QList<int> p = BuildPermutation(perm_material, m);
+  QList<int> p = BuildPermutation(perm_material, m);
+  const auto wipe_p = qScopeGuard([&p]() { WipePermutation(p); });
   QByteArray cipher(m, Qt::Uninitialized);
   for (int i = 0; i < m; ++i) cipher[i] = t[p[i]];
 
   QByteArray wire = seed;
   wire.append(cipher);
   return Base58Encode(wire);
+}
+
+}  // namespace
+
+auto Encode(const QByteArray& pgp, const QString& phrase) -> QString {
+  if (pgp.isEmpty()) return {};
+
+  // Refuse anything Decode() would then refuse to read back. Callers should
+  // check MaxPayloadBytes() first so they can say something useful about it;
+  // this is the invariant guard for everyone else.
+  if (pgp.size() > kMaxPayloadBytes) {
+    Log(u"instant-messaging payload too long: %1 limit: %2"_s.arg(pgp.size())
+            .arg(kMaxPayloadBytes));
+    return {};
+  }
+
+  return WriteFrame(pgp, phrase, kVersion, kTypeNormal,
+                    static_cast<quint32>(pgp.size()));
 }
 
 auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
@@ -745,24 +803,29 @@ auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
   const QByteArray cipher = wire.mid(kSeedLen);
   const int m = static_cast<int>(cipher.size());
 
-  const auto book = BookBytesFor(phrase.trimmed());
+  auto book = BookBytesFor(phrase.trimmed());
   if (book.isEmpty()) return r;
+  // Wiped here should the cache let go of it meanwhile.
+  const WipeOnExit wipe_book({&book});
   std::array<unsigned char, 32> master{};
   if (!DeriveMaster(book, seed, master)) return r;
 
-  const QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
+  QByteArray stream = Keystream(master, seed, kPrefixLen + 4 * m + m);
   sodium_memzero(master.data(), master.size());
-  const QByteArray tag_expected = stream.left(kTagLen);
-  const QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
-  const QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
+  QByteArray tag_expected = stream.left(kTagLen);
+  QByteArray perm_material = stream.mid(kPrefixLen, 4 * m);
+  QByteArray xor_ks = stream.mid(kPrefixLen + 4 * m, m);
 
-  const QList<int> p = BuildPermutation(perm_material, m);
+  QList<int> p = BuildPermutation(perm_material, m);
+  const auto wipe_p = qScopeGuard([&p]() { WipePermutation(p); });
   QByteArray t(m, Qt::Uninitialized);
+  const WipeOnExit wipe_stream(
+      {&stream, &tag_expected, &perm_material, &xor_ks, &t});
   for (int i = 0; i < m; ++i) t[p[i]] = cipher[i];
 
   QByteArray inner(m, Qt::Uninitialized);
   for (int i = 0; i < m; ++i) {
-    inner[i] = static_cast<char>(t[i] ^ xor_ks[i]);
+    inner[i] = static_cast<char>(t[i] ^ xor_ks.at(i));
   }
 
   // Recognition: the leading bytes must equal the secret, book-derived tag.
@@ -779,6 +842,18 @@ auto Decode(const QString& text, const QString& phrase) -> DecodeResult {
   r.pgp_message = inner.mid(kHeaderLen, static_cast<int>(payload_len));
   r.ok = true;
   return r;
+}
+
+void ForgetBooks() {
+  auto& books = Books();
+  const QMutexLocker locker(&books.mutex);
+  WipeBooksLocked(books);
+}
+
+auto RememberedBookCount() -> int {
+  auto& books = Books();
+  const QMutexLocker locker(&books.mutex);
+  return static_cast<int>(books.books.size());
 }
 
 auto FormatVersion() -> int { return kVersion; }
@@ -798,7 +873,7 @@ auto GeneratePhrase() -> QString {
   while (out.size() < kPhraseLen) {
     const auto bytes = RandomBytes(static_cast<int>(kPhraseLen - out.size()));
     if (bytes.isEmpty()) {
-      qWarning() << "csprng unavailable, cannot generate a book phrase";
+      Log(u"csprng unavailable, cannot generate a book phrase"_s);
       return {};
     }
 
@@ -827,7 +902,7 @@ auto BookFingerprintOf(const QString& phrase) -> QString {
   auto book = BookBytesFor(phrase.trimmed(), false);
   if (book.isEmpty()) return {};
   const auto fingerprint = FingerprintOfBook(book);
-  WipeIfLast(book);
+  gf::sdk::WipeIfDetached(book);
   return fingerprint;
 }
 
@@ -838,6 +913,13 @@ auto DefaultKdfCost() -> KdfCost {
 auto CurrentKdfCost() -> KdfCost {
   return {g_master_kdf_ops.load(std::memory_order_relaxed),
           g_master_kdf_mem.load(std::memory_order_relaxed)};
+}
+
+auto EncodeFrameForTesting(const QByteArray& payload, const QString& phrase,
+                           uint8_t version, uint8_t type, quint32 declared_len)
+    -> QString {
+  if (payload.size() > kMaxPayloadBytes) return {};
+  return WriteFrame(payload, phrase, version, type, declared_len);
 }
 
 void FailBookDerivationForTesting(bool fail) {

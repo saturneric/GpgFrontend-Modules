@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- E-mail: where it is offered.
 --
 -- The message view is the module's own widget, mounted for every document of

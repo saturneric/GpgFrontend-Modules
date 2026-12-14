@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QList>
 #include <QPair>
 #include <QString>
@@ -67,6 +68,30 @@ auto ParseAutocryptHeader(const QString& value)
 auto FindAutocryptKey(const QList<QPair<QString, QString>>& fields,
                       const QString& from_address)
     -> std::optional<EMailAutocrypt>;
+
+/**
+ * @brief The fingerprint of the one certificate an Autocrypt header's keydata
+ *        holds, when it is fit to import as @p addr's own key; empty when it
+ *        is not.
+ *
+ * @p inspected is the keydata as the Host's packet inspector describes it
+ * (GFPgpInspectData). Fit means what Autocrypt describes and nothing more:
+ * binary, read without an error, one primary key that comes first, nothing
+ * secret, and at least one User ID, every one of which names @p addr. A key
+ * of another version than 4 or 6 is not offered. The header is all that ties
+ * the key to the sender, so a blob carrying another key, or a User ID for
+ * another address, is not imported in part: it is not offered at all.
+ */
+auto AutocryptCertificate(const QJsonObject& inspected, const QString& addr)
+    -> QString;
+
+/**
+ * @brief @p keydata as an armored public key block (RFC 9580, section 6.2).
+ *
+ * The form the Host's filtered import reads: the binary keydata of an
+ * Autocrypt header is not.
+ */
+auto AutocryptArmored(const QByteArray& keydata) -> QByteArray;
 
 /// Which key a message's card offers to import.
 enum class EMailKeyOffer : uint8_t {

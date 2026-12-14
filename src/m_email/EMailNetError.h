@@ -53,6 +53,7 @@ enum class MailErrorCategory : uint8_t {
   kTLS_HOSTNAME,   ///< certificate is for a different host (never pinnable)
   kTLS_REQUIRED,   ///< the server would not start TLS and we refuse to go on
   kAUTH,           ///< the server rejected the credentials
+  kNO_SIGN_IN,     ///< no way to sign in with a password; none was sent
   kFOLDER,         ///< a folder could not be listed or opened
   kLISTING,        ///< listing or searching failed
   kFETCH,          ///< a message could not be retrieved
@@ -113,6 +114,9 @@ struct MailError {
   /// TRYCREATE or NONEXISTENT): another client deleted or renamed it, and
   /// the folders listed are out of date.
   bool folder_missing{false};
+  /// A move made of COPY, STORE and EXPUNGE failed after the COPY: the
+  /// messages are in the target folder, and still here too.
+  bool copied_not_removed{false};
 
   [[nodiscard]] auto IsError() const -> bool {
     return category != MailErrorCategory::kNONE;

@@ -46,10 +46,12 @@ class QComboBox;
  * @brief Fills @p combo with the security choices offered for @p host.
  *
  * "None" appears only for a loopback host, the only place the model permits it
- * (MailHostAllowsCleartext). A stored cleartext account must be SHOWN as what
- * it is, or the first keystroke anywhere would write something else back.
+ * (MailHostAllowsCleartext), and only when @p offer_none. A stored cleartext
+ * account must be SHOWN as what it is, or the first keystroke anywhere would
+ * write something else back.
  */
-void EMailFillSecurityCombo(QComboBox* combo, const QString& host);
+void EMailFillSecurityCombo(QComboBox* combo, const QString& host,
+                            bool offer_none = true);
 
 /// The choice currently selected in @p combo.
 auto EMailSecurityOf(const QComboBox* combo) -> MailTlsMode;
@@ -59,7 +61,8 @@ void EMailSelectSecurity(QComboBox* combo, MailTlsMode mode);
 
 /// Rebuilds the choices for a new @p host, keeping the selection if it is
 /// still offered and falling back to the safest one if not.
-void EMailRefreshSecurityCombo(QComboBox* combo, const QString& host);
+void EMailRefreshSecurityCombo(QComboBox* combo, const QString& host,
+                               bool offer_none = true);
 
 /// "imap.example.org · TLS · port 993", or a placeholder when there is no
 /// host.

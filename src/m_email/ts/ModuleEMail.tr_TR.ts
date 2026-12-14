@@ -98,6 +98,11 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <source>Stopped.</source>
         <translation>Durduruldu.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation>Sunucu parolayla oturum açma sunmuyor, bu yüzden parola gönderilmedi. Sağlayıcının e-posta programları için başka bir sunucusu olup olmadığını kontrol edin.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -558,6 +563,21 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Parola kaydedilmedi</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>%1 için parola kaydedilemedi, bu yüzden hesap oturum açamıyor. Ayarlar&apos;da, Posta Hesapları altında yeniden girin.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>Gönderim bir kullanıcı adıyla oturum açar ve parola asla şifrelenmeden gönderilmez. TLS veya STARTTLS seçin ya da oturum açmadan göndermek için kullanıcı adını temizleyin.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -958,6 +978,11 @@ Bu hesap için tam bu sertifikaya güvenilsin mi? Bunun daha sonraki bir yenisi 
     <message>
         <source>Connection</source>
         <translation type="vanished">Bağlantı</translation>
+    </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>%1 adresini tanıyorum ve e-posta sağlayıcıma ait</translation>
     </message>
 </context>
 <context>
@@ -2224,6 +2249,26 @@ Yalnızca boş bir klasör silinir: önce sunucuya sorulur ve hâlâ ileti veya 
         <source>Copy Message-ID</source>
         <translation>Message-ID&apos;yi kopyala</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Parola kaydedilmedi</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>%1 için parola kaydedilemedi, bu yüzden hesap oturum açamıyor. Ayarlar&apos;da, Posta Hesapları altında yeniden girin.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation>Kopyalandı ancak bu klasörden kaldırılmadı: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation>sunucu parola kabul etmiyor</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2991,6 +3036,11 @@ Sorun sürerse teknik desteğe başvurmayı veya belgelere bakmayı değerlendir
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>başlıklarda listelenmemiş</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Bu ileti şifresi çözüldü, ancak imzası denetlenemedi; bu yüzden burada onu kimin gönderdiğini gösteren bir şey yok.</translation>
     </message>
 </context>
 <context>
@@ -5257,6 +5307,26 @@ Bu ileti başka bir yerden geldi; bunlar daha önce kaydedilmediyse eldeki tek k
         <location filename="../EMailNetError.cpp" line="570"/>
         <source>Something went wrong inside this application</source>
         <translation>Bu uygulamanın içinde bir şey ters gitti</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation>Oturum açma denenmedi</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation>Bağlantı şifreli değil, bu yüzden parolanız hiç gönderilmedi. Bağlantıyı şifreleyen bir Güvenlik ayarı seçin.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation>Sunucu parolayla oturum açma sunmuyor</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
+        <translation>Bu uygulama parolayla oturum açar ve sunucu burada bunu sunmuyor, bu yüzden parolanız hiç gönderilmedi. Bazı sağlayıcılar yalnızca kendi web sayfalarından oturum açmaya izin verir.</translation>
     </message>
 </context>
 <context>

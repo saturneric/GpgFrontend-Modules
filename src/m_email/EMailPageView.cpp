@@ -83,6 +83,7 @@
 #include "EMailHelper.h"
 #include "EMailMailboxTask.h"
 #include "EMailMailboxView.h"
+#include "EMailMessageCard.h"
 #include "EMailModule.h"
 #include "EMailSecurityView.h"
 #include "EMailSendDialog.h"
@@ -91,6 +92,7 @@
 #include "EMailViewLayout.h"
 #include "EMailViewStyle.h"
 #include "GFModule.h"
+#include "GFModuleWidgets.h"
 
 using namespace Qt::StringLiterals;
 
@@ -251,71 +253,11 @@ using gf::ui::Blend;
 using gf::ui::MutedColor;
 using gf::ui::ThemeColor;
 const auto& AccentColor = EMailAccentColor;
-const auto& HumanSize = EMailHumanSize;
+using gf::sdk::HumanSize;
 
-/**
- * @brief A tool button sized by its full text, drawn with as much of it as
- * fits.
- *
- * The two have to be separated. If the size came from what is drawn, then
- * shortening the text would shrink the button, the layout would hand the
- * reclaimed space to whatever else is in the row, and widening the window
- * afterwards would never give it back -- the text would stay shortened for
- * the rest of the session.
- */
-class ElidingToolButton : public QToolButton {
- public:
-  using QToolButton::QToolButton;
-
-  /// Sets the wording this button stands for, whatever it ends up drawing.
-  void SetFullText(const QString& text) {
-    if (full_ == text) return;
-    full_ = text;
-    // Always the whole thing, however little of it is on screen.
-    setToolTip(text);
-    updateGeometry();
-    fit();
-  }
-
-  [[nodiscard]] auto sizeHint() const -> QSize override {
-    auto hint = QToolButton::sizeHint();
-    if (full_.isEmpty()) return hint;
-
-    // Measured from the full wording rather than from what is currently
-    // drawn, which is the whole point of this class.
-    const QFontMetrics metrics(font());
-    hint.setWidth(hint.width() + metrics.horizontalAdvance(full_) -
-                  metrics.horizontalAdvance(text()));
-    return hint;
-  }
-
- protected:
-  void resizeEvent(QResizeEvent* event) override {
-    QToolButton::resizeEvent(event);
-    fit();
-  }
-
- private:
-  void fit() {
-    if (full_.isEmpty()) return;
-
-    // The icon and the spacing around it are not the text's to use, so they
-    // come off the width before anything is measured against it.
-    const int reserved =
-        iconSize().width() +
-        (style()->pixelMetric(QStyle::PM_ToolBarItemSpacing, nullptr, this) *
-         2);
-
-    const QFontMetrics metrics(font());
-    const int available = std::max(0, contentsRect().width() - reserved);
-    const auto elided = metrics.elidedText(full_, Qt::ElideRight, available);
-
-    // Guarded: setText re-runs the layout, which can resize this button again.
-    if (elided != text()) setText(elided);
-  }
-
-  QString full_;
-};
+// Sized by its full text and drawn with as much of it as fits; see
+// GFModuleWidgets.h.
+using gf::ui::ElidingToolButton;
 
 constexpr int kColName = 0;
 constexpr int kColType = 1;
@@ -366,19 +308,6 @@ EMailPageView::EMailPageView(QWidget* parent) : QWidget(parent) {
   });
   connect(this, &EMailPageView::SignalCryptoOperationsChanged, this,
           [this]() { NotifyOpsChanged(); });
-  connect(this, &EMailPageView::SignalCryptoOperationRequested, this,
-          [this](const QString& op) {
-            static const QHash<QString, uint32_t> kOps = {
-                {"encrypt", GF_CRYPTO_OP_ENCRYPT},
-                {"decrypt", GF_CRYPTO_OP_DECRYPT},
-                {"sign", GF_CRYPTO_OP_SIGN},
-                {"verify", GF_CRYPTO_OP_VERIFY},
-                {"encrypt_sign", GF_CRYPTO_OP_ENCRYPT_SIGN},
-                {"decrypt_verify", GF_CRYPTO_OP_DECRYPT_VERIFY},
-            };
-            if (kOps.contains(op)) RequestCrypto(kOps.value(op));
-          });
-
   // Another tab or the send dialog changed what this tab is linked to.
   connect(EMailTabRegistry::Instance(), &EMailTabRegistry::SignalChanged, this,
           [this]() {
@@ -470,11 +399,9 @@ void EMailPageView::build_details_dialog() {
   details_tabs_->addTab(structure_view_, tr("Structure"));
   details_tabs_->addTab(header_view_, tr("Headers"));
 
-  // The security view can ask for the two things it used to only describe.
-  // Asking is all it does: the answer arrives at ApplyVerificationResult()
-  // and repaints everything, whichever of the ways to ask was used.
-  connect(security_view_, &EMailSecurityView::SignalVerifyAgainRequested, this,
-          [this]() { request_verification(); });
+  // The security view can ask for what it used to only describe. Verifying
+  // is the host's Verify, in the Operations menu: its answer arrives at
+  // ApplyVerificationResult() and repaints everything.
   connect(security_view_, &EMailSecurityView::SignalImportMessageKeysRequested,
           this, &EMailPageView::import_message_keys);
 
@@ -1648,38 +1575,12 @@ void EMailPageView::sync_inspection() {
   apply_content_lock();
 }
 
-void EMailPageView::discard_verification() {
-  cached_verification_ = {};
-
-  // Whatever was in flight was about the document as it was. Cleared with the
-  // answer it would have filled, so a request that is now meaningless cannot
-  // leave this page unable to make another one.
-  verification_pending_ = false;
-}
-
-void EMailPageView::request_verification() {
-  if (verification_pending_) return;
-  if (regions_.isEmpty() || last_source_.isEmpty()) return;
-
-  // Asked for through the host, like every other crypto operation this view
-  // offers. There is ONE verification in this application and the host owns
-  // starting it: a second one here, over this view's own copy of the bytes,
-  // is what let the status report and this surface describe the same message
-  // differently.
-  verification_pending_ = true;
-  emit SignalCryptoOperationRequested("verify");
-}
+void EMailPageView::discard_verification() { cached_verification_ = {}; }
 
 void EMailPageView::ApplyVerificationResult(const QByteArray& payload) {
-  // Terminal either way: whatever happens below, this page is free to ask
-  // again afterwards. A request that could never be answered must not leave
-  // the view permanently silent.
-  verification_pending_ = false;
-
   if (payload.isEmpty()) {
     // The request ended without an answer -- refused before it reached the
-    // engine, or cancelled. Nothing to render; what matters is that the page
-    // has been released to ask again, which happened above.
+    // engine, or cancelled. Nothing to render.
     MLogDebug("a verification request ended without a result");
     return;
   }
@@ -1735,6 +1636,11 @@ void EMailPageView::slot_derive_message(int mode) {
 auto EMailPageView::ReadableMessage() const -> const EMailMetaData* {
   if (FindEncryptedCiphertextPart(tree_root_) != nullptr) return nullptr;
   return &message_;
+}
+
+auto EMailPageView::KeepsEncrypted() const -> bool {
+  return seen_encrypted_ || (origin_ && (origin_->answers_encrypted ||
+                                         origin_->arrived_encrypted));
 }
 
 void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,
@@ -1854,22 +1760,18 @@ auto EMailPageView::build_locked_panel() -> QWidget* {
   locked_capability_->setWordWrap(true);
   layout->addWidget(locked_capability_);
 
-  auto* row = new QHBoxLayout();
-  row->addStretch();
-  locked_decrypt_button_ =
-      new QPushButton(QIcon(kEMailIconUnlock), tr("Decrypt"), panel);
-  row->addWidget(locked_decrypt_button_);
-  row->addStretch();
-  layout->addLayout(row);
-
-  connect(locked_decrypt_button_, &QPushButton::clicked, this, [this]() {
-    // Verifying costs nothing extra once the message is open, and a signature
-    // inside the ciphertext is the only kind worth anything here.
-    emit SignalCryptoOperationRequested(
-        security_state_ == EMailSecurityState::kSIGNED_ENCRYPTED
-            ? u"decrypt_verify"_s
-            : u"decrypt"_s);
-  });
+  // Where to open it: the host's Decrypt, which is Ctrl+D (MainWindowUI.cpp,
+  // decrypt_act_), and acts on this tab. The mailbox card's own words, so
+  // the two say it the same way.
+  auto* hint = new QLabel(
+      EMailMessageCard::tr("Press %1 to decrypt it (Operations menu).")
+          .arg(QKeySequence(Qt::CTRL | Qt::Key_D)
+                   .toString(QKeySequence::NativeText)),
+      panel);
+  hint->setAlignment(Qt::AlignCenter);
+  hint->setWordWrap(true);
+  EMailMakeSecondary(hint);
+  layout->addWidget(hint);
 
   return panel;
 }
@@ -1905,8 +1807,6 @@ void EMailPageView::refresh_locked_panel() {
                       : tr("Addressed to %1").arg(named.join(", ")));
 
   refresh_locked_capability(named);
-
-  locked_decrypt_button_->setEnabled(true);
 }
 
 void EMailPageView::refresh_locked_capability(const QStringList& named) {
@@ -1919,38 +1819,11 @@ void EMailPageView::refresh_locked_capability(const QStringList& named) {
   // for mail encrypted to someone else who happened to share an address.
   const auto* ciphertext = FindEncryptedCiphertextPart(tree_root_);
   if (ciphertext != nullptr) {
-    auto in = GFBuf::Copy(GFModuleSdkContext(), ciphertext->data);
-    GFGpgRecipientListRef list = nullptr;
-    if (GFGpgSniffRecipients(GFModuleSdkContext(),
-                             GFGpgCurrentChannel(GFModuleSdkContext()),
-                             in.View(), &list) == 0) {
-      const auto count = GFGpgRecipientCount(GFModuleSdkContext(), list);
-      QList<EMailEncRecipient> recipients;
-      recipients.reserve(static_cast<qsizetype>(count));
-      for (size_t i = 0; i < count; ++i) {
-        // Copied rather than taken: every accessor here returns a BORROWED
-        // pointer that dies with the list. There is no per-element free to
-        // get wrong, and no count to hand back on release.
-        recipients.append(EMailEncRecipient{
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->key_id),
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->pub_algo),
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->fingerprint),
-            QString::fromUtf8(
-                GFGpgRecipientAt(GFModuleSdkContext(), list, i)->uid),
-            GFGpgRecipientAt(GFModuleSdkContext(), list, i)->key_found != 0,
-            GFGpgRecipientAt(GFModuleSdkContext(), list, i)->has_secret != 0,
-            GFGpgRecipientAt(GFModuleSdkContext(), list, i)->hidden != 0,
-        });
-      }
-      GFGpgRecipientRelease(GFModuleSdkContext(), list);
-
-      if (!recipients.isEmpty()) {
-        show_decrypt_capability(DescribeDecryptCapability(recipients));
-        return;
-      }
+    const auto recipients = SniffCiphertextKeys(
+        GFGpgCurrentChannel(GFModuleSdkContext()), ciphertext->data);
+    if (!recipients.isEmpty()) {
+      show_decrypt_capability(DescribeDecryptCapability(recipients));
+      return;
     }
   }
 
@@ -2005,22 +1878,15 @@ void EMailPageView::refresh_locked_capability_by_address(
   // the key a message is encrypted to need not carry any of these addresses --
   // so it is reached only when the message itself could not be read, and every
   // wording below is hedged accordingly.
-  GFStringListRef addresses = nullptr;
-  if (GFGpgListAddresses(GFModuleSdkContext(),
-                         GFGpgCurrentChannel(GFModuleSdkContext()), 1,
-                         &addresses) != 0) {
-    locked_capability_->setVisible(false);
-    return;
-  }
-
+  // A keyring that cannot be asked reads as one with no private key: nothing
+  // is said either way.
   QStringList mine;
-  const auto count = GFStringListCount(GFModuleSdkContext(), addresses);
-  for (size_t i = 0; i < count; ++i) {
-    const auto address = AddressOfUid(
-        QString::fromUtf8(GFStringListAt(GFModuleSdkContext(), addresses, i)));
+  for (const auto& entry : gf::sdk::ListAddresses(
+           GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()),
+           true)) {
+    const auto address = AddressOfUid(entry);
     if (!address.isEmpty()) mine.append(address.toLower());
   }
-  GFStringListRelease(GFModuleSdkContext(), addresses);
 
   // Nothing knowable either way: no recipient is named, or the keyring holds
   // no private key at all. Saying something in that case would be inventing
@@ -2227,14 +2093,11 @@ auto EMailPageView::show_rendered_body(const EMailPart* body) -> bool {
   };
   collect(tree_root_);
 
-  // Decoded by the part's own charset: the formatted view shows the words
-  // the sender wrote, where the source view shows the octets.
-  const auto charset = body->charset.toUtf8();
-  QStringDecoder decoder(charset.constData());
-  if (charset.isEmpty() || !decoder.isValid()) {
-    decoder = QStringDecoder(QStringConverter::Utf8);
-  }
-  const QString text = decoder.decode(body->data);
+  // Decoded by the part's own charset, through the same conversion the
+  // source view and ExtractParts use: the formatted view shows the words the
+  // sender wrote, where the source view shows the octets.
+  const auto text =
+      QString::fromUtf8(TextPartToUtf8(body->data, body->charset));
   return html_view_.Load(text, parts) == gf::ui::HtmlViewStatus::kOK;
 }
 
@@ -2355,19 +2218,11 @@ void EMailPageView::select_recipient_keys() {
   QList<EMailAddressKeys> found;
   for (const auto& address : addresses) {
     EMailAddressKeys entry{address, {}};
-    GFGpgKeyBriefListRef briefs = nullptr;
-    if (GFGpgFindKeys(GFModuleSdkContext(), channel,
-                      address.toUtf8().constData(), &briefs) == 0) {
-      const auto count = GFGpgKeyBriefCount(GFModuleSdkContext(), briefs);
-      for (size_t i = 0; i < count; ++i) {
-        const auto* row = GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i);
-        if (row == nullptr) continue;
-        entry.keys.append({QString::fromUtf8(row->fingerprint), row->usability,
-                           row->can_encrypt != 0,
-                           row->matched_uid_revoked != 0});
-      }
+    for (const auto& key :
+         gf::sdk::FindKeys(GFModuleSdkContext(), channel, address)) {
+      entry.keys.append({key.fingerprint, key.usability, key.can_encrypt,
+                         key.matched_uid_revoked});
     }
-    GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
     found.append(entry);
   }
 
@@ -2509,24 +2364,9 @@ void EMailPageView::refresh_send_state() {
  */
 void EMailPageView::install_address_hints() {
   const auto addresses = [](bool secret_only) {
-    GFStringListRef raw = nullptr;
-    if (GFGpgListAddresses(GFModuleSdkContext(),
-                           GFGpgCurrentChannel(GFModuleSdkContext()),
-                           secret_only ? 1 : 0, &raw) != 0) {
-      return QStringList{};
-    }
-
-    const auto count = GFStringListCount(GFModuleSdkContext(), raw);
-    QStringList out;
-    out.reserve(static_cast<qsizetype>(count));
-    // Copied rather than taken: the accessor returns a BORROWED pointer that
-    // dies with the list, which goes back in a single release below.
-    for (size_t i = 0; i < count; ++i) {
-      out.append(
-          QString::fromUtf8(GFStringListAt(GFModuleSdkContext(), raw, i)));
-    }
-    GFStringListRelease(GFModuleSdkContext(), raw);
-    return out;
+    return gf::sdk::ListAddresses(GFModuleSdkContext(),
+                                  GFGpgCurrentChannel(GFModuleSdkContext()),
+                                  secret_only);
   };
 
   // From is one identity, so it completes against what the user can send AS.
@@ -2612,11 +2452,10 @@ void EMailPageView::refresh_security_button() {
   const auto& text = status.text;
   const auto& icon = status.icon;
 
-  // Always shown, including on a tab the user is still composing. This is not
-  // only a statement about what the message IS -- it is also where Sign and
-  // Encrypt are reached from, and a new draft is exactly when someone wants
-  // them. An empty draft is honestly "not signed or encrypted", which is what
-  // the kPLAIN branch above already says.
+  // Always shown, including on a tab the user is still composing: it says
+  // what the message IS, and an empty draft is honestly "not signed or
+  // encrypted", which is what the kPLAIN branch above already says. Sign and
+  // Encrypt are the host's, in the Operations menu.
   security_button_->setVisible(true);
 
   security_button_->setIcon(QIcon(icon));
@@ -2625,6 +2464,8 @@ void EMailPageView::refresh_security_button() {
   // The button keeps the whole wording and draws as much of it as it was given
   // room for, so narrowing the window never loses what the message is.
   static_cast<ElidingToolButton*>(security_button_)->SetFullText(text);
+  // Always the whole wording, however little of it is on screen.
+  security_button_->setToolTip(text);
   rebuild_security_menu();
 
   // What this message is has just been (re)decided, and with it what can be
@@ -2684,6 +2525,11 @@ auto EMailPageView::AvailableCryptoOperations() -> QStringList {
 void EMailPageView::rebuild_security_menu() {
   security_menu_->clear();
 
+  // What this message IS, and what can be looked up about it. Every OpenPGP
+  // operation on it is in the host's Operations menu and toolbar, which act
+  // on this tab; a second set of them in here would be a second way to start
+  // each, under rules of its own.
+  //
   // Each of these items is a question -- what signed this, who is it
   // encrypted to -- and answering it by opening a pane and leaving the user to
   // find the row themselves answers a different, easier question.
@@ -2693,49 +2539,20 @@ void EMailPageView::rebuild_security_menu() {
     // the tree, and a rebuild after the scroll throws the row away.
     open_details(section);
   };
-  const auto request = [this](const QString& op) {
-    // Verify goes through the one place that tracks a request in flight, so
-    // that the badge's own menu, the Security tab's button and the toolbar are
-    // all the same single request rather than three ways to start three.
-    if (op == "verify") return request_verification();
-    emit SignalCryptoOperationRequested(op);
-  };
 
-  // Producing a new protected message is a modification; forensic mode
-  // forbids it, exactly as it forbids every other edit in place.
+  // Taking a signature off is a modification; forensic mode forbids it,
+  // exactly as it forbids every other edit in place.
   const bool may_modify = !forensic_;
-
-  const auto add_op = [&](const QString& label, const QString& op) {
-    auto* action = security_menu_->addAction(label);
-    action->setEnabled(may_modify);
-    if (!may_modify) {
-      action->setToolTip(tr("This message is locked for inspection."));
-    }
-    connect(action, &QAction::triggered, this,
-            [request, op]() { request(op); });
-    return action;
-  };
-  const auto add_read = [&](const QString& label, const QString& op) {
-    auto* action = security_menu_->addAction(label);
-    connect(action, &QAction::triggered, this,
-            [request, op]() { request(op); });
-    return action;
-  };
 
   switch (security_state_) {
     case EMailSecurityState::kPLAIN:
-      add_op(tr("Sign..."), "sign");
-      add_op(tr("Encrypt..."), "encrypt");
-      add_op(tr("Encrypt and Sign..."), "encrypt_sign");
       break;
 
     case EMailSecurityState::kSIGNED: {
-      add_read(tr("Verify Signature"), "verify");
       auto* details = security_menu_->addAction(tr("Signature Details..."));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionSignatures); });
       security_menu_->addSeparator();
-      add_op(tr("Sign Again With Another Key..."), "sign");
       auto* remove = security_menu_->addAction(tr("Remove Signature..."));
       remove->setEnabled(may_modify);
       connect(remove, &QAction::triggered, this,
@@ -2744,9 +2561,6 @@ void EMailPageView::rebuild_security_menu() {
     }
 
     case EMailSecurityState::kENCRYPTED: {
-      add_read(tr("Decrypt"), "decrypt");
-      add_read(tr("Decrypt and Verify"), "decrypt_verify");
-      security_menu_->addSeparator();
       auto* details = security_menu_->addAction(tr("Encryption Details..."));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionRecipients); });
@@ -2754,9 +2568,6 @@ void EMailPageView::rebuild_security_menu() {
     }
 
     case EMailSecurityState::kSIGNED_ENCRYPTED: {
-      add_read(tr("Decrypt and Verify"), "decrypt_verify");
-      add_read(tr("Decrypt"), "decrypt");
-      security_menu_->addSeparator();
       auto* details = security_menu_->addAction(tr("Details..."));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionSignatures); });
@@ -2783,12 +2594,13 @@ void EMailPageView::rebuild_security_menu() {
           security_menu_->addAction(tr("What Is Wrong With This Message?"));
       connect(details, &QAction::triggered, this,
               [show_details]() { show_details(kSectionFindings); });
-      security_menu_->addSeparator();
-      add_read(tr("Try to Verify Anyway"), "verify");
-      add_read(tr("Try to Decrypt Anyway"), "decrypt");
       break;
     }
   }
+
+  // Nothing to look up about a plain message: the badge is then only a label.
+  security_button_->setMenu(security_menu_->isEmpty() ? nullptr
+                                                      : security_menu_);
 }
 
 void EMailPageView::slot_remove_protection_layer() {
@@ -3217,9 +3029,8 @@ void EMailPageView::slot_send_message() {
   }
 
   // The same last look a save gets, at exactly the bytes that would go out.
-  if (!EMailConfirmSend(
-          this, CheckBeforeSend(message.eml, message.blind_rcpt,
-                                origin_ && origin_->answers_encrypted))) {
+  if (!EMailConfirmSend(this, CheckBeforeSend(message.eml, message.blind_rcpt,
+                                              KeepsEncrypted()))) {
     return;
   }
 
@@ -3974,6 +3785,18 @@ void EMailPageView::slot_save_draft() {
                          tr("The message could not be assembled."));
     return;
   }
+  // A draft is kept on the server as it is. What answers encrypted mail, or
+  // was encrypted itself, goes there only encrypted, as it would be sent.
+  if (KeepsEncrypted() && !IsWhollyEncrypted(eml)) {
+    eml.fill('\0');
+    QMessageBox::warning(
+        this, tr("Draft Not Saved"),
+        tr("This message answers or forwards encrypted mail, or was "
+           "encrypted itself, and is not encrypted now. A draft is kept on "
+           "the mail server as it is, so it was not saved there. Encrypt it "
+           "first (Operations menu), or save it to a file."));
+    return;
+  }
   const auto message_id = MailExtractMessageId(eml);
   // Only the copy this tab saved, or opened from Drafts, is replaced.
   const auto replace =
@@ -4003,7 +3826,7 @@ void EMailPageView::slot_save_draft() {
                              : EMailMailboxRef{};
         origin.message_id = message_id;
         origin.is_draft = saved.uid != 0;
-        origin.where = EMailWherePath(label, saved.folder.section(u'/', -1));
+        origin.where = EMailWherePath(label, EMailFolderPathLeaf(saved.folder));
         origin_ = origin;
         EMailTabRegistry::Instance()->SetOrigin(this, origin_);
 

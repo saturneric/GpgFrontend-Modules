@@ -30,15 +30,6 @@
 # is the whole reason the split exists; keep it that way, or this target stops
 # linking.
 
-if(NOT TARGET GTest::gtest)
-  find_package(GTest QUIET)
-endif()
-
-if(NOT TARGET GTest::gtest)
-  message(STATUS "GTest not found; skipping OpenPGP inspector module tests")
-  return()
-endif()
-
 add_executable(gf_mod_pgp_inspect_test
   PGPInspectModelTest.cpp
   PGPPacketDecoderTest.cpp

@@ -91,6 +91,9 @@ struct EMailTabOrigin {
   QString reply_where;
   /// The message arrived encrypted; the tab may show it decrypted.
   bool arrived_encrypted{false};
+  /// The received message this tab shows decrypted, as the mailbox has it.
+  /// @ref message stays invalid: the folder holds the encrypted copy.
+  EMailMailboxRef decrypted_from;
   /// This new message answers or forwards one that arrived encrypted, so
   /// sending it unencrypted is stopped for a word first.
   bool answers_encrypted{false};
@@ -140,10 +143,10 @@ class EMailTabRegistry : public QObject {
 
   /// The document of a tab holding @p message; 0 when none is known.
   [[nodiscard]] auto DocumentOf(const EMailMailboxRef& message) const -> qint64;
-  /// The tabs holding a message with @p message_id, read with @p account_id,
-  /// in the order they were opened.
-  [[nodiscard]] auto TabsWith(const QString& account_id,
-                              const QString& message_id) const
+  /// The tabs holding @p message, as received or decrypted from it, in the
+  /// order they were opened. Found by where the server keeps it, never by its
+  /// Message-ID: the sender chose that, and another message may carry it.
+  [[nodiscard]] auto TabsFor(const EMailMailboxRef& message) const
       -> QList<QObject*>;
   /// The tab opened to read as @p reading (EMailTabOrigin::reading);
   /// nullptr before it has loaded and after it has closed.

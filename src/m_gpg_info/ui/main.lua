@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- GnuPG information: where it is offered. The dialog is the module's own
 -- widget, in a frame the Host owns; the entry's title is the command's.
 

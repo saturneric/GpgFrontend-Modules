@@ -230,7 +230,8 @@ void EMailMailboxDelegate::initStyleOption(QStyleOptionViewItem* option,
   auto tone = EMailTone::kDEFAULT;
   switch (index.column()) {
     case Model::kSIZE:
-      option->text = EMailHumanSize(index.data(Model::kSortRole).toLongLong());
+      option->text =
+          gf::sdk::HumanSize(index.data(Model::kSortRole).toLongLong());
       tone = EMailTone::kMUTED;
       break;
     case Model::kDATE:

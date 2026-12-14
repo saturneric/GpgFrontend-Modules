@@ -50,22 +50,21 @@
 #include "GFModuleTr.h"
 #include "GFSDKHostCommands.hpp"
 #include "GnupgTab.h"
+#include "GpgConfParse.h"
 #include "GpgInfo.h"
 
-extern auto CalculateBinaryChecksum(const QString &path)
-    -> std::optional<QString>;
+// Defined below, after the module's framework surface.
+auto CalculateBinaryChecksum(const QString &path) -> std::optional<QString>;
 
-extern void GetGpgComponentInfos(void *, int, const char *, const char *);
+void GetGpgComponentInfos(void *, int, const char *, const char *);
 
-extern void GetGpgDirectoryInfos(void *, int, const char *, const char *);
+void GetGpgDirectoryInfos(void *, int, const char *, const char *);
 
-extern void GetGpgOptionInfos(void *, int, const char *, const char *);
+void GetGpgOptionInfos(void *, int, const char *, const char *);
 
-extern auto StartGatheringAllGnuPGInfo() -> int;
-
-extern auto StartStartGatheringGnuPGComponentsInfo(
-    const QString &gpgme_version, const QString &gpgconf_path,
-    const QString &default_home_path) -> int;
+auto StartGatheringGnuPGComponentsInfo(const QString &gpgme_version,
+                                       const QString &gpgconf_path,
+                                       const QString &default_home_path) -> int;
 
 using Context = struct {
   QString gpgme_version;
@@ -153,9 +152,9 @@ extern "C" GF_MODULE_EXPORT auto GFModuleGetApi(uint32_t abi)
   return GFModuleRuntimeGetApi(abi, &kHooks);
 }
 
-auto StartStartGatheringGnuPGComponentsInfo(const QString &gpgme_version,
-                                            const QString &gpgconf_path,
-                                            const QString &default_home_path)
+auto StartGatheringGnuPGComponentsInfo(const QString &gpgme_version,
+                                       const QString &gpgconf_path,
+                                       const QString &default_home_path)
     -> int {
   auto context = Context{gpgme_version, gpgconf_path};
 
@@ -190,8 +189,8 @@ auto StartGatheringAllGnuPGInfo() -> int {
   LOG_D() << "final default home path:" << default_home_path;
 
   // gather component information
-  StartStartGatheringGnuPGComponentsInfo(gpgme_version, gpgconf_path,
-                                         default_home_path);
+  StartGatheringGnuPGComponentsInfo(gpgme_version, gpgconf_path,
+                                    default_home_path);
 
   // process.execute borrows everything it is given; RunCommands keeps the
   // strings alive for the call, so nothing here is allocated for the host.
@@ -241,8 +240,6 @@ auto StartGatheringAllGnuPGInfo() -> int {
   }
 
   gf::sdk::RunCommands(GFModuleSdkContext(), commands);
-  gf::sdk::SetStateBool(GFModuleSdkContext(), GFModuleId(),
-                        "gnupg.gathering_done", true);
 
   return 0;
 }
@@ -298,7 +295,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
     return;
   }
 
-  std::vector<GpgComponentInfo> component_infos;
   GpgComponentInfo c_i_gpgme;
   c_i_gpgme.name = "gpgme";
   c_i_gpgme.desc = "GPG Made Easy";
@@ -316,9 +312,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
       (gpgconf_binary_checksum.has_value() ? gpgconf_binary_checksum.value()
                                            : QString("/"));
 
-  component_infos.push_back(c_i_gpgme);
-  component_infos.push_back(c_i_gpgconf);
-
   auto const jsonlized_gpgme_component_info = c_i_gpgme.Json();
   auto const jsonlized_gpgconf_component_info = c_i_gpgconf.Json();
   gf::sdk::SetStateText(
@@ -328,22 +321,10 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
       GFModuleSdkContext(), GFGetModuleID(), "gnupg.components.gpgconf",
       (QJsonDocument(jsonlized_gpgconf_component_info).toJson()).constData());
 
-  auto line_split_list = p_out.split("\n");
-
-  for (const auto &line : line_split_list) {
-    auto info_split_list = line.split(":");
-
-    if (info_split_list.size() != 3) continue;
-
-    auto component_name = info_split_list[0].trimmed();
-    auto component_desc = info_split_list[1].trimmed();
-    auto component_path = info_split_list[2].trimmed();
-
-#if defined(_WIN32) || defined(WIN32)
-    // replace some special substrings on windows
-    // platform
-    component_path.replace("%3a", ":");
-#endif
+  for (const auto &component : ParseGpgConfComponents(p_out)) {
+    const auto &component_name = component.name;
+    const auto &component_desc = component.desc;
+    const auto &component_path = component.path;
 
     auto binary_checksum = CalculateBinaryChecksum(component_path);
 
@@ -357,21 +338,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
     if (component_name == "gpg") {
       version = gf::sdk::StateText(GFModuleSdkContext(), "core",
                                    "gpgme.ctx.gnupg_version", "2.0.0");
-    }
-    if (component_name == "gpg-agent") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.gpg_agent_path",
-                            (QString(component_path).toUtf8()).constData());
-    }
-    if (component_name == "dirmngr") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.dirmngr_path",
-                            (QString(component_path).toUtf8()).constData());
-    }
-    if (component_name == "keyboxd") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.keyboxd_path",
-                            (QString(component_path).toUtf8()).constData());
     }
 
     {
@@ -390,8 +356,6 @@ void GetGpgComponentInfos(void *data, int exit_code, const char *out,
           (QString("gnupg.components.%1").arg(component_name).toUtf8())
               .constData(),
           (QJsonDocument(jsonlized_component_info).toJson()).constData());
-
-      component_infos.push_back(c_i);
     }
 
     LOG_DEBUG("finished loading GnuPG component info (all components)");
@@ -402,33 +366,8 @@ void GetGpgDirectoryInfos(void *, int exit_code, const char *out,
                           const char *err) {
   if (exit_code != 0) return;
 
-  auto p_out = QString::fromUtf8(out);
-  auto p_err = QString::fromUtf8(err);
-  auto line_split_list = p_out.split("\n");
-
-  for (const auto &line : line_split_list) {
-    auto info_split_list = line.split(":");
-    LOG_T() << "gpgconf directories info line:" << line
-            << "info size:" << info_split_list.size();
-
-    if (info_split_list.size() != 2) continue;
-
-    auto configuration_name = info_split_list[0].trimmed();
-    auto configuration_value = info_split_list[1].trimmed();
-
-#if defined(_WIN32) || defined(WIN32)
-    // replace some special substrings on windows
-    // platform
-    configuration_value.replace("%3a", ":");
-#endif
-
-    // record gnupg home path
-    if (configuration_name == "homedir") {
-      gf::sdk::SetStateText(GFModuleSdkContext(), GFGetModuleID(),
-                            "gnupg.home_path",
-                            (configuration_value.toUtf8()).constData());
-    }
-
+  for (const auto &[configuration_name, configuration_value] :
+       ParseGpgConfDirs(QString::fromUtf8(out))) {
     gf::sdk::SetStateText(
         GFModuleSdkContext(), GFGetModuleID(),
         (QString("gnupg.dirs.%1").arg(configuration_name).toUtf8()).constData(),
@@ -449,62 +388,15 @@ void GetGpgOptionInfos(void *data, int exit_code, const char *out,
           << "available options exit_code:" << exit_code
           << "process stdout size:" << p_out.size();
 
-  std::vector<GpgOptionsInfo> options_infos;
-
-  auto line_split_list = p_out.split("\n");
-  // gpgconf lists a group line, then the options under it: only here, in
-  // its own order, can an option be put under its group.
-  QString group;
-
-  for (const auto &line : line_split_list) {
-    auto info_split_list = line.split(":");
-
-    LOG_T() << "component" << component_name
-            << "available options line:" << line
-            << "info size:" << info_split_list.size();
-
-    if (info_split_list.size() < 10) continue;
-
-    // The format of each line is:
-    // name:flags:level:description:type:alt-type:argname:default:argdef:value
-
-    auto option_name = info_split_list[0].trimmed();
-    auto option_flags = info_split_list[1].trimmed();
-    auto option_level = info_split_list[2].trimmed();
-    auto option_desc = info_split_list[3].trimmed();
-    auto option_type = info_split_list[4].trimmed();
-    auto option_alt_type = info_split_list[5].trimmed();
-    auto option_argname = info_split_list[6].trimmed();
-    auto option_default = info_split_list[7].trimmed();
-    auto option_argdef = info_split_list[8].trimmed();
-    auto option_value = info_split_list[9].trimmed();
-
-    GpgOptionsInfo info;
-    info.name = option_name;
-    info.flags = option_flags;
-    info.level = option_level;
-    info.description = option_desc;
-    info.type = option_type;
-    info.alt_type = option_alt_type;
-    info.argname = option_argname;
-    info.default_value = option_default;
-    info.argdef = option_argdef;
-    info.value = option_value;
-    if (option_flags == "1") {
-      group = option_name;
-    } else {
-      info.group = group;
-    }
-
+  for (const auto &info : ParseGpgConfOptions(p_out)) {
     auto const jsonlized_option_info = info.Json();
     gf::sdk::SetStateText(
         GFModuleSdkContext(), GFGetModuleID(),
         (QString("gnupg.components.%1.options.%2")
              .arg(component_name)
-             .arg(option_name)
+             .arg(info.name)
              .toUtf8())
             .constData(),
         (QJsonDocument(jsonlized_option_info).toJson()).constData());
-    options_infos.push_back(info);
   }
 }

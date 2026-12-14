@@ -29,7 +29,9 @@
 #include "KeyServerBatchLogic.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 #include <QSet>
+#include <QUrl>
 
 #include "GFModuleTr.h"
 
@@ -49,6 +51,22 @@ auto WithFailures(QString headline, const QStringList& failures) -> QString {
 }
 
 }  // namespace
+
+auto NormaliseServerUrl(const QString& typed) -> QString {
+  auto url = typed.trimmed();
+  if (url.isEmpty()) return url;
+  if (!url.contains(u"://"_s)) {
+    url.prepend(u"https://"_s);
+  } else if (url.startsWith(u"hkps://"_s, Qt::CaseInsensitive)) {
+    url = u"https://"_s + url.mid(7);
+  }
+  while (url.endsWith(u'/')) url.chop(1);
+  return url;
+}
+
+auto IsPlainHttpServer(const QString& url) -> bool {
+  return QUrl(url).scheme().compare(u"http"_s, Qt::CaseInsensitive) == 0;
+}
 
 auto Normalise(const std::optional<BatchKey>& key,
                const std::optional<QList<BatchKey>>& keys) -> QList<BatchKey> {
@@ -83,6 +101,47 @@ auto NotFoundText() -> QString {
 
 auto IsNotFound(const QString& error) -> bool {
   return error == NotFoundText();
+}
+
+auto PublishedText(const QString& host, bool vks, std::optional<int> confirmed)
+    -> QString {
+  if (!vks) {
+    return GTrC::tr("The public key has been published on %1.").arg(host);
+  }
+  if (confirmed.has_value() && *confirmed == 0) {
+    return GTrC::tr(
+               "%1 has this public key, but none of its email addresses "
+               "has been confirmed there, so the key cannot be found by an "
+               "address.")
+        .arg(host);
+  }
+  if (confirmed.has_value()) {
+    const int count = *confirmed;
+    return GTrC::tr(
+               "%1 has this public key with %n confirmed email address(es), "
+               "by which the key can be found.",
+               nullptr, count)
+        .arg(host);
+  }
+  return GTrC::tr(
+             "%1 has this public key. It shows the email addresses in a "
+             "key only after each one has been confirmed, so whether "
+             "the key can be found by its addresses is not known here.")
+      .arg(host);
+}
+
+auto UserIdCountIn(const QJsonObject& inspected) -> std::optional<int> {
+  constexpr int kUserIdTag = 13;
+  if (!inspected.value(u"errors"_s).toArray().isEmpty()) return std::nullopt;
+  const auto blocks = inspected.value(u"blocks"_s).toArray();
+  if (blocks.isEmpty()) return std::nullopt;
+  int count = 0;
+  for (const auto& block : blocks) {
+    for (const auto& packet : block.toObject().value(u"packets"_s).toArray()) {
+      if (packet.toObject().value(u"tag"_s).toInt(-1) == kUserIdTag) ++count;
+    }
+  }
+  return count;
 }
 
 auto RefreshSummary(int fetched, int total, const QStringList& failures)

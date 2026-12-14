@@ -37,6 +37,7 @@
 #include <QStringList>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QTimer>
 #include <algorithm>
 
 #include "EMailFakeSmtpServer.h"
@@ -139,8 +140,18 @@ class FakeImapServer : public QTcpServer {
   /// Every STORE is answered NO: a server that will not take a flag change.
   bool refuse_store = false;
 
+  /// Every EXPUNGE is answered NO: a server that took the \Deleted flags
+  /// but will not remove the messages.
+  bool refuse_expunge = false;
+
   /// LIST also reports "Archive" and, inside it, "Archive/2025".
   bool nested_folders = false;
+
+  /// The hierarchy delimiter LIST names: "." for a Courier or Cyrus layout.
+  QByteArray delimiter = "/";
+
+  /// LIST also names these mailboxes, as the server spells them.
+  QStringList more_folders;
 
   /// A listing of these messages is answered with an ENVELOPE the parser
   /// cannot read; a fetch of only their UID, FLAGS and size is answered
@@ -210,9 +221,6 @@ class FakeImapServer : public QTcpServer {
   /// of search_uids.
   QHash<QString, int> messages_in;
 
-  /// Every UID EXPUNGE is answered NO.
-  bool refuse_expunge = false;
-
   /// A command line longer than this is answered BAD, as Dovecot does past
   /// imap_max_line_length; 0: any length.
   int max_line = 0;
@@ -242,6 +250,19 @@ class FakeImapServer : public QTcpServer {
   /// A fetch of a whole message is answered with BYE and a clean close, as
   /// Dovecot does when the open mailbox was deleted by another client.
   bool bye_on_body_fetch = false;
+
+  /// Hold back the answer to @p verb this many milliseconds: a stop can then
+  /// land while the client waits for it. Set from the test's thread while the
+  /// server's runs, so it goes through the lock.
+  void SetDelay(const QString& verb, int ms) {
+    QMutexLocker locker(&mutex_);
+    delay_ms_.insert(verb, ms);
+  }
+
+  void ClearDelays() {
+    QMutexLocker locker(&mutex_);
+    delay_ms_.clear();
+  }
 
   /// Raw message returned for a fetch of the whole body.
   QByteArray message_body =
@@ -280,6 +301,13 @@ class FakeImapServer : public QTcpServer {
 
  private:
   mutable QMutex mutex_;
+  /// Commands, by verb, whose answer is held back; see SetDelay().
+  QHash<QString, int> delay_ms_;
+
+  [[nodiscard]] auto Delay(const QString& verb) const -> int {
+    QMutexLocker locker(&mutex_);
+    return delay_ms_.value(verb);
+  }
   QStringList commands_;
 
   /// Bytes still owed by an APPEND literal, and the tag that is waiting on it.
@@ -365,18 +393,25 @@ class FakeImapServer : public QTcpServer {
       } else if (verb == "LOGIN") {
         out += (tag + " OK logged in\r\n").toUtf8();
       } else if (verb == "LIST" || verb == "LSUB") {
-        out += "* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n";
-        out += "* LIST (\\HasNoChildren \\Sent) \"/\" \"Sent Mail\"\r\n";
+        const QByteArray sep = "\"" + delimiter + "\" ";
+        out += "* LIST (\\HasNoChildren) " + sep + "\"INBOX\"\r\n";
+        out += "* LIST (\\HasNoChildren \\Sent) " + sep + "\"Sent Mail\"\r\n";
         if (nested_folders) {
-          out += "* LIST (\\HasChildren) \"/\" \"Archive\"\r\n";
-          out += "* LIST (\\HasNoChildren) \"/\" \"Archive/2025\"\r\n";
+          out += "* LIST (\\HasChildren) " + sep + "\"Archive\"\r\n";
+          out += "* LIST (\\HasNoChildren) " + sep + "\"Archive" + delimiter +
+                 "2025\"\r\n";
         }
         if (list_drafts) {
-          out += "* LIST (\\HasNoChildren \\Drafts) \"/\" \"Drafts\"\r\n";
+          out += "* LIST (\\HasNoChildren \\Drafts) " + sep + "\"Drafts\"\r\n";
         }
         if (list_trash) {
-          out += "* LIST (\\HasNoChildren \\Trash) \"/\" \"Trash\"\r\n";
-          out += "* LIST (\\HasNoChildren \\Archive) \"/\" \"Archive\"\r\n";
+          out += "* LIST (\\HasNoChildren \\Trash) " + sep + "\"Trash\"\r\n";
+          out +=
+              "* LIST (\\HasNoChildren \\Archive) " + sep + "\"Archive\"\r\n";
+        }
+        for (const auto& name : more_folders) {
+          out += "* LIST (\\HasNoChildren) " + sep + "\"" + name.toUtf8() +
+                 "\"\r\n";
         }
         for (const auto& extra : extra_folders) {
           out += ("* LIST () \"/\" \"" + extra + "\"\r\n").toUtf8();
@@ -442,6 +477,8 @@ class FakeImapServer : public QTcpServer {
                  missing_mailboxes.contains(
                      line.section(' ', -1).remove('"'))) {
         out += (tag + " NO [TRYCREATE] Mailbox doesn't exist\r\n").toUtf8();
+      } else if (verb == "EXPUNGE" && refuse_expunge) {
+        out += (tag + " NO [CANNOT] expunge refused\r\n").toUtf8();
       } else if (verb == "STORE" && refuse_store) {
         out += (tag + " NO [CANNOT] read-only for you\r\n").toUtf8();
       } else if (verb == "STORE") {
@@ -607,8 +644,6 @@ class FakeImapServer : public QTcpServer {
           }
         }
         out += (tag + " OK done\r\n").toUtf8();
-      } else if (verb == "EXPUNGE" && refuse_expunge) {
-        out += (tag + " NO [CANNOT] not now\r\n").toUtf8();
       } else if (verb == "CREATE" || verb == "DELETE" || verb == "RENAME") {
         // Each name quoted, or an atom when it needs no quoting.
         QStringList names;
@@ -647,6 +682,14 @@ class FakeImapServer : public QTcpServer {
         out += (tag + " OK done\r\n").toUtf8();
       }
 
+      if (const auto delay = Delay(verb); delay > 0) {
+        // Nothing else comes on this connection until it is answered.
+        QTimer::singleShot(delay, socket, [socket, out]() {
+          socket->write(out);
+          socket->flush();
+        });
+        continue;
+      }
       socket->write(out);
       socket->flush();
     }

@@ -443,6 +443,17 @@ EMailToggleSwitch::EMailToggleSwitch(const QString& text, QWidget* parent)
   });
 }
 
+void EMailToggleSwitch::checkStateSet() {
+  QAbstractButton::checkStateSet();
+  // Set under a QSignalBlocker, the switch gets no toggled() to move the knob
+  // by, and would be drawn in the state it was in before.
+  if (signalsBlocked()) {
+    slide_->stop();
+    position_ = isChecked() ? 1 : 0;
+    update();
+  }
+}
+
 auto EMailToggleSwitch::sizeHint() const -> QSize {
   const auto text_width = fontMetrics().horizontalAdvance(text());
   return {text_width + kSwitchGap + kTrackWidth + 4,

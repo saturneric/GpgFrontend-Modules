@@ -35,7 +35,6 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPixmap>
 #include <QStyle>
 #include <algorithm>
 
@@ -62,31 +61,9 @@ NoteGlyph::NoteGlyph(Kind kind, int size, bool disc, QWidget* parent)
   setAttribute(Qt::WA_TranslucentBackground);
 }
 
-void NoteGlyph::SetKind(Kind kind) {
-  kind_ = kind;
-  update();
-}
-
-void NoteGlyph::SetColor(const QColor& color) {
-  color_ = color;
-  update();
-}
-
-auto NoteGlyph::Icon(Kind kind, const QColor& color, int size) -> QIcon {
-  const qreal dpr = qApp->devicePixelRatio();
-  QPixmap pm(QSize(size, size) * dpr);
-  pm.setDevicePixelRatio(dpr);
-  pm.fill(Qt::transparent);
-  QPainter p(&pm);
-  Paint(p, QRectF(0, 0, size, size), kind, color, Qt::transparent);
-  p.end();
-  return QIcon(pm);
-}
-
 void NoteGlyph::paintEvent(QPaintEvent* /*event*/) {
   QPainter p(this);
-  const auto accent =
-      color_.isValid() ? color_ : palette().color(QPalette::Highlight);
+  const auto accent = palette().color(QPalette::Highlight);
   QRectF r = rect();
   QColor cutout = palette().color(QPalette::Window);
   if (disc_) {
@@ -115,8 +92,8 @@ void NoteGlyph::Paint(QPainter& p, const QRectF& r, Kind kind,
   p.setPen(pen);
   p.setBrush(Qt::NoBrush);
 
-  // The cut-outs (keyhole, dots) are drawn by clearing when there is no
-  // background colour to paint them in.
+  // The keyhole is cut out by clearing when there is no background colour to
+  // paint it in.
   auto cut = [&p, &cutout](const QPainterPath& path) {
     p.save();
     p.setPen(Qt::NoPen);
@@ -149,36 +126,6 @@ void NoteGlyph::Paint(QPainter& p, const QRectF& r, Kind kind,
       cut(hole);
       break;
     }
-    case Kind::kKEY: {
-      p.drawEllipse(at(0.3, 0.5), s * 0.16, s * 0.16);
-      p.drawLine(at(0.46, 0.5), at(0.88, 0.5));
-      p.drawLine(at(0.74, 0.5), at(0.74, 0.64));
-      p.drawLine(at(0.86, 0.5), at(0.86, 0.6));
-      break;
-    }
-    case Kind::kPASSPHRASE: {
-      p.drawRoundedRect(QRectF(at(0.08, 0.28), at(0.92, 0.72)), s * 0.1,
-                        s * 0.1);
-      p.setPen(Qt::NoPen);
-      p.setBrush(color);
-      for (const qreal x : {0.3, 0.5, 0.7})
-        p.drawEllipse(at(x, 0.5), s * 0.055, s * 0.055);
-      break;
-    }
-    case Kind::kPERSON:
-    case Kind::kHIDDEN: {
-      if (kind == Kind::kHIDDEN) {
-        pen.setStyle(Qt::DotLine);
-        p.setPen(pen);
-      }
-      p.drawEllipse(at(0.5, 0.33), s * 0.17, s * 0.17);
-      QPainterPath body;
-      body.moveTo(at(0.16, 0.9));
-      body.cubicTo(at(0.16, 0.66), at(0.32, 0.58), at(0.5, 0.58));
-      body.cubicTo(at(0.68, 0.58), at(0.84, 0.66), at(0.84, 0.9));
-      p.drawPath(body);
-      break;
-    }
     case Kind::kWARNING: {
       QPainterPath tri;
       tri.moveTo(at(0.5, 0.1));
@@ -190,24 +137,14 @@ void NoteGlyph::Paint(QPainter& p, const QRectF& r, Kind kind,
       p.drawPoint(at(0.5, 0.72));
       break;
     }
-    case Kind::kINFO: {
-      p.drawEllipse(at(0.5, 0.5), s * 0.42, s * 0.42);
-      p.drawLine(at(0.5, 0.46), at(0.5, 0.7));
-      p.drawPoint(at(0.5, 0.31));
-      break;
-    }
-    case Kind::kCLOSE: {
-      p.drawLine(at(0.27, 0.27), at(0.73, 0.73));
-      p.drawLine(at(0.73, 0.27), at(0.27, 0.73));
-      break;
-    }
   }
   p.restore();
 }
 
 // --- the status button -------------------------------------------------------
 
-NoteStatusButton::NoteStatusButton(QWidget* parent) : QToolButton(parent) {
+NoteStatusButton::NoteStatusButton(QWidget* parent)
+    : gf::ui::ElidingToolButton(parent) {
   setAutoRaise(true);
   setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
   setIconSize(QSize(16, 16));
@@ -219,41 +156,6 @@ NoteStatusButton::NoteStatusButton(QWidget* parent) : QToolButton(parent) {
   NoteScaleFont(this, 0.92);
   // As wide as its wording and no wider; it gives way on a narrow tab.
   setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
-}
-
-void NoteStatusButton::SetFullText(const QString& text) {
-  if (full_ == text) return;
-  full_ = text;
-  updateGeometry();
-  fit();
-}
-
-auto NoteStatusButton::sizeHint() const -> QSize {
-  auto hint = QToolButton::sizeHint();
-  if (full_.isEmpty()) return hint;
-  const QFontMetrics metrics(font());
-  hint.setWidth(hint.width() + metrics.horizontalAdvance(full_) -
-                metrics.horizontalAdvance(text()));
-  return hint;
-}
-
-void NoteStatusButton::resizeEvent(QResizeEvent* event) {
-  QToolButton::resizeEvent(event);
-  fit();
-}
-
-void NoteStatusButton::fit() {
-  if (full_.isEmpty()) return;
-  // The icon, its spacing and the menu arrow are not the text's to use.
-  const int reserved =
-      iconSize().width() +
-      (style()->pixelMetric(QStyle::PM_ToolBarItemSpacing, nullptr, this) * 2) +
-      style()->pixelMetric(QStyle::PM_MenuButtonIndicator, nullptr, this);
-  const QFontMetrics metrics(font());
-  const int available = std::max(0, contentsRect().width() - reserved);
-  const auto elided = metrics.elidedText(full_, Qt::ElideRight, available);
-  // Guarded: setText re-runs the layout, which can resize this button again.
-  if (elided != text()) setText(elided);
 }
 
 }  // namespace gf::notes

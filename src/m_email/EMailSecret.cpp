@@ -30,46 +30,27 @@
 
 #include <QByteArray>
 #include <QString>
-#include <cstring>
 
 #include "GFModule.h"
 
-namespace {
-
-/// Overwrites in a way the compiler may not elide.
-///
-/// A plain memset over memory that is about to be freed is dead-store-
-/// eliminable, and optimisers do eliminate it. The volatile pointer is what
-/// stops that; it is the reason this is not simply std::fill.
-void SecureZero(char* data, size_t size) {
-  if (data == nullptr || size == 0) return;
-  volatile char* p = data;
-  while (size-- > 0) *p++ = 0;
+void EMailSecret::Wipe() {
+  if (!buf_) return;
+  // Release wipes too; zeroing first erases the bytes even if a release
+  // were ever to be deferred.
+  buf_.Zeroize();
+  buf_.Reset();
 }
 
-}  // namespace
-
-void EMailSecret::Wipe() {
-  if (bytes_.empty()) return;
-  SecureZero(bytes_.data(), bytes_.size());
-  bytes_.clear();
-  bytes_.shrink_to_fit();
+auto EMailSecret::StdStringCopy() const -> std::string {
+  const auto* data = buf_ ? buf_.Data() : nullptr;
+  if (data == nullptr) return {};
+  return {data, buf_.Size()};
 }
 
 auto EMailSecret::AdoptBuffer(GFSDKContext* ctx, GFBufferRef source)
     -> std::shared_ptr<EMailSecret> {
   auto secret = std::make_shared<EMailSecret>();
-  if (source == nullptr) return secret;
-
-  const auto* data = static_cast<const char*>(GFBufferData(ctx, source));
-  const auto size = GFBufferSize(ctx, source);
-  if (data != nullptr && size != 0) {
-    secret->bytes_.assign(data, data + size);
-  }
-
-  // Release wipes: the secret exists in exactly one place from here on, and
-  // that place is a vector this class can erase.
-  GFBufferRelease(ctx, source);
+  if (source != nullptr) secret->buf_ = GFBuf(ctx, source);
   return secret;
 }
 
@@ -82,18 +63,7 @@ auto EMailSecret::CopyFrom(const QString& text)
   // distinction this class exists to make. The QString the caller holds is
   // still beyond reach; that is theirs to let go of quickly.
   auto utf8 = text.toUtf8();
-  secret->bytes_.assign(utf8.constData(), utf8.constData() + utf8.size());
-  SecureZero(utf8.data(), static_cast<size_t>(utf8.size()));
+  secret->buf_ = GFBuf::Copy(GFModuleSdkContext(), utf8);
+  gf::sdk::WipeIfDetached(utf8);
   return secret;
-}
-
-auto EMailSecret::ToSecureCString() const -> char* {
-  auto* buffer =
-      static_cast<char*>(GFMemAlloc(GFModuleSdkContext(), GF_ARENA_SECURE,
-                                    static_cast<uint32_t>(bytes_.size() + 1)));
-  if (buffer == nullptr) return nullptr;
-
-  if (!bytes_.empty()) std::memcpy(buffer, bytes_.data(), bytes_.size());
-  buffer[bytes_.size()] = '\0';
-  return buffer;
 }

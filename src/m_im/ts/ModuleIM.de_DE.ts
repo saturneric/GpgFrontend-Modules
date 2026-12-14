@@ -284,5 +284,10 @@ Um dies zu erreichen, legen Sie eine Phrase fest und teilen Sie diese privat mit
         <source>Could not be calculated</source>
         <translation>Konnte nicht berechnet werden</translation>
     </message>
+    <message>
+        <location filename="../ImModule.cpp" line="242"/>
+        <source>The message could not be encrypted.</source>
+        <translation>Die Nachricht konnte nicht verschlüsselt werden.</translation>
+    </message>
 </context>
 </TS>

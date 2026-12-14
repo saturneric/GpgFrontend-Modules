@@ -32,6 +32,7 @@
 #include <QtWidgets>
 
 #include "GFModuleTr.h"
+#include "GFModuleWipe.h"
 #include "ImCodec.h"
 #include "ImToken.h"
 
@@ -39,17 +40,6 @@ namespace {
 
 /// Typing pause before the (memory-hard) fingerprint derivation is worth doing.
 constexpr int kFingerprintDebounceMs = 500;
-
-/// A phrase pasted from a chat app may arrive wrapped across lines; it is one
-/// unbroken word, so every kind of whitespace simply comes back out.
-auto CleanPhrase(const QString& text) -> QString {
-  QString out;
-  out.reserve(text.size());
-  for (const auto c : text) {
-    if (!c.isSpace()) out.append(c);
-  }
-  return out;
-}
 
 /// Starts from the widget's own font on purpose, so the token and the
 /// fingerprint keep the size of the page around them and only change family.
@@ -64,30 +54,18 @@ auto MonospaceFont(const QWidget* widget) -> QFont {
 constexpr auto kPhraseKey = "book_phrase";
 
 /// How long a copied phrase stays on the clipboard.
-constexpr int kClipboardClearMs = 60 * 1000;
+constexpr int64_t kClipboardClearSeconds = 60;
 
-/// Copy @p secret, marked for clipboard managers and history to leave out,
-/// and take it off the clipboard again after a while unless something else
-/// was copied meanwhile. Only its hash waits for that, not the phrase.
+/// Copy @p secret as the Host copies one: marked as sensitive where the
+/// platform has such a mark, and taken off the clipboard again after a while,
+/// or at quit, unless something else was copied meanwhile.
 void CopySecret(const QString& secret) {
   if (secret.isEmpty()) return;
-  auto* data = new QMimeData();
-  data->setText(secret);
-  data->setData(QStringLiteral("x-kde-passwordManagerHint"), "secret");
-  data->setData(
-      QStringLiteral("application/x-qt-windows-mime;value="
-                     "\"ExcludeClipboardContentFromMonitorProcessing\""),
-      QByteArray(4, '\0'));
-  QApplication::clipboard()->setMimeData(data);
-  const auto copied =
-      QCryptographicHash::hash(secret.toUtf8(), QCryptographicHash::Sha256);
-  QTimer::singleShot(kClipboardClearMs, qApp, [copied] {
-    auto* clipboard = QApplication::clipboard();
-    if (QCryptographicHash::hash(clipboard->text().toUtf8(),
-                                 QCryptographicHash::Sha256) == copied) {
-      clipboard->clear();
-    }
-  });
+  auto* ctx = GFModuleSdkContext();
+  auto utf8 = secret.toUtf8();
+  const gf::sdk::Bytes text(ctx, utf8);
+  gf::sdk::WipeIfDetached(utf8);
+  GFUICopySensitiveText(ctx, text, kClipboardClearSeconds);
 }
 
 /// What the phrase box shows: the phrase, or one dot per character.
@@ -129,7 +107,7 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
                                12);
   connect(phrase_edit_, &QPlainTextEdit::textChanged, this, [this]() {
     if (syncing_ || !revealed_) return;
-    set_phrase(CleanPhrase(phrase_edit_->toPlainText()));
+    set_phrase(ImCodec::CleanPhrase(phrase_edit_->toPlainText()));
   });
   book_layout->addWidget(phrase_edit_);
 
@@ -166,7 +144,7 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
   paste_button->setToolTip(
       GTrC::tr("Replace the phrase with the one on the clipboard."));
   connect(paste_button, &QPushButton::clicked, this, [this]() {
-    const auto text = CleanPhrase(QApplication::clipboard()->text());
+    const auto text = ImCodec::CleanPhrase(QApplication::clipboard()->text());
     if (!text.isEmpty()) set_phrase(text);
   });
 
@@ -247,14 +225,23 @@ ImSettingsPage::ImSettingsPage(QWidget* parent) : QWidget(parent) {
   ImSettingsPage::LoadSettings();
 }
 
+ImSettingsPage::~ImSettingsPage() {
+  // The text box's own copies are Qt's and cannot be reached; this one can.
+  gf::sdk::WipeIfDetached(phrase_);
+}
+
 void ImSettingsPage::LoadSettings() {
-  set_phrase(ImBookPhrase());
+  auto stored = ImBookPhrase();
+  set_phrase(stored);
+  gf::sdk::WipeIfDetached(stored);
   // Nothing to hide when there is no phrase yet.
   set_revealed(phrase_.isEmpty());
 }
 
 auto ImSettingsPage::ApplySettings() -> bool {
-  if (phrase_ != ImBookPhrase()) ImSetBookPhrase(phrase_);
+  auto stored = ImBookPhrase();
+  if (phrase_ != stored) ImSetBookPhrase(phrase_);
+  gf::sdk::WipeIfDetached(stored);
   return true;
 }
 
@@ -270,6 +257,8 @@ void ImSettingsPage::set_revealed(bool revealed) {
 }
 
 void ImSettingsPage::set_phrase(const QString& phrase) {
+  // The phrase it replaces, unless another copy still holds it.
+  if (phrase_ != phrase) gf::sdk::WipeIfDetached(phrase_);
   phrase_ = phrase;
 
   // Masked, a pasted phrase stays masked.
@@ -327,15 +316,30 @@ void ImSettingsPage::set_fingerprint(const QString& fingerprint) {
                                                     : fingerprint);
 }
 
+// Read for every token decoded. Through the C calls, not CacheText() and
+// SetCacheText(): those pass the blob through QString copies nobody wipes.
+// The stored bytes are the same (the blob is UTF-8).
 auto ImBookPhrase() -> QString {
-  return ImCodec::DecodePhraseBlob(gf::sdk::CacheText(GFModuleSdkContext(),
-                                                      GF_STORE_SECURE_DURABLE,
-                                                      kPhraseKey)
-                                       .toUtf8());
+  auto* ctx = GFModuleSdkContext();
+  GFBufferRef raw = nullptr;
+  if (GFStorageCacheGet(ctx, GF_STORE_SECURE_DURABLE, kPhraseKey, &raw) != 0) {
+    return {};
+  }
+  auto blob = gf::sdk::TakeBytes(ctx, raw);
+  auto phrase = ImCodec::DecodePhraseBlob(blob);
+  gf::sdk::WipeIfDetached(blob);
+  return phrase;
 }
 
 void ImSetBookPhrase(const QString& phrase) {
-  gf::sdk::SetCacheText(GFModuleSdkContext(), GF_STORE_SECURE_DURABLE,
-                        kPhraseKey,
-                        QString::fromUtf8(ImCodec::EncodePhraseBlob(phrase)));
+  // The old phrase's book goes with it.
+  ImToken::ForgetBooks();
+  auto* ctx = GFModuleSdkContext();
+  auto blob = ImCodec::EncodePhraseBlob(phrase);
+  {
+    const gf::sdk::Bytes bytes(ctx, blob);
+    GFStorageCacheSet(ctx, GF_STORE_SECURE_DURABLE, kPhraseKey, bytes.view(),
+                      0);
+  }
+  gf::sdk::WipeIfDetached(blob);
 }

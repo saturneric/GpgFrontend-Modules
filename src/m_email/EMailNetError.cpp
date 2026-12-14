@@ -45,6 +45,7 @@
 #include <vmime/security/cert/serverIdentityException.hpp>
 #include <vmime/security/cert/unsupportedCertificateTypeException.hpp>
 
+#include "EMailAuthNotAttempted.h"
 #include "EMailCertificateDistrusted.h"
 
 namespace {
@@ -407,6 +408,40 @@ auto ClassifyVmimeException(const vmime::exception& e, MailStage stage,
     return out;
   }
 
+  // Stopped here, not refused there: no password was sent, and checking it
+  // would not help. Before the general case below, which these also are.
+  const auto* stopped = dynamic_cast<const AuthNotAttemptedException*>(&e);
+  if ((stopped != nullptr &&
+       stopped->Why() == AuthNotAttemptedException::Reason::kCLEARTEXT) ||
+      dynamic_cast<const ex::plaintext_authentication_not_allowed*>(&e) !=
+          nullptr) {
+    out.category = MailErrorCategory::kTLS_REQUIRED;
+    out.title = QCoreApplication::translate("EMailTransport",
+                                            "Sign-in was not attempted");
+    out.detail = QCoreApplication::translate(
+        "EMailTransport",
+        "The connection is not encrypted, so your password was never sent. "
+        "Choose a Security setting that encrypts the connection.");
+    return out;
+  }
+  // vmime's own words when the server offers no mechanism it knows at all.
+  // what() only says "Authentication error."; the words are the response.
+  const auto* auth = dynamic_cast<const ex::authentication_error*>(&e);
+  if (stopped != nullptr ||
+      (auth != nullptr && QString::fromStdString(auth->response())
+                              .contains(u"No SASL mechanism available"))) {
+    out.category = MailErrorCategory::kNO_SIGN_IN;
+    out.title = QCoreApplication::translate(
+        "EMailTransport",
+        "The server offers no way to sign in with a password");
+    out.detail = QCoreApplication::translate(
+        "EMailTransport",
+        "This application signs in with a password, and the server does not "
+        "offer that here, so your password was never sent. Some providers "
+        "only allow signing in through their own web page.");
+    return out;
+  }
+
   if (dynamic_cast<const ex::authentication_error*>(&e) != nullptr) {
     out.category = MailErrorCategory::kAUTH;
     out.title =
@@ -560,6 +595,7 @@ auto MailConnectionLostError(const MailError& cause) -> MailError {
   out.protocol_detail = cause.protocol_detail;
   out.transient = true;
   out.connection_lost = true;
+  out.copied_not_removed = cause.copied_not_removed;
   return out;
 }
 

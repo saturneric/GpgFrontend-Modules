@@ -29,3 +29,7 @@ gf_add_module(
   NAME gpg_info
   QT   Core Widgets Concurrent
   LUA_SCRIPTS ui/main.lua)
+
+if(GPGFRONTEND_MODULES_BUILD_TESTS)
+  add_subdirectory(test)
+endif()

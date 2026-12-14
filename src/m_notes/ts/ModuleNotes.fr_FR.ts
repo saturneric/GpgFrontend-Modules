@@ -705,5 +705,10 @@ Pour la garder chiffrée, annulez et appuyez d&apos;abord sur Chiffrer.</transla
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation>Note chiffrée (*.textpack.gpg);;TextPack (*.textpack);;Tous les fichiers (*)</translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation>Le dossier de sa copie chiffrée n&apos;a pas pu être créé.</translation>
+    </message>
 </context>
 </TS>

@@ -28,12 +28,32 @@
 
 #pragma once
 
-// Stands in for gf_ui's precompiled header, for the one host source file
-// the probe compiles: HtmlViewDocument.cpp.
-#include <QtCore>
-#include <array>
-#include <optional>
+#include <QList>
+#include <QPair>
+#include <QString>
 
-#define GF_UI_EXPORT
+#include "GpgInfo.h"
 
-using namespace Qt::StringLiterals;  // NOLINT
+/**
+ * @file GpgConfParse.h
+ * @brief What gpgconf prints, read line by line.
+ *
+ * Free of every SDK symbol, so a plain gtest binary checks it; the module
+ * stores what comes out.
+ */
+
+/// One line of `gpgconf --list-components`: name:description:path.
+struct GpgConfComponent {
+  QString name;
+  QString desc;
+  QString path;
+};
+
+auto ParseGpgConfComponents(const QString &out) -> QList<GpgConfComponent>;
+
+/// The lines of `gpgconf --list-dirs`: name:value.
+auto ParseGpgConfDirs(const QString &out) -> QList<QPair<QString, QString>>;
+
+/// The options of `gpgconf --list-options <component>`, each under the group
+/// line (flags "1") listed before it.
+auto ParseGpgConfOptions(const QString &out) -> QList<GpgOptionsInfo>;

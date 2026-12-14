@@ -440,6 +440,9 @@ struct EMailPart {
   int depth{};
 
   QString content_type;  ///< lowercased, e.g. "text/plain"
+  /// Content-Type protocol=, lowercased: whose signature a multipart/signed
+  /// carries, "application/pgp-signature" for OpenPGP.
+  QString protocol;
   QString charset;
   QString disposition;
   QString filename;
@@ -537,7 +540,8 @@ struct EMailMetaData {
   QString subject;
   QDateTime datetime;
   QString micalg;
-  QString reply_to;
+  /// One address each, as To and Cc: RFC 5322 allows several.
+  QStringList reply_to;
   QString organization;
 
   /// Threading headers. Carried so a reply can point back at what it answers;

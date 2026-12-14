@@ -222,7 +222,7 @@ auto EMailSendDialog::build_summary_card() -> QWidget* {
   }
 
   const auto attachments = message_.attachment_count;
-  auto contents = EMailHumanSize(message_.eml.size());
+  auto contents = gf::sdk::HumanSize(message_.eml.size());
   if (attachments > 0) {
     contents = tr("%1, %n attachment(s)", nullptr, attachments).arg(contents);
   }

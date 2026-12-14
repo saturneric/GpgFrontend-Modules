@@ -98,6 +98,11 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <source>Stopped.</source>
         <translation>Zatrzymano.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation>Serwer nie oferuje logowania hasłem, więc żadne nie zostało wysłane. Sprawdź, czy dostawca ma inny serwer dla programów pocztowych.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -562,6 +567,21 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Hasło nie zostało zapisane</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Nie udało się zapisać hasła do %1, więc konto nie może się zalogować. Wpisz je ponownie w Ustawieniach, w sekcji Konta pocztowe.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>Wysyłanie loguje się nazwą użytkownika, a hasło nigdy nie jest wysyłane bez szyfrowania. Wybierz TLS lub STARTTLS albo wyczyść nazwę użytkownika, aby wysyłać bez logowania.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -962,6 +982,11 @@ Zaufać temu konkretnemu certyfikatowi dla tego konta? Każdy inny certyfikat, w
     <message>
         <source>Connection</source>
         <translation type="vanished">Połączenie</translation>
+    </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>Znam %1 i należy do mojego dostawcy poczty</translation>
     </message>
 </context>
 <context>
@@ -2264,6 +2289,26 @@ Usuwany jest tylko pusty folder: najpierw pytany jest serwer, a folder, który n
         <source>Copy Message-ID</source>
         <translation>Kopiuj Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Hasło nie zostało zapisane</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Nie udało się zapisać hasła do %1, więc konto nie może się zalogować. Wpisz je ponownie w Ustawieniach, w sekcji Konta pocztowe.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation>Skopiowano, ale nie usunięto z tego folderu: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation>serwer nie przyjmuje hasła</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -3164,6 +3209,11 @@ Jeśli problem będzie się powtarzać, rozważ skorzystanie z pomocy techniczne
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>nie wymieniono w nagłówkach</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Ta wiadomość została odszyfrowana, ale nie udało się sprawdzić jej podpisu, więc nic tutaj nie wskazuje, kto ją wysłał.</translation>
     </message>
 </context>
 <context>
@@ -5502,6 +5552,26 @@ Ta wiadomość pochodzi skądinąd, więc jeśli te pliki nie zostały już zapi
         <location filename="../EMailNetError.cpp" line="570"/>
         <source>Something went wrong inside this application</source>
         <translation>Coś poszło nie tak wewnątrz tej aplikacji.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation>Nie podjęto próby logowania</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation>Połączenie nie jest szyfrowane, więc hasło nie zostało wysłane. Wybierz ustawienie zabezpieczeń, które szyfruje połączenie.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation>Serwer nie oferuje logowania hasłem</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
+        <translation>Ta aplikacja loguje się hasłem, a serwer tego tu nie oferuje, więc hasło nie zostało wysłane. Niektórzy dostawcy pozwalają logować się tylko przez własną stronę.</translation>
     </message>
 </context>
 <context>

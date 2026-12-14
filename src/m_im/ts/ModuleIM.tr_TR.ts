@@ -284,5 +284,10 @@ Bunu sağlamak için bir ifade belirleyin ve yazdığınız kişiyle özel olara
         <source>Could not be calculated</source>
         <translation>Hesaplanamadı</translation>
     </message>
+    <message>
+        <location filename="../ImModule.cpp" line="242"/>
+        <source>The message could not be encrypted.</source>
+        <translation>İleti şifrelenemedi.</translation>
+    </message>
 </context>
 </TS>

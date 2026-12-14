@@ -28,6 +28,9 @@
 
 #include "NotePersistence.h"
 
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QTimer>
 #include <algorithm>
 
 namespace gf::notes {
@@ -158,14 +161,44 @@ void NotePersistence::Finished(quint64 id, bool ok, const QString& why) {
   pump();
 }
 
+namespace {
+
+auto AnyOf(const std::optional<Job>& running, const QList<Job>& queue,
+           const std::function<bool(JobKind)>& kind) -> bool {
+  if (running.has_value() && kind(running->kind)) return true;
+  return std::any_of(queue.begin(), queue.end(),
+                     [&kind](const Job& j) { return kind(j.kind); });
+}
+
+}  // namespace
+
 auto NotePersistence::SaveInFlight() const -> bool {
-  return running_.has_value() || !queue_.isEmpty();
+  return AnyOf(running_, queue_, [](JobKind k) {
+    return k == JobKind::kSAVE || k == JobKind::kSAVE_PLAIN;
+  });
+}
+
+auto NotePersistence::RevisionPending() const -> bool {
+  return AnyOf(running_, queue_,
+               [](JobKind k) { return k == JobKind::kREVISION; });
 }
 
 auto NotePersistence::CaptureDue(qint64 now) const -> bool {
   if (uncaptured_since_ < 0 || edit_gen_ <= captured_gen_) return false;
   return now - last_edit_ >= kCaptureDebounceMs ||
          now - uncaptured_since_ >= kCaptureMaxLatencyMs;
+}
+
+void WaitUntil(const std::function<bool()>& ready, qint64 limit_ms) {
+  if (ready()) return;
+  // Wakes the wait at least this often, for the deadline; anything that
+  // finishes the work posts an event, which wakes it sooner.
+  QTimer wake;
+  wake.start(100);
+  const QDeadlineTimer deadline(limit_ms);
+  while (!ready() && !deadline.hasExpired()) {
+    QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+  }
 }
 
 }  // namespace gf::notes

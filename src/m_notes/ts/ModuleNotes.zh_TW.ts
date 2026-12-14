@@ -704,5 +704,10 @@ To keep it encrypted, cancel and press Encrypt first.</source>
         <source>Encrypted Note (*.textpack.gpg);;TextPack (*.textpack);;All Files (*)</source>
         <translation>加密筆記 (*.textpack.gpg);;TextPack (*.textpack);;所有檔案 (*)</translation>
     </message>
+    <message>
+        <location filename="../NotePageView.cpp" line="1102"/>
+        <source>The folder for its encrypted copy could not be made.</source>
+        <translation>無法建立其加密副本所用的資料夾。</translation>
+    </message>
 </context>
 </TS>

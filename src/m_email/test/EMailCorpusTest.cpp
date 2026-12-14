@@ -1283,7 +1283,7 @@ TEST(EMailCorpusTest, ReplyGoesToTheSenderAlone) {
 
 TEST(EMailCorpusTest, ReplyHonoursReplyToOverFrom) {
   auto source = SourceForReply();
-  source.reply_to = "Alice Support <support@example.com>";
+  source.reply_to = {"Alice Support <support@example.com>"};
 
   EMailMetaData out;
   BuildDerivedMetaData(source, EMailReplyMode::kREPLY, "me@example.com", out);
@@ -1993,8 +1993,8 @@ TEST(EMailCorpusTest, ReplyToIsActuallyParsed) {
   EMailMetaData meta;
   ASSERT_EQ(GetEMLMetaData(message, meta), 0);
 
-  EXPECT_FALSE(meta.reply_to.isEmpty());
-  EXPECT_TRUE(meta.reply_to.contains("no-reply@elsewhere.invalid"));
+  ASSERT_EQ(meta.reply_to.size(), 1);
+  EXPECT_TRUE(meta.reply_to.first().contains("no-reply@elsewhere.invalid"));
 }
 
 TEST(EMailCorpusTest, ARepliedMessageUsesTheParsedReplyTo) {

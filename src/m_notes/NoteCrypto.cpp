@@ -94,31 +94,17 @@ auto ReadersOf(int channel, const QByteArray& file) -> FileReaders {
   if (!tags.has_value()) return readers;
   readers.password = tags->contains(kTagSkesk);
   if (!tags->contains(kTagPkesk)) return readers;
-  auto in = GFBuf::Copy(GFModuleSdkContext(), file);
-  GFGpgRecipientListRef list = nullptr;
-  if (GFGpgSniffRecipients(GFModuleSdkContext(), channel, in.View(), &list) !=
-      0) {
-    return readers;
-  }
-  const auto n = GFGpgRecipientCount(GFModuleSdkContext(), list);
-  for (size_t i = 0; i < n; ++i) {
-    const auto* row = GFGpgRecipientAt(GFModuleSdkContext(), list, i);
-    if (row == nullptr) continue;
+  for (const auto& key :
+       gf::sdk::SniffRecipients(GFModuleSdkContext(), channel, file)) {
     FileRecipient r;
-    r.key_id = QString::fromUtf8(row->key_id).toUpper();
-    r.uid = QString::fromUtf8(row->uid);
-    r.hidden = row->hidden != 0;
-    r.found = row->key_found != 0;
-    r.has_secret = row->has_secret != 0;
-    if (row->struct_size >= offsetof(GFGpgRecipientRow, primary_fingerprint) +
-                                sizeof(row->primary_fingerprint) &&
-        row->primary_fingerprint != nullptr) {
-      r.primary_fingerprint =
-          QString::fromUtf8(row->primary_fingerprint).toUpper();
-    }
+    r.key_id = key.key_id.toUpper();
+    r.uid = key.uid;
+    r.hidden = key.hidden;
+    r.found = key.key_found;
+    r.has_secret = key.has_secret;
+    r.primary_fingerprint = key.primary_fingerprint.toUpper();
     readers.keys << r;
   }
-  GFGpgRecipientRelease(GFModuleSdkContext(), list);
   return readers;
 }
 
@@ -156,24 +142,17 @@ auto DescribeKeys(int channel, const QStringList& fingerprints)
       // e-mail. A key with none is left to the Host, which refuses to encrypt
       // to it; Encrypt() then counts the packets and names the loss.
       k.can_encrypt = true;
-      GFGpgKeyBriefListRef briefs = nullptr;
-      if (!uid->email.isEmpty() &&
-          GFGpgFindKeys(GFModuleSdkContext(), channel,
-                        uid->email.toUtf8().constData(), &briefs) == 0) {
-        const auto n = GFGpgKeyBriefCount(GFModuleSdkContext(), briefs);
-        for (size_t i = 0; i < n; ++i) {
-          const auto* row = GFGpgKeyBriefAt(GFModuleSdkContext(), briefs, i);
-          if (row == nullptr ||
-              QString::fromUtf8(row->fingerprint).toUpper() != k.fingerprint) {
-            continue;
-          }
-          k.can_encrypt = row->can_encrypt != 0;
-          k.expired = row->usability == 2;
-          k.revoked = row->usability == 3;
-          k.disabled = row->usability == 4;
-          break;
-        }
-        GFGpgKeyBriefRelease(GFModuleSdkContext(), briefs);
+      const auto briefs =
+          uid->email.isEmpty()
+              ? QList<gf::sdk::KeyBrief>{}
+              : gf::sdk::FindKeys(GFModuleSdkContext(), channel, uid->email);
+      for (const auto& brief : briefs) {
+        if (brief.fingerprint.toUpper() != k.fingerprint) continue;
+        k.can_encrypt = brief.can_encrypt;
+        k.expired = brief.usability == GF_KEY_EXPIRED;
+        k.revoked = brief.usability == GF_KEY_REVOKED;
+        k.disabled = brief.usability == GF_KEY_DISABLED;
+        break;
       }
     }
     out.insert(k.fingerprint, k);

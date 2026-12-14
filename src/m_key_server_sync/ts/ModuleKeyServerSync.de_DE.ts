@@ -538,6 +538,24 @@ Fehler: %2</translation>
         <source>The key server&apos;s reply was too large.</source>
         <translation>Die Antwort des Schlüsselservers war zu groß.</translation>
     </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="110"/>
+        <source>%1 has this public key. It shows the email addresses in a key only after each one has been confirmed, so whether the key can be found by its addresses is not known here.</source>
+        <translation>%1 hat diesen öffentlichen Schlüssel. Er zeigt die E-Mail-Adressen eines Schlüssels erst, wenn jede bestätigt wurde, daher ist hier nicht bekannt, ob der Schlüssel über seine Adressen gefunden werden kann.</translation>
+    </message>
+    <message>
+        <location filename="../KeyServerBatchLogic.cpp" line="113"/>
+        <source>%1 has this public key, but none of its email addresses has been confirmed there, so the key cannot be found by an address.</source>
+        <translation>%1 hat diesen öffentlichen Schlüssel, aber keine seiner E-Mail-Adressen wurde dort bestätigt, daher kann der Schlüssel nicht über eine Adresse gefunden werden.</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../KeyServerBatchLogic.cpp" line="121"/>
+        <source>%1 has this public key with %n confirmed email address(es), by which the key can be found.</source>
+        <translation>
+            <numerusform>%1 hat diesen öffentlichen Schlüssel mit %n bestätigten E-Mail-Adresse, über die der Schlüssel gefunden werden kann.</numerusform>
+            <numerusform>%1 hat diesen öffentlichen Schlüssel mit %n bestätigten E-Mail-Adressen, über die der Schlüssel gefunden werden kann.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchKeyDialog</name>
@@ -695,6 +713,16 @@ Fehler: %2</translation>
         <location filename="../SearchKeyDialog.ui" line="105"/>
         <source>Tips: double click to import the selected key.</source>
         <translation>Tipp: Doppelklicken Sie zum Importieren des ausgewählten Schlüssels.</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Unsicherer Schlüsselserver-Adresse</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 verwendet unverschlüsseltes HTTP, sodass jeder im Netzwerk sehen und ändern kann, was Sie nachschlagen. Trotzdem suchen?</translation>
     </message>
 </context>
 </TS>

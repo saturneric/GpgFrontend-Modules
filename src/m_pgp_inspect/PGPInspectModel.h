@@ -32,6 +32,9 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <functional>
+#include <optional>
+#include <utility>
 
 #include "PGPPacketDecoder.h"
 
@@ -162,8 +165,9 @@ auto PGPInspectBlockSummary(const PGPInspectBlock& block, int index) -> QString;
  */
 auto PGPInspectHasStructure(const PGPInspectDocument& document) -> bool;
 
-/// How many leading octets of a file PGPInspectLooksLikeOpenPgp() needs.
-constexpr qsizetype kPGPInspectProbeSize = 64;
+/// How many leading octets of a file PGPInspectLooksLikeOpenPgp() reads:
+/// room for a comment or a mail's headers before an armor block.
+constexpr qsizetype kPGPInspectProbeSize = 4096;
 
 /**
  * @brief Whether a file that starts with @p head looks like OpenPGP data.
@@ -172,10 +176,30 @@ constexpr qsizetype kPGPInspectProbeSize = 64;
  * no more than kPGPInspectProbeSize octets and parses nothing: an armor
  * header, or a first packet header whose type can start a message, key or
  * signature and whose first body octet is a version (or format) that type
- * has. A PNG, a JPEG or a Java class file starts with an octet that frames
- * as a packet; the version check is what tells them apart.
+ * has, or a Marker packet, which may come first and is skipped. A PNG, a
+ * JPEG or a Java class file starts with an octet that frames as a packet;
+ * the version check is what tells them apart.
  */
 auto PGPInspectLooksLikeOpenPgp(const QByteArray& head) -> bool;
+
+/**
+ * @brief One "is there a structure" answer per content, for the menu.
+ *
+ * The menu asks on every opening, and a tab changes far less often than
+ * that: the probe runs again only once the octets differ from the last ones
+ * asked about. Keyed on a hash and the size, so none of the content is kept.
+ */
+class PGPInspectStructureCache {
+ public:
+  using Probe = std::function<bool(const QByteArray&)>;
+
+  /// @p probe's answer for @p bytes, from the last call when they match it.
+  auto HasStructure(const QByteArray& bytes, const Probe& probe) -> bool;
+
+ private:
+  std::optional<std::pair<size_t, qsizetype>> key_;
+  bool answer_ = false;
+};
 
 /// What the input as a whole is, for the line under the window:
 /// "Armored", "Binary", "Cleartext signed". An unknown kind is returned as

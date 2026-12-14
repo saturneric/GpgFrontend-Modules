@@ -124,22 +124,10 @@ auto ExtractFieldValueMailBox(const vmime::shared_ptr<vmime::header>& header,
                               const QString& field_name) -> QString;
 
 /**
- * @brief
- *
- * @param header
- * @param field_name
- * @return QString
- */
-auto ExtractFieldValueAddressList(
-    const vmime::shared_ptr<vmime::header>& header, const QString& field_name)
-    -> QString;
-
-/**
  * @brief The addresses of a header field, one entry per mailbox.
  *
- * Prefer this to ExtractFieldValueAddressList() wherever the result is going
- * to be treated as a list: a display name may legitimately contain a comma, so
- * splitting the joined form back apart invents recipients.
+ * A list, never joined: a display name may legitimately contain a comma, so
+ * splitting a joined form back apart invents recipients.
  *
  * @param header
  * @param field_name
@@ -316,7 +304,9 @@ auto ExtractParts(const vmime::shared_ptr<vmime::message>& message,
  * from outside.
  *
  * @param message parsed message
- * @param raw the ORIGINAL bytes @p message was parsed from; offsets index it
+ * @param raw the ORIGINAL bytes @p message was parsed from; offsets index
+ *            it. Not read here: the offsets come from the parse itself, so
+ *            this names the bytes they refer to rather than supplying them
  * @param root receives the tree
  * @param regions receives one entry per multipart/signed subtree, outermost
  *                first, each with a stable region_id
@@ -366,6 +356,9 @@ enum class EMailPostDecryptPlan : uint8_t {
   kVERIFY = 0,  ///< outermost layer is multipart/signed: verify it
   kNOT_SIGNED,  ///< a readable message with no signature layer on top
   kUNREADABLE,  ///< not parseable as a message; nothing can be verified
+  /// Never planned: the verify then refused the signed layer, malformed or
+  /// past the parse limits. The plaintext is kept all the same.
+  kVERIFY_REFUSED,
 };
 
 /**
@@ -695,7 +688,9 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck;
  * @brief The same last look, for a frozen message about to be submitted.
  *
  * Sending used to skip it, so a message that would have been stopped on its
- * way to a file went out over SMTP without a word.
+ * way to a file went out over SMTP without a word. Unlike the export check,
+ * a message this code cannot read is not let through: it comes back as a
+ * risk that asks first, as nothing about it could be checked.
  *
  * @param eml the exact bytes about to be submitted
  * @param blind_rcpt the blind recipients in the envelope
@@ -703,6 +698,17 @@ auto CheckBeforeExport(const QByteArray& source) -> EMailExportCheck;
  */
 auto CheckBeforeSend(const QByteArray& eml, const QStringList& blind_rcpt,
                      bool answers_encrypted = false) -> EMailExportCheck;
+
+/**
+ * @brief Whether @p eml is encrypted as a whole: PGP/MIME, or a single part
+ *        that is nothing but an armored ciphertext.
+ *
+ * Stricter than the send check, which is satisfied by a ciphertext anywhere:
+ * this is asked before text that has to stay private is kept somewhere it is
+ * not sent from, so a message that is only partly encrypted, or cannot be
+ * read to tell, is not.
+ */
+auto IsWhollyEncrypted(const QByteArray& eml) -> bool;
 
 /**
  * @brief Which kind of new message to derive from an existing one.
@@ -1269,6 +1275,29 @@ auto ClassifyListedStructure(const QList<EMailPartInfo>& parts)
  *        without their angle brackets.
  */
 auto ParseMessageIdList(const QString& value) -> QStringList;
+
+/**
+ * @brief A folder's path as the module stores and passes it: the server's
+ *        names joined with '/'.
+ *
+ * A '/' inside a name is written "%2F", and a '%' "%25", so a name holding
+ * '/' (allowed where the server's delimiter is another character) stays one
+ * name. A path stored before this rule holds no "%2F" or "%25" of its own
+ * in practice, and reads back as it was.
+ */
+auto EMailFolderPathJoin(const QStringList& names) -> QString;
+
+/**
+ * @brief The server's names in @p path, undone from EMailFolderPathJoin().
+ *
+ * A '%' not followed by "25" or "2F" is taken as it is.
+ */
+auto EMailFolderPathSplit(const QString& path) -> QStringList;
+
+/**
+ * @brief The last name in @p path, for showing; empty for an empty path.
+ */
+auto EMailFolderPathLeaf(const QString& path) -> QString;
 
 /**
  * @brief The body of a part fetched with its MIME header, decoded.

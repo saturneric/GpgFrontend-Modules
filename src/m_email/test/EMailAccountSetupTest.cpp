@@ -382,6 +382,32 @@ TEST(EMailAccountSetupTest, ADuplicateAddressIsFoundButNotItself) {
             QList<MailAccountProblem>{MailAccountProblem::kDUPLICATE_ADDRESS});
 }
 
+// SMTP signs in only over TLS, loopback included: a cleartext relay works
+// only without a user name, so one with a user name is said to fail.
+TEST(EMailAccountSetupTest, SigningInToSendWithoutTlsIsAProblem) {
+  auto account = Account(u"1"_s, u"a@example.org"_s);
+  account.smtp.host = u"127.0.0.1"_s;
+  account.smtp.tls = MailTlsMode::kNONE;
+  account.smtp.username = u"a@example.org"_s;
+  EXPECT_EQ(
+      MailAccountProblems(account, {}),
+      QList<MailAccountProblem>{MailAccountProblem::kSEND_SIGN_IN_WITHOUT_TLS});
+
+  MailSetupState state;
+  state.account = account;
+  EXPECT_FALSE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+
+  // A relay that takes mail without signing in.
+  account.smtp.username.clear();
+  EXPECT_TRUE(MailAccountProblems(account, {}).isEmpty());
+
+  // Receiving still logs in over a cleartext loopback link.
+  account.imap.host = u"127.0.0.1"_s;
+  account.imap.tls = MailTlsMode::kNONE;
+  account.imap.username = u"a@example.org"_s;
+  EXPECT_TRUE(MailAccountProblems(account, {}).isEmpty());
+}
+
 TEST(EMailAccountSetupTest, TheAccountStepNeedsAnAddressAndAPassword) {
   MailSetupState state;
   state.account = Account(u"new"_s, u"a@example.org"_s);
@@ -411,6 +437,37 @@ TEST(EMailAccountSetupTest, TheServersStepNeedsAServerForEachDirectionUsed) {
   EXPECT_TRUE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
 
   state.account.imap.enabled = false;
+  EXPECT_FALSE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+}
+
+TEST(EMailAccountSetupTest, AServerInAnotherDomainIsRecognisedFirst) {
+  // RFC 6186 section 6: the check would send the password there, so a DNS
+  // answer pointing outside the domain is confirmed before the step is left.
+  MailSetupState state;
+  state.account = Account(u"new"_s, u"a@example.org"_s);
+  state.suggestion = MailServersFromSrv(
+      {{u"_imaps._tcp"_s, u"imap.attacker.net"_s, 993, 0, 0},
+       {u"_submissions._tcp"_s, u"smtp.example.org"_s, 465, 0, 0}},
+      u"example.org"_s);
+  state.account.imap.host = u"imap.attacker.net"_s;
+  EXPECT_EQ(MailServersToConfirm(state.account, state.suggestion),
+            QStringList{u"imap.attacker.net"_s});
+  EXPECT_FALSE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+
+  state.servers_confirmed = true;
+  EXPECT_TRUE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+
+  // Not when the direction is not used, or the user typed another host.
+  state.servers_confirmed = false;
+  state.account.imap.enabled = false;
+  EXPECT_TRUE(MailServersToConfirm(state.account, state.suggestion).isEmpty());
+  EXPECT_TRUE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+  state.account.imap.enabled = true;
+  state.account.imap.host = u"imap.example.org"_s;
+  EXPECT_TRUE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
+
+  // The same host in another case is still the one DNS named.
+  state.account.imap.host = u" IMAP.Attacker.NET "_s;
   EXPECT_FALSE(MailSetupCanAdvance(MailSetupStep::kSERVERS, state));
 }
 

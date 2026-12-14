@@ -78,6 +78,19 @@ for (const text of kTypedText) {
   });
 }
 
+test("a divider is written as *** and never opens front matter", () => {
+  const doc = [{ type: "horizontalRule" }, p(t("title: secret")), { type: "horizontalRule" }, p(t("body"))];
+  editor.commands.setContent({ type: "doc", content: doc });
+  const out = md.save(editor);
+  assert.ok(out.startsWith("***"), out);
+  assert.ok(!/^---/m.test(out), out);
+  const { before, after } = typed(doc);
+  assert.deepEqual(after, before);
+  // A divider written as --- by an older build still reads as one.
+  md.load(editor, "above\n\n---\n\nbelow");
+  assert.ok(types(json()).has("horizontalRule"));
+});
+
 test("a code block containing a fence survives", () => {
   const { before, after } = typed([{ type: "codeBlock", attrs: { language: null },
     content: [t("```\ninside\n```")] }]);
@@ -133,14 +146,6 @@ test("table cells take inline content only", () => {
   assert.equal(editor.commands.toggleBulletList(), false);
   assert.equal(editor.commands.toggleTaskList(), false);
   assert.equal(editor.commands.setCodeBlock(), false);
-});
-
-test("front matter is split off and put back verbatim", () => {
-  const front = "---\ntitle: x\ntags: [a, b]\n---\n";
-  const { front: f, body } = md.splitFrontMatter(`${front}\n# Body\n`);
-  assert.equal(f, front);
-  assert.equal(body, "\n# Body\n");
-  assert.equal(md.splitFrontMatter("# no front matter").front, "");
 });
 
 test("what the editor cannot keep is detected", () => {

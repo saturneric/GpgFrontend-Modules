@@ -77,10 +77,6 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   explicit NotePageView(QWidget* parent = nullptr);
   ~NotePageView() override;
 
-  /// Removes revisions no running note tab owns (left by a crash; they are
-  /// encrypted, and the Host's recovery cache holds the same work).
-  static void RemoveOrphanedRevisions();
-
   // DocumentWidget
   void Load(const QByteArray& bytes) override;
   auto Save() -> std::optional<QByteArray> override;
@@ -105,6 +101,10 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void changeEvent(QEvent* event) override;
 
  private:
+  /// Removes revisions no running note tab owns (left by a crash; they are
+  /// encrypted, and the Host's recovery cache holds the same work).
+  static void RemoveOrphanedRevisions();
+
   enum class State : uint8_t {
     kNEW,
     kENCRYPTED,   ///< an encrypted file, waiting for Decrypt
@@ -167,6 +167,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void encrypt();
   /// Drop the snapshot; the text stays exactly as it is.
   void remove_encryption();
+  /// The Encrypt a Save waited for did not happen: neither does the Save.
+  void drop_pending_save();
   /// Where Save writes: the note's file, or one the user picks.
   auto choose_destination(bool save_as, bool encrypted) -> QString;
   /// Check the snapshot's keys in the Key ToolBox (none, for a passphrase).
@@ -174,6 +176,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// Read which keys the Key ToolBox has checked now; the strip says when
   /// they are not the snapshot's.
   void refresh_checked_keys();
+  /// This tab's revision folder, made once its lock is held; empty when the
+  /// lock could not be taken.
   auto revision_dir() -> QString;
   /// Keep only @p current of this tab's revision files.
   void keep_only_revision(const QString& current);
@@ -248,6 +252,7 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   QString revision_dir_;                      ///< this tab's revisions
   std::unique_ptr<QLockFile> revision_lock_;  ///< says they are in use
   bool encrypting_ = false;                   ///< an Encrypt is under way
+  QString pending_save_;  ///< Save asked before that Encrypt was queued
 
   QStackedWidget* stack_ = nullptr;
   // Encrypted

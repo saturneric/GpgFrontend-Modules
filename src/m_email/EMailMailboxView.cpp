@@ -62,6 +62,7 @@
 #include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <utility>
 
 #include "EMailAccountStore.h"
@@ -283,9 +284,9 @@ void EMailMailboxNotifyKeyringChanged() {
   QMetaObject::invokeMethod(
       qApp,
       []() {
-        // Kept for the run whether or not a Mailbox is open: what the keys
-        // said is asked again on the next visit.
-        EMailMailboxCache::ForgetKeyAnswersEverywhere();
+        // Whether or not a Mailbox is open: what was found with the old
+        // keyring is asked again on the next visit.
+        EMailMailboxCache::KeyringChanged();
         auto& views = LiveMailboxes();
         views.removeAll(QPointer<EMailMailboxView>());
         for (const auto& view : views) {
@@ -313,6 +314,12 @@ void EMailMailboxNotifySent(const QString& account_id, const QString& note) {
   auto& views = LiveMailboxes();
   views.removeAll(QPointer<EMailMailboxView>());
   for (const auto& view : views) view->NotifySent(account_id, note);
+}
+
+void EMailMailboxNotifyAccountsChanged() {
+  auto& views = LiveMailboxes();
+  views.removeAll(QPointer<EMailMailboxView>());
+  for (const auto& view : views) view->NotifyAccountsChanged();
 }
 
 EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
@@ -450,7 +457,11 @@ EMailMailboxView::EMailMailboxView(QWidget* parent) : QWidget(parent) {
   connect(session_, &EMailMailboxSession::SignalMoveFailed, this,
           [this](const MailError& error) {
             retake_selection_ = taken_uids_;
-            set_status(tr("Nothing was moved: %1").arg(EMailWhyRefused(error)));
+            set_status(error.copied_not_removed
+                           ? tr("Copied, but not removed from this folder: %1")
+                                 .arg(EMailWhyRefused(error))
+                           : tr("Nothing was moved: %1")
+                                 .arg(EMailWhyRefused(error)));
             // The folder is listed again, to show what is still there.
             held_status_ = status_label_->text();
           });
@@ -1549,8 +1560,13 @@ void EMailMailboxView::add_account() {
   if (default_id.isEmpty() || wizard.MakeDefault()) default_id = account.id;
   EMailAccountStore::Store(accounts, default_id);
   if (const auto password = wizard.Password();
-      password && !password->IsEmpty()) {
-    EMailCredentialStore::Save(account.id, *password);
+      password && !password->IsEmpty() &&
+      !EMailCredentialStore::Save(account.id, *password)) {
+    QMessageBox::warning(
+        this, tr("Password Not Saved"),
+        tr("The password for %1 could not be stored, so the account cannot "
+           "sign in. Enter it again in Settings, under Mail Accounts.")
+            .arg(account.ShownName()));
   }
   SetEMailViewSetting(kAccountSetting, account.id);
 
@@ -2151,6 +2167,46 @@ void EMailMailboxView::NotifySent(const QString& account_id,
   if (account_id == session_->AccountId()) set_status(note);
 }
 
+void EMailMailboxView::NotifyAccountsChanged() {
+  const auto open_id = session_->AccountId();
+  std::optional<MailAccountConfig> before;
+  for (const auto& account : accounts_) {
+    if (account.id == open_id) before = account;
+  }
+
+  // What was missing or failed may be fixed now, as after Add Account.
+  unusable_.clear();
+  failed_.clear();
+  load_accounts();
+  if (!opened_once_) return;
+
+  std::optional<MailAccountConfig> after;
+  for (const auto& account : accounts_) {
+    if (account.id == open_id) after = account;
+  }
+  if (!open_id.isEmpty() && !after) {
+    // Removed, its cache entries with it: the session must not write them
+    // back. Only no longer receiving: what it showed is kept as ever.
+    const auto stored = EMailAccountStore::Load();
+    const bool removed =
+        std::none_of(stored.cbegin(), stored.cend(),
+                     [&open_id](const MailAccountConfig& account) {
+                       return account.id == open_id;
+                     });
+    if (removed) {
+      session_->Discard();
+    } else {
+      session_->Close();
+    }
+    open_selected_account();
+    return;
+  }
+  // Another server, port or user name: the link open now is to the old one.
+  if (before && after && before->imap.ToJson() != after->imap.ToJson()) {
+    open_selected_account();
+  }
+}
+
 void EMailMailboxView::apply_pending_show() {
   if (!pending_show_ || !session_->Connected()) return;
   if (pending_show_->account_id != session_->AccountId()) return;
@@ -2530,6 +2586,9 @@ void EMailMailboxView::show_error(const MailError& error) {
     case MailErrorCategory::kAUTH:
       reason = tr("the password was refused");
       break;
+    case MailErrorCategory::kNO_SIGN_IN:
+      reason = tr("the server does not take a password");
+      break;
     case MailErrorCategory::kDNS:
       reason = tr("the server was not found");
       break;
@@ -2868,6 +2927,7 @@ void EMailMailboxView::open_decrypted() {
   origin.account_id = ref.account_id;
   origin.where = where_text(ref.folder);
   origin.arrived_encrypted = true;
+  origin.decrypted_from = ref;
   origin.verification = std::exchange(decrypted_verification_, {});
 
   // One tab per message, as Open in a Tab keeps it: decrypting the same
@@ -3299,10 +3359,10 @@ void EMailMailboxView::derive_from_shown(int mode) {
     return;
   }
   const bool encrypted = !readable;
-  // Encrypted: the text is in a tab it was decrypted to, if one is open.
+  // Encrypted: the text is in a tab it was decrypted to, if one is open. That
+  // tab holds this very message, not one that merely shares its Message-ID.
   if (encrypted) {
-    const auto tabs =
-        EMailTabRegistry::Instance()->TabsWith(ref.account_id, row->message_id);
+    const auto tabs = EMailTabRegistry::Instance()->TabsFor(ref);
     for (auto* tab : tabs) {
       const auto* view = qobject_cast<EMailPageView*>(tab);
       const auto* message = view != nullptr ? view->ReadableMessage() : nullptr;
@@ -3369,19 +3429,18 @@ void EMailMailboxView::send_shown_draft() {
       return;
   }
 
-  // What it answers, when a tab knows: sending it marks that one answered,
-  // and an answer to encrypted mail is looked at as the tab's Send would.
+  // What it answers, when a tab holding this very draft knows: sending it
+  // marks that one answered, and an answer to encrypted mail is looked at as
+  // the tab's Send would. A draft that answers encrypted mail was saved here
+  // only encrypted, so with no tab open it goes out as it was saved.
   EMailMailboxRef answered;
   bool answers_encrypted = false;
-  const auto* row = session_->Row(shown_uid_);
-  if (row != nullptr) {
-    auto* registry = EMailTabRegistry::Instance();
-    for (auto* tab : registry->TabsWith(ref.account_id, row->message_id)) {
-      const auto origin = registry->OriginOf(tab);
-      if (!origin) continue;
-      answers_encrypted = answers_encrypted || origin->answers_encrypted;
-      if (origin->reply_to.IsValid()) answered = origin->reply_to;
-    }
+  auto* registry = EMailTabRegistry::Instance();
+  for (auto* tab : registry->TabsFor(ref)) {
+    const auto* view = qobject_cast<const EMailPageView*>(tab);
+    if (view != nullptr && view->KeepsEncrypted()) answers_encrypted = true;
+    const auto origin = registry->OriginOf(tab);
+    if (origin && origin->reply_to.IsValid()) answered = origin->reply_to;
   }
 
   // The same last look the tab's Send gives, at the bytes that would go out.

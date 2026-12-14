@@ -29,9 +29,10 @@
 #pragma once
 
 #include <QColor>
-#include <QIcon>
 #include <QToolButton>
 #include <QWidget>
+
+#include "GFModuleWidgets.h"
 
 class QPainter;
 
@@ -51,24 +52,12 @@ class NoteGlyph : public QWidget {
  public:
   enum class Kind : uint8_t {
     kLOCK,
-    kKEY,
-    kPASSPHRASE,
-    kPERSON,
-    kHIDDEN,
     kWARNING,
-    kINFO,
-    kCLOSE,
   };
 
   /// A glyph @p size pixels square; on a tinted disc when @p disc is set.
   NoteGlyph(Kind kind, int size, bool disc = false, QWidget* parent = nullptr);
 
-  void SetKind(Kind kind);
-  /// An explicit colour; invalid follows the palette's accent.
-  void SetColor(const QColor& color);
-
-  /// The same drawing as an icon, for buttons.
-  static auto Icon(Kind kind, const QColor& color, int size) -> QIcon;
   /// Draws @p kind into @p r.
   static void Paint(QPainter& p, const QRectF& r, Kind kind,
                     const QColor& color, const QColor& cutout);
@@ -79,31 +68,16 @@ class NoteGlyph : public QWidget {
  private:
   Kind kind_;
   bool disc_;
-  QColor color_;
 };
 
 /**
  * @brief The note's status, as the e-mail view shows a message's: a flat
  * button in a slightly smaller font, sized by its full wording and drawing as
  * much of it as fits, which opens a menu of what can be done next.
- *
- * Sized by the full text rather than by what is drawn, so a narrowed tab
- * that is widened again gets the whole wording back.
  */
-class NoteStatusButton : public QToolButton {
+class NoteStatusButton : public gf::ui::ElidingToolButton {
  public:
   explicit NoteStatusButton(QWidget* parent = nullptr);
-
-  /// The wording this button stands for, whatever it ends up drawing.
-  void SetFullText(const QString& text);
-  [[nodiscard]] auto sizeHint() const -> QSize override;
-
- protected:
-  void resizeEvent(QResizeEvent* event) override;
-
- private:
-  void fit();
-  QString full_;
 };
 
 }  // namespace gf::notes

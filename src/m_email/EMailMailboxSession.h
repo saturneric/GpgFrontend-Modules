@@ -136,6 +136,9 @@ class EMailMailboxSession : public QObject {
   /// Disconnects and forgets the account, its folders and its rows. What is
   /// shown goes to the cache first.
   void Close();
+  /// As Close(), for an account that was removed: nothing of it is written
+  /// to the cache, whose entries went with the account.
+  void Discard();
 
   [[nodiscard]] auto AccountId() const -> const QString& { return account_id_; }
   /// Whether the account is open and its connection still usable. False once
@@ -326,7 +329,8 @@ class EMailMailboxSession : public QObject {
    *
    * For a key imported, deleted or a profile switched: a missing key may be
    * there now, and a message encrypted to nobody here may be readable.
-   * Verdicts stay: finding them again means downloading every message.
+   * Verdicts go as well: a key revoked or deleted makes a good signature no
+   * longer one, so each is found again, downloading the message once more.
    */
   void RecheckKeys();
   /// Forgets what the cache holds about this account, then lists again.
@@ -373,6 +377,8 @@ class EMailMailboxSession : public QObject {
     QList<quint64> uids;
     EMailFlag flag{EMailFlag::kSEEN};
     bool on{false};
+    /// The whole folder, whose answer names no UIDs either way.
+    bool whole_folder{false};
   };
 
   /// Where a row is, for a session id or a UID of the current folder.

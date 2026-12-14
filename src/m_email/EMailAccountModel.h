@@ -140,8 +140,6 @@ struct MailAccountConfig {
   /// case; this exists because discovery genuinely fails on some servers.
   QString sent_folder_override;
 
-  /// Rows per page in the message picker. Clamped to the allowed set on read,
-
   [[nodiscard]] auto Label() const -> QString;
   /// What the Mailbox calls the account above its folders: the name, or
   /// else the address, or else the IMAP server.

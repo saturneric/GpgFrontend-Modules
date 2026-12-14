@@ -600,6 +600,27 @@ namespace {
  * LIST produced (a folder looked up by path has none). Throws what vmime
  * throws.
  */
+/// @p path as the module writes it: see EMailFolderPathJoin(), which keeps
+/// a name holding '/' one name.
+auto FolderPathString(const vmime::utility::path& path) -> QString {
+  QStringList names;
+  for (size_t i = 0; i < path.getSize(); ++i) {
+    names.append(QString::fromStdString(
+        path[i].getConvertedText(vmime::charsets::UTF_8)));
+  }
+  return EMailFolderPathJoin(names);
+}
+
+/// The server path a module path names, undone by EMailFolderPathSplit().
+auto VmimeFolderPath(const QString& path) -> vmime::utility::path {
+  vmime::utility::path result;
+  for (const auto& name : EMailFolderPathSplit(path)) {
+    result /= vmime::utility::path::component(name.toStdString(),
+                                              vmime::charsets::UTF_8);
+  }
+  return result;
+}
+
 auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
     -> QList<EMailFolderInfo> {
   // Scoped: the folder objects must not outlive this function, or nothing in
@@ -619,8 +640,7 @@ auto ListAllFolders(const vmime::shared_ptr<vmime::net::store>& store)
     const auto special = attributes.getSpecialUse();
 
     EMailFolderInfo info;
-    info.path = QString::fromStdString(
-        folder->getFullPath().toString("/", vmime::charsets::UTF_8));
+    info.path = FolderPathString(folder->getFullPath());
     if (info.path.isEmpty()) continue;
     info.display_name = QString::fromStdString(folder->getName().getBuffer());
     info.selectable =
@@ -658,6 +678,8 @@ void EMailImapWorker::ListFolders(quint64 seq) {
   }
 
   try {
+    // On the account's own connection, which a stop mid-reply would close.
+    token_->Shield();
     const auto result = ListAllFolders(impl_->store);
     impl_->folder_cache = result;
 
@@ -1027,8 +1049,10 @@ void EMailImapWorker::FolderStatus(quint64 seq, const QString& folder_path) {
         imap->noop();
       }
     } else {
-      folder = impl_->store->getFolder(vmime::utility::path::fromString(
-          folder_path.toStdString(), "/", vmime::charsets::UTF_8));
+      folder = impl_->store->getFolder(VmimeFolderPath(folder_path));
+      // Asked on the account's own connection, which a stop mid-reply would
+      // close: one short exchange, left to finish.
+      token_->Shield();
     }
 
     emit SignalFolderStatus(seq, folder_path, ReadFolderValidators(folder));
@@ -1691,9 +1715,7 @@ auto QuotedMailbox(const ImapConnection& connection, const QString& path)
     -> std::string {
   return vmime::net::imap::IMAPUtils::quoteString(
       vmime::net::imap::IMAPUtils::pathToString(
-          connection->hierarchySeparator(),
-          vmime::utility::path::fromString(path.toStdString(), "/",
-                                           vmime::charsets::UTF_8)));
+          connection->hierarchySeparator(), VmimeFolderPath(path)));
 }
 
 /// The UIDVALIDITY a SELECT or EXAMINE answered with; 0 when it did not say.
@@ -1795,6 +1817,9 @@ void EMailImapWorker::write_flags(quint64 seq, const QString& folder_path,
       fail(seq, MailInternalError("no connection"));
       return;
     }
+    // A write once sent is seen through: stopped mid-reply, its outcome
+    // would be unknown and the account's connection closed.
+    token_->Shield();
 
     std::vector<vmime::net::message::uid> set;
     set.reserve(static_cast<size_t>(uids.size()));
@@ -1885,8 +1910,7 @@ auto EMailImapWorker::OpenFolderForWrite(const QString& path)
   // Sent folder would make this fail every time.
   forget_folder();
 
-  auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
-      path.toStdString(), "/", vmime::charsets::UTF_8));
+  auto folder = impl_->store->getFolder(VmimeFolderPath(path));
 
   // Deliberately NOT stored in impl_->folder. Nothing may inherit a writable
   // handle: the next reader opens its own, read-only, as it always did.
@@ -2032,8 +2056,7 @@ auto EMailImapWorker::OpenFolderReadOnly(const QString& path)
   // one around makes reopening the very same folder fail.
   forget_folder();
 
-  auto folder = impl_->store->getFolder(vmime::utility::path::fromString(
-      path.toStdString(), "/", vmime::charsets::UTF_8));
+  auto folder = impl_->store->getFolder(VmimeFolderPath(path));
 
   folder->open(vmime::net::folder::MODE_READ_ONLY, true);
 
@@ -2088,7 +2111,7 @@ auto EMailImapWorker::ResolveDraftsFolder() -> QString {
   // A server without SPECIAL-USE: the folder every mail program calls Drafts.
   for (const auto& info : impl_->folder_cache) {
     if (!info.selectable) continue;
-    const auto leaf = info.path.section(u'/', -1).section(u'.', -1);
+    const auto leaf = EMailFolderPathLeaf(info.path).section(u'.', -1);
     if (leaf.compare(QStringView(u"Drafts"), Qt::CaseInsensitive) == 0)
       return info.path;
   }
@@ -2227,12 +2250,17 @@ void EMailImapWorker::MoveMessages(quint64 seq, const QString& folder,
     emit SignalMoved(seq, folder, uids, target);
     return;
   }
+  // Set once the copies are in the target: a failure after that is not
+  // "nothing was moved", and trying again would copy them a second time.
+  bool copied = false;
   try {
     const auto connection = StoreConnection(impl_->store);
     if (!connection) {
       fail(seq, MailInternalError("no connection"));
       return;
     }
+    // See write_flags.
+    token_->Shield();
     const bool can_move = connection->hasCapability("MOVE");
     const bool uidplus = connection->hasCapability("UIDPLUS");
     if (!can_move && !uidplus) {
@@ -2261,14 +2289,30 @@ void EMailImapWorker::MoveMessages(quint64 seq, const QString& folder,
             return;
           }
           RunCommand(c, "UID COPY " + set + " " + destination);
+          copied = true;
           RunCommand(c, "UID STORE " + set + " +FLAGS.SILENT (\\Deleted)");
-          // These messages and no others: a plain EXPUNGE would also remove
-          // whatever another client had marked \Deleted.
-          RunCommand(c, "UID EXPUNGE " + set);
+          try {
+            // These messages and no others: a plain EXPUNGE would also
+            // remove whatever another client had marked \Deleted.
+            RunCommand(c, "UID EXPUNGE " + set);
+          } catch (const vmime::exception&) {
+            // Left marked, they would go at the next expunge by any client,
+            // although the user was told they are still here.
+            try {
+              RunCommand(c, "UID STORE " + set + " -FLAGS.SILENT (\\Deleted)");
+            } catch (...) {
+              LOG_WARN(
+                  "could not take \\Deleted off again after a failed "
+                  "EXPUNGE");
+            }
+            throw;
+          }
         });
     emit SignalMoved(seq, folder, same ? uids : QList<quint64>{}, target);
   } catch (const vmime::exception& e) {
-    fail(seq, classify(e, MailStage::kFOLDER));
+    auto error = classify(e, MailStage::kFOLDER);
+    error.copied_not_removed = copied;
+    fail(seq, error);
   } catch (const std::exception& e) {
     fail(seq, MailInternalError(QString::fromUtf8(e.what())));
   } catch (...) {

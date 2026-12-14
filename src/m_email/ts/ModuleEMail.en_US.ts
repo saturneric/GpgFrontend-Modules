@@ -93,6 +93,11 @@ Trust this exact certificate for this account? Any other certificate, including 
         <source>Stopped.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -447,6 +452,21 @@ Its stored password is forgotten as well. This cannot be undone once you press O
     <message>
         <location filename="../EMailAccountSettingsPage.cpp" line="1119"/>
         <source>%1 (%2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -828,6 +848,11 @@ Its stored password is forgotten as well. This cannot be undone once you press O
     <message>
         <location filename="../EMailAccountWizard.cpp" line="885"/>
         <source>Connecting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2068,6 +2093,26 @@ Only an empty folder is deleted: the server is asked first, and a folder that st
         <source>Copy Message-ID</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -2732,6 +2777,11 @@ Only an empty folder is deleted: the server is asked first, and a folder that st
     <message>
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -4868,6 +4918,26 @@ This message came from somewhere else, so unless these have been saved already t
     <message>
         <location filename="../EMailNetError.cpp" line="570"/>
         <source>Something went wrong inside this application</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

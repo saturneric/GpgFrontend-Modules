@@ -34,8 +34,10 @@
 
 #include "GFModuleIdentity.h"
 #include "GFModuleTr.h"
+#include "GFModuleWipe.h"
 #include "ImCodec.h"
 #include "ImSettingsPage.h"
+#include "ImToken.h"
 
 /**
  * @file ImModule.cpp
@@ -110,14 +112,18 @@ struct Encode {
 
 auto DoDecode(const gf::cmd::CommandContext&, const host::CodecArgs& a)
     -> gf::cmd::Outcome<host::CodecResult> {
-  return gf::cmd::Outcome<host::CodecResult>::Success(
-      ToResult(ImCodec::DecodeInput(BytesOf(a.input), ImBookPhrase())));
+  auto phrase = ImBookPhrase();
+  auto result = ToResult(ImCodec::DecodeInput(BytesOf(a.input), phrase));
+  gf::sdk::WipeIfDetached(phrase);
+  return gf::cmd::Outcome<host::CodecResult>::Success(std::move(result));
 }
 
 auto DoEncode(const gf::cmd::CommandContext&, const host::CodecArgs& a)
     -> gf::cmd::Outcome<host::CodecResult> {
-  return gf::cmd::Outcome<host::CodecResult>::Success(
-      ToResult(ImCodec::EncodeOutput(BytesOf(a.input), ImBookPhrase())));
+  auto phrase = ImBookPhrase();
+  auto result = ToResult(ImCodec::EncodeOutput(BytesOf(a.input), phrase));
+  gf::sdk::WipeIfDetached(phrase);
+  return gf::cmd::Outcome<host::CodecResult>::Success(std::move(result));
 }
 
 /**
@@ -126,14 +132,19 @@ auto DoEncode(const gf::cmd::CommandContext&, const host::CodecArgs& a)
  * @return whether to go on
  */
 auto ConfirmDefaultBook() -> bool {
-  if (!ImBookPhrase().isEmpty()) return true;
+  auto phrase = ImBookPhrase();
+  const bool own_book = !phrase.isEmpty();
+  gf::sdk::WipeIfDetached(phrase);
+  if (own_book) return true;
   auto* ctx = GFModuleSdkContext();
   if (!gf::sdk::Setting(ctx, GF_SETTING_MODULE, kWarnDefaultBookKey, true)
            .toBool()) {
     return true;
   }
 
-  QMessageBox box;
+  // Over the window it was asked from, not wherever the system puts a
+  // window without one.
+  QMessageBox box(QApplication::activeWindow());
   box.setIcon(QMessageBox::Information);
   box.setWindowTitle(GTrC::tr("No Message Book Phrase Set"));
   box.setText(GTrC::tr("You have not set a Message Book phrase."));
@@ -233,8 +244,23 @@ auto DoEncryptIm(const gf::cmd::CommandContext&, const TargetArgs& a)
   if (!ConfirmDefaultBook()) {
     return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
   }
-  Commands().Invoke<host::CryptoEncryptEncoded>(
-      {a.target, QStringLiteral(GF_MODULE_ID ".encode"), kSign});
+  // A refusal (no document, an encoder the Host does not know) is said:
+  // otherwise the menu entry seems to do nothing at all.
+  const auto refused = [](const QString& why) {
+    auto text = GTrC::tr("The message could not be encrypted.");
+    if (!why.isEmpty()) text += QStringLiteral("\n\n") + why;
+    Commands().Invoke<host::AppMessage>(
+        {Severity::kWarning, GTrC::tr("IM Encrypt"), text});
+  };
+  const auto ticket = Commands().Invoke<host::CryptoEncryptEncoded>(
+      {a.target, QStringLiteral(GF_MODULE_ID ".encode"), kSign},
+      QCoreApplication::instance(),
+      [refused](const gf::cmd::Outcome<gf::cmd::Unit>& outcome) {
+        if (!outcome.Ok() && outcome.status != GF_CMD_E_CANCELLED) {
+          refused(outcome.error);
+        }
+      });
+  if (!ticket.Ok()) refused({});
   return gf::cmd::Outcome<gf::cmd::Unit>::Success({});
 }
 
@@ -247,6 +273,8 @@ auto EncryptSignIm::State(const gf::cmd::CommandContext&) -> uint32_t {
 }
 
 auto OnActivate() -> GFResult {
+  ImToken::SetLogSink([](const QString& m) { MLogWarn(m); });
+
   // Registered untranslated: the Host translates presentation when shown.
   const bool settings = gf::ui::RegisterNativeWidget<ImSettingsPage>(
       "settings",

@@ -98,6 +98,11 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>Stopped.</source>
         <translation>Arrêté.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountProbe.cpp" line="157"/>
+        <source>The server does not offer signing in with a password, so none was sent. Check whether the provider has a different server for mail programs.</source>
+        <translation>Le serveur ne propose pas de connexion par mot de passe, aucun n&apos;a donc été envoyé. Vérifiez si le fournisseur a un autre serveur pour les logiciels de messagerie.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountSettingsPage</name>
@@ -562,6 +567,21 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="506"/>
+        <source>Password Not Saved</source>
+        <translation>Mot de passe non enregistré</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="507"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Le mot de passe de %1 n&apos;a pas pu être enregistré, le compte ne peut donc pas se connecter. Saisissez-le à nouveau dans Paramètres, sous Comptes de messagerie.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="845"/>
+        <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
+        <translation>L&apos;envoi se connecte avec un nom d&apos;utilisateur, et un mot de passe n&apos;est jamais envoyé sans chiffrement. Choisissez TLS ou STARTTLS, ou effacez le nom d&apos;utilisateur pour envoyer sans vous connecter.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -962,6 +982,11 @@ Faire confiance à ce certificat exact pour ce compte ? Tout autre certificat, y
     <message>
         <source>Connection</source>
         <translation type="vanished">Connexion</translation>
+    </message>
+    <message>
+        <location filename="../../../../../EMailAccountWizard.cpp" line="825"/>
+        <source>I know %1 and it belongs to my mail provider</source>
+        <translation>Je connais %1 et il appartient à mon fournisseur de messagerie</translation>
     </message>
 </context>
 <context>
@@ -2246,6 +2271,26 @@ Seul un dossier vide est supprimé : le serveur est d&apos;abord interrogé, et 
         <source>Copy Message-ID</source>
         <translation>Copier le Message-ID</translation>
     </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1509"/>
+        <source>Password Not Saved</source>
+        <translation>Mot de passe non enregistré</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="1510"/>
+        <source>The password for %1 could not be stored, so the account cannot sign in. Enter it again in Settings, under Mail Accounts.</source>
+        <translation>Le mot de passe de %1 n&apos;a pas pu être enregistré, le compte ne peut donc pas se connecter. Saisissez-le à nouveau dans Paramètres, sous Comptes de messagerie.</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="460"/>
+        <source>Copied, but not removed from this folder: %1</source>
+        <translation>Copié, mais pas retiré de ce dossier : %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailMailboxView.cpp" line="2333"/>
+        <source>the server does not take a password</source>
+        <translation>le serveur n&apos;accepte pas de mot de passe</translation>
+    </message>
 </context>
 <context>
     <name>EMailMessageCard</name>
@@ -3144,6 +3189,11 @@ Si le problème persiste, envisagez de contacter le support technique ou de cons
         <location filename="../EMailHelper.cpp" line="1817"/>
         <source>not listed in the headers</source>
         <translation>non listé dans les en-têtes</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="1555"/>
+        <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
+        <translation>Ce message a été déchiffré, mais sa signature n&apos;a pas pu être vérifiée : rien ici n&apos;indique qui l&apos;a envoyé.</translation>
     </message>
 </context>
 <context>
@@ -5478,6 +5528,26 @@ Ce message provient d&apos;ailleurs ; à moins que ces fichiers aient déjà ét
         <location filename="../EMailNetError.cpp" line="570"/>
         <source>Something went wrong inside this application</source>
         <translation>Un problème est survenu dans cette application.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="343"/>
+        <source>Sign-in was not attempted</source>
+        <translation>Connexion non tentée</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="346"/>
+        <source>The connection is not encrypted, so your password was never sent. Choose a Security setting that encrypts the connection.</source>
+        <translation>La connexion n&apos;est pas chiffrée, votre mot de passe n&apos;a donc jamais été envoyé. Choisissez un réglage de sécurité qui chiffre la connexion.</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="359"/>
+        <source>The server offers no way to sign in with a password</source>
+        <translation>Le serveur ne propose pas de connexion par mot de passe</translation>
+    </message>
+    <message>
+        <location filename="../EMailNetError.cpp" line="362"/>
+        <source>This application signs in with a password, and the server does not offer that here, so your password was never sent. Some providers only allow signing in through their own web page.</source>
+        <translation>Cette application se connecte avec un mot de passe, ce que le serveur ne propose pas ici : votre mot de passe n&apos;a donc jamais été envoyé. Certains fournisseurs n&apos;autorisent la connexion que depuis leur propre page web.</translation>
     </message>
 </context>
 <context>

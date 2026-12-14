@@ -305,6 +305,25 @@ TEST(PGPInspectModelTest, ABlockWithNoPacketsHasNoStructure) {
       R"({"format":"armored","blocks":[{"kind":"armored","packets":[]}]})")));
 }
 
+TEST(PGPInspectModelTest, TheMenuProbeRunsOncePerContent) {
+  PGPInspectStructureCache cache;
+  int walks = 0;
+  const auto probe = [&walks](const QByteArray& bytes) {
+    ++walks;
+    return bytes.startsWith("-----BEGIN PGP ");
+  };
+
+  const QByteArray armored("-----BEGIN PGP MESSAGE-----\n");
+  EXPECT_TRUE(cache.HasStructure(armored, probe));
+  EXPECT_TRUE(cache.HasStructure(QByteArray(armored), probe));
+  EXPECT_EQ(walks, 1) << "the same octets again are not walked again";
+
+  EXPECT_FALSE(cache.HasStructure("plain text", probe));
+  EXPECT_EQ(walks, 2) << "a change is";
+  EXPECT_TRUE(cache.HasStructure(armored, probe));
+  EXPECT_EQ(walks, 3) << "and only the last content is remembered";
+}
+
 TEST(PGPInspectModelTest, ANestedPacketAloneIsStructureEnough) {
   EXPECT_TRUE(PGPInspectHasStructure(ParsePGPInspectDocument(
       R"({"blocks":[{"packets":[{"tag":8,"children":[{"tag":2}]}]}]})")));
@@ -444,6 +463,25 @@ TEST(PGPInspectModelTest, ArmorLooksLikeOpenPgpWhereverItStarts) {
   EXPECT_FALSE(PGPInspectLooksLikeOpenPgp("-----BEGIN CERTIFICATE-----\n"));
   EXPECT_FALSE(PGPInspectLooksLikeOpenPgp("plain text"));
   EXPECT_FALSE(PGPInspectLooksLikeOpenPgp({}));
+}
+
+// What the file browser reads: an armor block after a preamble longer than
+// the 64 octets it used to read, and a message that opens with a Marker
+// packet, which the inspector itself reads.
+TEST(PGPInspectModelTest, WhatTheInspectorReadsIsOffered) {
+  const QByteArray preamble =
+      "From: alice@example.org\nSubject: the key you asked for\n"
+      "Date: Tue, 08 Dec 2026 10:00:00 +0100\n\nHere it is:\n\n";
+  ASSERT_GT(preamble.size(), 64);
+  const auto mail = preamble + "-----BEGIN PGP PUBLIC KEY BLOCK-----\n";
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(mail.left(kPGPInspectProbeSize)));
+
+  // Old and new format, then a literal data packet.
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(
+      QByteArray::fromHex("a803504750cb0662000000000041")));
+  EXPECT_TRUE(PGPInspectLooksLikeOpenPgp(QByteArray::fromHex("ca03504750")));
+  // The same tag with anything but "PGP" in it is not a marker.
+  EXPECT_FALSE(PGPInspectLooksLikeOpenPgp(QByteArray::fromHex("ca03504e47")));
 }
 
 TEST(PGPInspectModelTest, OtherBinaryFilesDoNotLookLikeOpenPgp) {

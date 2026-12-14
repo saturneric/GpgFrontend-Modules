@@ -254,7 +254,9 @@ void EMailMailboxTask::finish() {
       result_.error = MailCancelledError();
     }
   }
-  eml_.fill('\0');
+  // Released, not wiped: a draft goes to the server as plaintext, and copies
+  // of it have already gone to the worker and to vmime, so overwriting this
+  // one (which the caller may share) would erase nothing.
   eml_.clear();
   if (done_ && (receiver_ != nullptr)) done_(result_);
   deleteLater();
