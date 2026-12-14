@@ -37,8 +37,8 @@
 //
 // This is not fuzzing. It is a regression test that the harness still builds,
 // still runs, and still survives every input we already know about, on an
-// ordinary gcc build with no special tooling. scripts/run_fuzz_smoke.sh does
-// the actual bounded fuzzing where clang is available.
+// ordinary gcc build with no special tooling. `scripts/run_tests.sh
+// --fuzz-only` does the actual bounded fuzzing where clang is available.
 
 #include <gtest/gtest.h>
 
