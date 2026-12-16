@@ -582,6 +582,205 @@ Vuoi fidarti di questo esatto certificato per questo account? Qualsiasi altro ce
         <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
         <translation>L&apos;invio accede con un nome utente, e una password non viene mai inviata senza cifratura. Scegli TLS o STARTTLS, oppure cancella il nome utente per inviare senza accedere.</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1252"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1311"/>
+        <source>No address yet</source>
+        <translation>Nessun indirizzo</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailAccountSettingsPage.cpp" line="1256"/>
+        <source>Also sends as %n other address(es).</source>
+        <translation>
+            <numerusform>Invia anche come %n altro indirizzo.</numerusform>
+            <numerusform>Invia anche come %n altri indirizzi.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1266"/>
+        <source>%1: key not usable: %2</source>
+        <translation>%1: chiave non utilizzabile: %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1311"/>
+        <source>%1 (main)</source>
+        <translation>%1 (principale)</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1313"/>
+        <source>Its own key</source>
+        <translation>La propria chiave</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1316"/>
+        <source>The account&apos;s key</source>
+        <translation>La chiave dell&apos;account</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1333"/>
+        <source>Addresses</source>
+        <translation>Indirizzi</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1340"/>
+        <source>Addresses of %1</source>
+        <translation>Indirizzi di %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1345"/>
+        <source>The addresses this account sends as, its own first. The From field of a message offers them all, each signing with the key shown. Double-click an address to edit it.</source>
+        <translation>Gli indirizzi con cui questo account invia, il proprio per primo. Il campo Da di un messaggio li offre tutti, ciascuno firmato con la chiave mostrata. Fai doppio clic su un indirizzo per modificarlo.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1359"/>
+        <source>Address</source>
+        <translation>Indirizzo</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1359"/>
+        <source>Name</source>
+        <translation>Nome</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1359"/>
+        <source>Signs with</source>
+        <translation>Firma con</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1385"/>
+        <source>Add Address...</source>
+        <translation>Aggiungi indirizzo...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1390"/>
+        <source>More actions for the selected address</source>
+        <translation>Altre azioni per l&apos;indirizzo selezionato</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1471"/>
+        <source>Edit...</source>
+        <translation>Modifica...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1472"/>
+        <source>Signing Key...</source>
+        <translation>Chiave di firma...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1475"/>
+        <source>Clear Signing Key</source>
+        <translation>Rimuovi chiave di firma</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1494"/>
+        <source>Enter an address such as name@example.org.</source>
+        <translation>Inserisci un indirizzo come name@example.org.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1497"/>
+        <source>This is the account&apos;s own address.</source>
+        <translation>Questo è l&apos;indirizzo proprio dell&apos;account.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1501"/>
+        <source>This account already sends as this address.</source>
+        <translation>Questo account invia già con questo indirizzo.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1508"/>
+        <source>The account %1 already sends as this address.</source>
+        <translation>L&apos;account %1 invia già con questo indirizzo.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1529"/>
+        <source>Add Address</source>
+        <translation>Aggiungi indirizzo</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1529"/>
+        <source>Edit Address</source>
+        <translation>Modifica indirizzo</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1535"/>
+        <source>Edit this address</source>
+        <translation>Modifica questo indirizzo</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1536"/>
+        <source>A name left empty is the account&apos;s display name.</source>
+        <translation>Se lasciato vuoto, viene usato il nome visualizzato dell&apos;account.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1538"/>
+        <source>Add an address</source>
+        <translation>Aggiungi un indirizzo</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1540"/>
+        <source>Another address this account sends as. The From field of a message offers it.</source>
+        <translation>Un altro indirizzo con cui questo account invia. Viene offerto nel campo Da di un messaggio.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1543"/>
+        <source>Change the account&apos;s address</source>
+        <translation>Cambia l&apos;indirizzo dell&apos;account</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1545"/>
+        <source>The address this account sends as first. It goes by the account&apos;s display name.</source>
+        <translation>L&apos;indirizzo con cui questo account invia per primo. Usa il nome visualizzato dell&apos;account.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1561"/>
+        <source>Email address:</source>
+        <translation>Indirizzo email:</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1566"/>
+        <source>The account&apos;s display name</source>
+        <translation>Il nome visualizzato dell&apos;account</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1570"/>
+        <source>Display name:</source>
+        <translation>Nome visualizzato:</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1586"/>
+        <source>Save</source>
+        <translation>Salva</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="133"/>
+        <source>%1, key not usable: %2</source>
+        <translation>%1, chiave non utilizzabile: %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="409"/>
+        <source>Unchanged if left blank</source>
+        <translation>Invariato se lasciato vuoto</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="427"/>
+        <source>Addresses...</source>
+        <translation>Indirizzi...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="429"/>
+        <source>The addresses this account sends as and the keys they sign with.</source>
+        <translation>Gli indirizzi con cui questo account invia e le chiavi con cui firma.</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="444"/>
+        <source>Also encrypt to my own key</source>
+        <translation>Cifra anche con la mia chiave</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="446"/>
+        <source>So you can read what you sent and your drafts.</source>
+        <translation>Così puoi leggere ciò che hai inviato e le tue bozze.</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -3195,6 +3394,101 @@ Se il problema persiste, si consiglia di contattare il supporto tecnico o consul
         <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
         <translation>Questo messaggio è stato decifrato, ma non è stato possibile verificarne la firma, quindi nulla qui indica chi lo ha inviato.</translation>
     </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="233"/>
+        <source>Address</source>
+        <translation>Indirizzo</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="239"/>
+        <source>Also encrypted to your key</source>
+        <translation>Cifrato anche per la tua chiave</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="247"/>
+        <source>key not usable: %1</source>
+        <translation>chiave non utilizzabile: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="249"/>
+        <source>no key of yours for it can encrypt here</source>
+        <translation>nessuna tua chiave può cifrare qui</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="252"/>
+        <source>Not encrypted to your own key</source>
+        <translation>Non cifrato per la tua chiave</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="255"/>
+        <source>Reason</source>
+        <translation>Motivo</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="280"/>
+        <source>Signing Key</source>
+        <translation>Chiave di firma</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="281"/>
+        <source>It has no user ID for the From address %1</source>
+        <translation>Non ha alcun ID utente per l&apos;indirizzo From %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="286"/>
+        <source>Cannot Read It</source>
+        <translation>Impossibile leggerlo</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="298"/>
+        <source>Not in To or Cc</source>
+        <translation>Non presente in To o Cc</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="301"/>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="302"/>
+        <source>Every reader can see the key IDs a message is encrypted to.</source>
+        <translation>Chiunque legga può vedere gli ID chiave per cui un messaggio è cifrato.</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="306"/>
+        <source>Worth Checking</source>
+        <translation>Da verificare</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="481"/>
+        <source>not in this key database</source>
+        <translation>non presente in questo database delle chiavi</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="484"/>
+        <source>expired</source>
+        <translation>scaduto</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="486"/>
+        <source>revoked</source>
+        <translation>revocato</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="488"/>
+        <source>disabled</source>
+        <translation>disabilitato</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="490"/>
+        <source>cannot sign</source>
+        <translation>impossibile firmare</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="492"/>
+        <source>no secret key</source>
+        <translation>nessuna chiave segreta</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>
@@ -4350,6 +4644,91 @@ Questo messaggio proviene da un&apos;altra parte, quindi a meno che questi file 
         <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
         <translation>Spunta le chiavi del mittente e dei destinatari (Da, A e Cc) nella Casella degli strumenti chiave, pronte per la cifratura.</translation>
     </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="570"/>
+        <source>Choose who this message is from</source>
+        <translation>Scegli il mittente di questo messaggio</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2407"/>
+        <source>The signing key chosen for this address cannot be used here: %1. Choose another key when signing, or change it in the account settings.</source>
+        <translation>La chiave di firma scelta per questo indirizzo non può essere usata qui: %1. Scegli un&apos;altra chiave al momento della firma oppure modificala nelle impostazioni dell&apos;account.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2418"/>
+        <source>The signing key for this address expires on %1. Extend its expiry date before then to keep signing with it.</source>
+        <translation>La chiave di firma per questo indirizzo scade il %1. Prolunga la sua data di scadenza prima di allora per continuare a firmare con essa.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2425"/>
+        <source>This account also encrypts to your own key, but no key of yours for this address can be encrypted to here. You will not be able to read what you send.</source>
+        <translation>Questo account cifra anche con la tua chiave, ma nessuna tua chiave per questo indirizzo può essere usata qui per la cifratura. Non potrai leggere ciò che invii.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2450"/>
+        <source>No mail account is set up</source>
+        <translation>Nessun account di posta configurato</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2464"/>
+        <source>alias</source>
+        <translation>alias</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2466"/>
+        <source>on your key</source>
+        <translation>sulla tua chiave</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2469"/>
+        <source>no key</source>
+        <translation>nessuna chiave</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2472"/>
+        <source>key not usable: %1</source>
+        <translation>chiave non utilizzabile: %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4072"/>
+        <source>This message answers or forwards encrypted mail, or was encrypted itself, and is not encrypted now. A draft is kept on the mail server as it is, so it was not saved there. Encrypt it first (Operations menu), or save it to a file.</source>
+        <translation>Questo messaggio risponde a o inoltra posta cifrata, oppure era esso stesso cifrato, e ora non è cifrato. Una bozza viene conservata sul server di posta così com&apos;è, quindi non è stata salvata lì. Cifralo prima (menu Operazioni) oppure salvalo in un file.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4179"/>
+        <source>Save Message</source>
+        <translation>Salva messaggio</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4185"/>
+        <source>Save this message</source>
+        <translation>Salva questo messaggio</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4188"/>
+        <source>A draft in the mailbox can be opened again from the Drafts folder on any device. A file stays on this computer.</source>
+        <translation>Una bozza nella casella di posta può essere riaperta dalla cartella Bozze su qualsiasi dispositivo. Un file rimane su questo computer.</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4198"/>
+        <source>As a draft in the mailbox of %1</source>
+        <translation>Come bozza nella casella di posta di %1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4201"/>
+        <source>As an .eml file...</source>
+        <translation>Come file .eml...</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="1370"/>
+        <source>Leave empty to use the signing key or your default account</source>
+        <translation>Lascia vuoto per usare la chiave di firma o il tuo account predefinito</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="1374"/>
+        <source>Leave empty to use the encryption keys. Separate several with &quot;;&quot;</source>
+        <translation>Lascia vuoto per usare le chiavi di cifratura. Separa più voci con &quot;;&quot;</translation>
+    </message>
 </context>
 <context>
     <name>EMailSecurityView</name>
@@ -5072,6 +5451,51 @@ Questo messaggio proviene da un&apos;altra parte, quindi a meno che questi file 
         <location filename="../EMailSendDialog.cpp" line="752"/>
         <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
         <translation>una copia è stata inserita in %1, ma il server ha dato errore prima che fosse possibile verificarla lì. Controlla la cartella prima di archiviarla di nuovo.</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="889"/>
+        <source>Nothing to save: it was not sent</source>
+        <translation>Niente da salvare: non è stato inviato</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="208"/>
+        <source>From:</source>
+        <translation>Da:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="214"/>
+        <source>To:</source>
+        <translation>A:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="221"/>
+        <source>Blind copies:</source>
+        <translation>Copie nascoste:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="229"/>
+        <source>Size:</source>
+        <translation>Dimensione:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="233"/>
+        <source>Protection:</source>
+        <translation>Protezione:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="245"/>
+        <source>Send using:</source>
+        <translation>Invia tramite:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="325"/>
+        <source>Submission:</source>
+        <translation>Invio:</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="336"/>
+        <source>Copy in Sent:</source>
+        <translation>Copia in Inviati:</translation>
     </message>
 </context>
 <context>
@@ -5916,6 +6340,16 @@ Questo messaggio proviene da un&apos;altra parte, quindi a meno che questi file 
         <location filename="../EMailTlsSetup.cpp" line="367"/>
         <source>Valid from %1 to %2</source>
         <translation>Valido da %1 a %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1260"/>
+        <source>Not checked</source>
+        <translation>Non verificato</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1261"/>
+        <source>This message could not be read back to check it before sending: it is larger or has more parts than this program reads. Whether it is encrypted, and whether it reveals blind recipients, was not checked.</source>
+        <translation>Non è stato possibile rileggere questo messaggio per controllarlo prima dell&apos;invio: è più grande o ha più parti di quante questo programma ne legga. Non è stato verificato se sia cifrato e se riveli destinatari nascosti.</translation>
     </message>
 </context>
 </TS>

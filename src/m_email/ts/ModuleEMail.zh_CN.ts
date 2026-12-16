@@ -582,6 +582,204 @@ SHA-256: %2
         <source>Sending signs in with a user name, and a password is never sent without encryption. Choose TLS or STARTTLS, or clear the user name to send without signing in.</source>
         <translation>发送时会用用户名登录，而密码绝不会在未加密的情况下发送。请选择 TLS 或 STARTTLS，或清空用户名以不登录发送。</translation>
     </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1252"/>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1311"/>
+        <source>No address yet</source>
+        <translation>尚无地址</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../EMailAccountSettingsPage.cpp" line="1256"/>
+        <source>Also sends as %n other address(es).</source>
+        <translation>
+            <numerusform>还会以另外 %n 个地址发送。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1266"/>
+        <source>%1: key not usable: %2</source>
+        <translation>%1：密钥不可用：%2</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1311"/>
+        <source>%1 (main)</source>
+        <translation>%1（主）</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1313"/>
+        <source>Its own key</source>
+        <translation>其自身密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1316"/>
+        <source>The account&apos;s key</source>
+        <translation>账户密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1333"/>
+        <source>Addresses</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1340"/>
+        <source>Addresses of %1</source>
+        <translation>%1 的地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1345"/>
+        <source>The addresses this account sends as, its own first. The From field of a message offers them all, each signing with the key shown. Double-click an address to edit it.</source>
+        <translation>此账户用于发送的地址，其自身地址排在首位。邮件的“发件人”字段会提供所有这些地址，每个地址都使用所显示的密钥签名。双击地址即可编辑。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1359"/>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1359"/>
+        <source>Name</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1359"/>
+        <source>Signs with</source>
+        <translation>签名密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1385"/>
+        <source>Add Address...</source>
+        <translation>添加地址...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1390"/>
+        <source>More actions for the selected address</source>
+        <translation>所选地址的更多操作</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1471"/>
+        <source>Edit...</source>
+        <translation>编辑...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1472"/>
+        <source>Signing Key...</source>
+        <translation>签名密钥...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1475"/>
+        <source>Clear Signing Key</source>
+        <translation>清除签名密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1494"/>
+        <source>Enter an address such as name@example.org.</source>
+        <translation>请输入地址，例如 name@example.org。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1497"/>
+        <source>This is the account&apos;s own address.</source>
+        <translation>这是账户自身的地址。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1501"/>
+        <source>This account already sends as this address.</source>
+        <translation>此账户已使用该地址发送。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1508"/>
+        <source>The account %1 already sends as this address.</source>
+        <translation>账户 %1 已使用该地址发送。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1529"/>
+        <source>Add Address</source>
+        <translation>添加地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1529"/>
+        <source>Edit Address</source>
+        <translation>编辑地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1535"/>
+        <source>Edit this address</source>
+        <translation>编辑此地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1536"/>
+        <source>A name left empty is the account&apos;s display name.</source>
+        <translation>名称留空时，将使用账户的显示名称。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1538"/>
+        <source>Add an address</source>
+        <translation>添加地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1540"/>
+        <source>Another address this account sends as. The From field of a message offers it.</source>
+        <translation>此账户用于发送的另一个地址。撰写邮件时，“发件人”字段会提供该地址。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1543"/>
+        <source>Change the account&apos;s address</source>
+        <translation>更改账户的地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1545"/>
+        <source>The address this account sends as first. It goes by the account&apos;s display name.</source>
+        <translation>此账户的首选发送地址。它使用账户的显示名称。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1561"/>
+        <source>Email address:</source>
+        <translation>电子邮件地址：</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1566"/>
+        <source>The account&apos;s display name</source>
+        <translation>账户的显示名称</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1570"/>
+        <source>Display name:</source>
+        <translation>显示名称：</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="1586"/>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="133"/>
+        <source>%1, key not usable: %2</source>
+        <translation>%1，密钥不可用：%2</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="409"/>
+        <source>Unchanged if left blank</source>
+        <translation>留空则保持不变</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="427"/>
+        <source>Addresses...</source>
+        <translation>地址...</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="429"/>
+        <source>The addresses this account sends as and the keys they sign with.</source>
+        <translation>此账户用于发送的地址及其签名所用的密钥。</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="444"/>
+        <source>Also encrypt to my own key</source>
+        <translation>同时加密到我的密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountSettingsPage.cpp" line="446"/>
+        <source>So you can read what you sent and your drafts.</source>
+        <translation>这样您就能读取您发送的内容和草稿。</translation>
+    </message>
 </context>
 <context>
     <name>EMailAccountWizard</name>
@@ -3175,6 +3373,101 @@ If the issue persists, consider seeking technical support or consulting the docu
         <source>This message was decrypted, but its signature could not be checked, so nothing here says who sent it.</source>
         <translation>此邮件已解密，但无法检查其签名，因此这里无法说明发件人是谁。</translation>
     </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="233"/>
+        <source>Address</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="239"/>
+        <source>Also encrypted to your key</source>
+        <translation>同时也加密至您的密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="247"/>
+        <source>key not usable: %1</source>
+        <translation>密钥不可用：%1</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="249"/>
+        <source>no key of yours for it can encrypt here</source>
+        <translation>您名下没有可用于此处加密的密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="252"/>
+        <source>Not encrypted to your own key</source>
+        <translation>未加密至您自己的密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="255"/>
+        <source>Reason</source>
+        <translation>原因</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="280"/>
+        <source>Signing Key</source>
+        <translation>签名密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="281"/>
+        <source>It has no user ID for the From address %1</source>
+        <translation>它没有与发件人地址 %1 对应的用户 ID</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="286"/>
+        <source>Cannot Read It</source>
+        <translation>无法阅读</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="298"/>
+        <source>Not in To or Cc</source>
+        <translation>不在收件人或抄送中</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="301"/>
+        <source>Note</source>
+        <translation>注意</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="302"/>
+        <source>Every reader can see the key IDs a message is encrypted to.</source>
+        <translation>每位读者都能看到邮件加密至哪些密钥 ID。</translation>
+    </message>
+    <message>
+        <location filename="../EMailModule.cpp" line="306"/>
+        <source>Worth Checking</source>
+        <translation>建议检查</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="481"/>
+        <source>not in this key database</source>
+        <translation>不在此密钥数据库中</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="484"/>
+        <source>expired</source>
+        <translation>已过期</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="486"/>
+        <source>revoked</source>
+        <translation>已吊销</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="488"/>
+        <source>disabled</source>
+        <translation>已禁用</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="490"/>
+        <source>cannot sign</source>
+        <translation>无法签名</translation>
+    </message>
+    <message>
+        <location filename="../EMailAccountModel.cpp" line="492"/>
+        <source>no secret key</source>
+        <translation>无私钥</translation>
+    </message>
 </context>
 <context>
     <name>EMailPageView</name>
@@ -4328,6 +4621,91 @@ This message came from somewhere else, so unless these have been saved already t
         <source>Tick the keys of the sender and the recipients (From, To and Cc) in the Key ToolBox, ready for Encrypt.</source>
         <translation>在密钥工具箱中勾选发件人和收件人（发件人、收件人和抄送）的密钥，以便加密。</translation>
     </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="570"/>
+        <source>Choose who this message is from</source>
+        <translation>选择此邮件的发件人</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2407"/>
+        <source>The signing key chosen for this address cannot be used here: %1. Choose another key when signing, or change it in the account settings.</source>
+        <translation>为此地址选择的签名密钥无法在此使用：%1。签名时请选择其他密钥，或在账户设置中更改。</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2418"/>
+        <source>The signing key for this address expires on %1. Extend its expiry date before then to keep signing with it.</source>
+        <translation>此地址的签名密钥将于 %1 到期。请在此之前延长其到期日期，以便继续使用它签名。</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2425"/>
+        <source>This account also encrypts to your own key, but no key of yours for this address can be encrypted to here. You will not be able to read what you send.</source>
+        <translation>此账户还会加密给您自己的密钥，但此地址下没有您的密钥可在此用于加密。您将无法读取自己发送的内容。</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2450"/>
+        <source>No mail account is set up</source>
+        <translation>未设置邮件账户</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2464"/>
+        <source>alias</source>
+        <translation>别名</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2466"/>
+        <source>on your key</source>
+        <translation>在您的密钥上</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2469"/>
+        <source>no key</source>
+        <translation>无密钥</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="2472"/>
+        <source>key not usable: %1</source>
+        <translation>密钥不可用：%1</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4072"/>
+        <source>This message answers or forwards encrypted mail, or was encrypted itself, and is not encrypted now. A draft is kept on the mail server as it is, so it was not saved there. Encrypt it first (Operations menu), or save it to a file.</source>
+        <translation>此邮件是对加密邮件的回复或转发，或者本身曾是加密邮件，而现在未加密。草稿会按原样保存在邮件服务器上，因此没有保存到那里。请先加密（“操作”菜单），或将其保存到文件。</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4179"/>
+        <source>Save Message</source>
+        <translation>保存邮件</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4185"/>
+        <source>Save this message</source>
+        <translation>保存此邮件</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4188"/>
+        <source>A draft in the mailbox can be opened again from the Drafts folder on any device. A file stays on this computer.</source>
+        <translation>邮箱中的草稿可在任何设备上从“草稿”文件夹再次打开。文件则保留在本计算机上。</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4198"/>
+        <source>As a draft in the mailbox of %1</source>
+        <translation>作为 %1 邮箱中的草稿</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="4201"/>
+        <source>As an .eml file...</source>
+        <translation>作为 .eml 文件...</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="1370"/>
+        <source>Leave empty to use the signing key or your default account</source>
+        <translation>留空则使用签名密钥或默认账户</translation>
+    </message>
+    <message>
+        <location filename="../EMailPageView.cpp" line="1374"/>
+        <source>Leave empty to use the encryption keys. Separate several with &quot;;&quot;</source>
+        <translation>留空则使用加密密钥。多个密钥请用“;”分隔</translation>
+    </message>
 </context>
 <context>
     <name>EMailSecurityView</name>
@@ -5048,6 +5426,51 @@ This message came from somewhere else, so unless these have been saved already t
         <location filename="../EMailSendDialog.cpp" line="752"/>
         <source>a copy was put in %1, but the server failed before it could be looked up there. Check the folder before filing it again.</source>
         <translation>副本已放入 %1，但服务器在能够于该处查找它之前就发生故障。再次归档前请检查该文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="889"/>
+        <source>Nothing to save: it was not sent</source>
+        <translation>无可保存的内容：邮件未发送</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="208"/>
+        <source>From:</source>
+        <translation>发件人：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="214"/>
+        <source>To:</source>
+        <translation>收件人：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="221"/>
+        <source>Blind copies:</source>
+        <translation>密送：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="229"/>
+        <source>Size:</source>
+        <translation>大小：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="233"/>
+        <source>Protection:</source>
+        <translation>保护：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="245"/>
+        <source>Send using:</source>
+        <translation>发送方式：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="325"/>
+        <source>Submission:</source>
+        <translation>提交：</translation>
+    </message>
+    <message>
+        <location filename="../EMailSendDialog.cpp" line="336"/>
+        <source>Copy in Sent:</source>
+        <translation>在“已发送”中保存副本：</translation>
     </message>
 </context>
 <context>
@@ -5885,6 +6308,16 @@ This message came from somewhere else, so unless these have been saved already t
         <location filename="../EMailTlsSetup.cpp" line="367"/>
         <source>Valid from %1 to %2</source>
         <translation>有效期从 %1 到 %2</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1260"/>
+        <source>Not checked</source>
+        <translation>未检查</translation>
+    </message>
+    <message>
+        <location filename="../EMailHelper.cpp" line="1261"/>
+        <source>This message could not be read back to check it before sending: it is larger or has more parts than this program reads. Whether it is encrypted, and whether it reveals blind recipients, was not checked.</source>
+        <translation>此消息无法在发送前回读检查：它的大小或组成部分数量超出了本程序可读取的范围。是否已加密以及是否会暴露密送接收者均未检查。</translation>
     </message>
 </context>
 </TS>
