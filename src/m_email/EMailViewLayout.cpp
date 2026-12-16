@@ -32,6 +32,7 @@
 #include <QLocale>
 #include <algorithm>
 
+#include "EMailAccountModel.h"
 #include "EMailIcons.h"
 #include "EMailModel.h"
 
@@ -226,13 +227,17 @@ auto EMailAttachmentTargets(int count, const QList<int>& selected_rows,
   return rows;
 }
 
-auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
-    -> EMailKeyPick {
-  const auto add_once = [](QStringList& list, const QString& fpr) {
-    if (!list.contains(fpr, Qt::CaseInsensitive)) list.append(fpr);
-  };
+namespace {
 
-  // First the usable keys of each address, each address once.
+void AddOnce(QStringList& list, const QString& fpr) {
+  if (!list.contains(fpr, Qt::CaseInsensitive)) list.append(fpr);
+}
+
+/// Each address once, with its keys that can be encrypted to: able to
+/// encrypt, not expired, revoked or disabled, and carrying the address on a
+/// user ID that is not revoked.
+auto UsableKeysByAddress(const QList<EMailAddressKeys>& addresses)
+    -> QList<std::pair<QString, QStringList>> {
   QList<std::pair<QString, QStringList>> usable_by_address;
   QStringList seen;
   for (const auto& entry : addresses) {
@@ -245,18 +250,26 @@ auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
     QStringList usable;
     for (const auto& key : entry.keys) {
       if (key.fingerprint.isEmpty() || !key.can_encrypt || key.uid_revoked ||
-          key.usability > 1) {
+          key.usability >= kMAIL_KEY_EXPIRED) {
         continue;
       }
-      add_once(usable, key.fingerprint);
+      AddOnce(usable, key.fingerprint);
     }
     usable_by_address.append({address, usable});
   }
+  return usable_by_address;
+}
+
+}  // namespace
+
+auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
+    -> EMailKeyPick {
+  const auto usable_by_address = UsableKeysByAddress(addresses);
 
   EMailKeyPick pick;
   for (const auto& [address, usable] : usable_by_address) {
     if (usable.isEmpty()) pick.missing.append(address);
-    if (usable.size() == 1) add_once(pick.fingerprints, usable.front());
+    if (usable.size() == 1) AddOnce(pick.fingerprints, usable.front());
   }
 
   // Then the addresses with several. One already reached through a key
@@ -269,9 +282,50 @@ auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
           return pick.fingerprints.contains(fpr, Qt::CaseInsensitive);
         });
     if (covered) continue;
-    for (const auto& fpr : usable) add_once(pick.ambiguous_offer, fpr);
+    for (const auto& fpr : usable) AddOnce(pick.ambiguous_offer, fpr);
   }
   return pick;
+}
+
+auto EMailPickReplyKeys(const QList<EMailAddressKeys>& addresses,
+                        const EMailReplyKeys& original) -> QStringList {
+  const auto own = [&](const QString& fpr) {
+    return original.own_fprs.contains(fpr, Qt::CaseInsensitive);
+  };
+
+  QStringList ticked;
+  for (auto [address, usable] : UsableKeysByAddress(addresses)) {
+    // The user's own keys are never an answer's recipients.
+    usable.erase(std::remove_if(usable.begin(), usable.end(), own),
+                 usable.end());
+
+    QString chosen;
+    if (!original.signer_fpr.isEmpty() &&
+        usable.contains(original.signer_fpr, Qt::CaseInsensitive)) {
+      chosen = original.signer_fpr;
+    } else {
+      QStringList encrypted_to;
+      for (const auto& fpr : usable) {
+        if (original.recipient_fprs.contains(fpr, Qt::CaseInsensitive)) {
+          encrypted_to.append(fpr);
+        }
+      }
+      if (encrypted_to.size() == 1) {
+        chosen = encrypted_to.front();
+      } else if (encrypted_to.isEmpty() && usable.size() == 1) {
+        chosen = usable.front();
+      }
+    }
+    if (!chosen.isEmpty()) AddOnce(ticked, chosen);
+  }
+  return ticked;
+}
+
+auto EMailAnswerTicks(bool answers, const QList<EMailAddressKeys>& addresses,
+                      const EMailReplyKeys& original)
+    -> std::optional<QStringList> {
+  if (!answers) return std::nullopt;
+  return EMailPickReplyKeys(addresses, original);
 }
 
 auto EMailMailboxListModeFor(int list_width, EMailMailboxListMode current)

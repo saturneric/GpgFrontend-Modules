@@ -34,6 +34,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <utility>
 
 /**
@@ -260,7 +261,8 @@ constexpr std::array<EMailSurfacePart, 3> kEMailSurfaceOrder = {
 /// One key found for an address, as the key lookup reports it.
 struct EMailKeyCandidate {
   QString fingerprint;
-  /// 0 usable, 1 expiring soon, 2 expired, 3 revoked, 4 disabled.
+  /// A MailKeyUsability: 0 usable, 1 expiring soon, 2 expired, 3 revoked,
+  /// 4 disabled.
   int usability = 0;
   bool can_encrypt = false;
   /// The address is on a revoked user ID of this key.
@@ -295,6 +297,47 @@ struct EMailKeyPick {
  */
 auto EMailPickRecipientKeys(const QList<EMailAddressKeys>& addresses)
     -> EMailKeyPick;
+
+/// The keys a message was encrypted to and signed with, as primary key
+/// fingerprints: what an answer to it starts from.
+struct EMailReplyKeys {
+  /// Recipients whose secret key is held here: the user's own.
+  QStringList own_fprs;
+  /// Every other recipient.
+  QStringList recipient_fprs;
+  /// The key of a signature that verified; empty when none did.
+  QString signer_fpr;
+
+  [[nodiscard]] auto IsEmpty() const -> bool {
+    return own_fprs.isEmpty() && recipient_fprs.isEmpty() &&
+           signer_fpr.isEmpty();
+  }
+};
+
+/**
+ * @brief The keys an answer ticks for its addresses, from the original's keys.
+ *
+ * For each address, first match wins: the key that signed the original, when
+ * it carries the address; else the one key the original was encrypted to
+ * that carries it; else the address's only usable key, as Select Keys would
+ * pick it. A key must be usable as EMailPickRecipientKeys() means it. The
+ * user's own keys are never ticked, and an address with several candidates
+ * is left for Select Keys.
+ */
+auto EMailPickReplyKeys(const QList<EMailAddressKeys>& addresses,
+                        const EMailReplyKeys& original) -> QStringList;
+
+/**
+ * @brief What the Key ToolBox ticks become when a tab is first shown.
+ *
+ * For an answer (Reply, Reply All or Forward): exactly the keys
+ * EMailPickReplyKeys() derives, so an answer that derives none, a Forward
+ * among them, clears whatever an earlier message left ticked. Any other tab
+ * leaves the ticks alone: std::nullopt.
+ */
+auto EMailAnswerTicks(bool answers, const QList<EMailAddressKeys>& addresses,
+                      const EMailReplyKeys& original)
+    -> std::optional<QStringList>;
 
 // ---------------------------------------------------------------- Mailbox
 

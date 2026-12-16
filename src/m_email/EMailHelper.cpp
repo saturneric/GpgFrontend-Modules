@@ -1921,16 +1921,27 @@ auto WithoutDuplicatesOrSelf(const QStringList& addresses,
 }  // namespace
 
 auto ChooseReplyIdentity(const EMailMetaData& source,
-                         const QStringList& own_addresses) -> QString {
+                         const QStringList& own_addresses,
+                         const QStringList& reading) -> QString {
   // The entry as the message wrote it, so a display name survives.
-  for (const auto& candidate :
-       source.to + source.cc + QStringList{source.from}) {
+  const auto own_entry = [&](const QString& candidate) {
     const auto address = AddressOfUid(candidate);
-    if (address.isEmpty()) continue;
-    for (const auto& own : own_addresses) {
-      if (AddressOfUid(own) == address) return candidate.trimmed();
-    }
+    if (address.isEmpty()) return false;
+    return std::any_of(
+        own_addresses.cbegin(), own_addresses.cend(),
+        [&](const QString& own) { return AddressOfUid(own) == address; });
+  };
+  for (const auto& candidate : source.to + source.cc) {
+    if (own_entry(candidate)) return candidate.trimmed();
   }
+  // Reached through a list or a blind copy: the address whose key read it.
+  // Even when the sender is another of the user's addresses: only this one
+  // could read it, so it was sent to this one.
+  for (const auto& own : reading) {
+    if (!own.trimmed().isEmpty()) return own.trimmed();
+  }
+  // Answering a message the user sent.
+  if (own_entry(source.from)) return source.from.trimmed();
   // Addressed through a list or an alias: the user's first identity, which
   // the caller orders with the default account first. Never somebody else
   // from the recipient list, which is what this used to pick.
@@ -2439,8 +2450,9 @@ auto ReadForReply(const QByteArray& raw, EMailMetaData& out, bool& readable)
 
 auto BuildDerivedEML(const EMailMetaData& source, EMailReplyMode mode,
                      const QStringList& own_addresses, bool quote,
-                     QByteArray& eml, QString& subject) -> int {
-  const auto self = ChooseReplyIdentity(source, own_addresses);
+                     QByteArray& eml, QString& subject,
+                     const QStringList& reading) -> int {
+  const auto self = ChooseReplyIdentity(source, own_addresses, reading);
   EMailMetaData derived;
   BuildDerivedMetaData(source, mode, self, derived);
   subject = derived.subject;

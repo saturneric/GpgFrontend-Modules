@@ -2022,6 +2022,39 @@ TEST(EMailMimeTest, AReplyIsFromTheUsersOwnAddressNotTheFirstRecipient) {
   EXPECT_TRUE(reply.cc.first().contains("carol@example.org"));
 }
 
+// Sent from another of the user's own addresses, blind or through a list,
+// and encrypted to this one: it is answered from the one that read it, to
+// the sender, not treated as the user's own sent mail.
+TEST(EMailMimeTest, AReplyComesFromTheAddressThatReadItBeforeTheSender) {
+  EMailMetaData source;
+  source.from = "Bob <bob@example.org>";
+  source.to = {"team@elsewhere.example"};
+  const QStringList own = {"Alice <alice@example.org>",
+                           "Bob <bob@example.org>"};
+
+  EXPECT_EQ(ChooseReplyIdentity(source, own, {"Alice <alice@example.org>"}),
+            QString("Alice <alice@example.org>"));
+  // Nothing says who read it: the sender is the user, as before.
+  EXPECT_EQ(ChooseReplyIdentity(source, own), QString("Bob <bob@example.org>"));
+  // A recipient that is the user still comes first.
+  source.cc = {"Bob <bob@example.org>"};
+  EXPECT_EQ(ChooseReplyIdentity(source, own, {"Alice <alice@example.org>"}),
+            QString("Bob <bob@example.org>"));
+
+  source.cc.clear();
+  QByteArray eml;
+  QString subject;
+  ASSERT_EQ(BuildDerivedEML(source, EMailReplyMode::kREPLY, own, false, eml,
+                            subject, {"Alice <alice@example.org>"}),
+            0);
+  EMailMetaData reply;
+  bool readable = false;
+  ASSERT_TRUE(ReadForReply(eml, reply, readable));
+  EXPECT_TRUE(reply.from.contains("alice@example.org")) << eml.constData();
+  ASSERT_EQ(reply.to.size(), 1);
+  EXPECT_TRUE(reply.to.first().contains("bob@example.org"));
+}
+
 TEST(EMailMimeTest, AReplyToAPlainMessageQuotesIt) {
   const QByteArray raw =
       "From: Alice <alice@example.org>\r\n"

@@ -396,6 +396,122 @@ TEST(EMailViewLayoutTest, SeveralUsableKeysAreOfferedNotGuessed) {
   EXPECT_EQ(mixed.ambiguous_offer, (QStringList{u"D1"_s, u"D2"_s}));
 }
 
+// Answers: which keys a reply ticks, from the keys of the message it answers.
+
+TEST(EMailViewLayoutTest, AReplyTicksTheKeyThatSignedTheOriginal) {
+  EMailReplyKeys original;
+  original.signer_fpr = u"B2"_s;
+  original.recipient_fprs = {u"B1"_s};
+  // Bob has two keys; the one that signed is the one he uses.
+  const auto ticked = EMailPickReplyKeys(
+      {{u"bob@example.org"_s, {Usable(u"B1"_s), Usable(u"B2"_s)}}}, original);
+  EXPECT_EQ(ticked, QStringList{u"B2"_s});
+}
+
+TEST(EMailViewLayoutTest, AReplyTicksTheOneKeyTheOriginalWasEncryptedTo) {
+  EMailReplyKeys original;
+  original.recipient_fprs = {u"C2"_s, u"OTHER"_s};
+  const auto ticked = EMailPickReplyKeys(
+      {{u"carol@example.org"_s, {Usable(u"C1"_s), Usable(u"C2"_s)}}}, original);
+  EXPECT_EQ(ticked, QStringList{u"C2"_s});
+
+  // A signer key that cannot encrypt is passed over for that.
+  original.signer_fpr = u"C1"_s;
+  const auto sign_only = EMailPickReplyKeys(
+      {{u"carol@example.org"_s, {{u"C1"_s, 0, false, false}, Usable(u"C2"_s)}}},
+      original);
+  EXPECT_EQ(sign_only, QStringList{u"C2"_s});
+}
+
+TEST(EMailViewLayoutTest, AReplyFallsBackToTheAddressAndLeavesDoubtAlone) {
+  const EMailReplyKeys none;
+  // One usable key: as Select Keys would tick it.
+  EXPECT_EQ(
+      EMailPickReplyKeys({{u"dan@example.org"_s, {Usable(u"D1"_s)}}}, none),
+      QStringList{u"D1"_s});
+  // Several and nothing to tell them apart: left for Select Keys.
+  EXPECT_TRUE(
+      EMailPickReplyKeys(
+          {{u"eve@example.org"_s, {Usable(u"E1"_s), Usable(u"E2"_s)}}}, none)
+          .isEmpty());
+  // Encrypted to two of them: still a guess.
+  EMailReplyKeys both;
+  both.recipient_fprs = {u"E1"_s, u"E2"_s};
+  EXPECT_TRUE(
+      EMailPickReplyKeys(
+          {{u"eve@example.org"_s, {Usable(u"E1"_s), Usable(u"E2"_s)}}}, both)
+          .isEmpty());
+}
+
+TEST(EMailViewLayoutTest, AReplyAllCoversEveryAddressButNeverTicksOwnKeys) {
+  EMailReplyKeys original;
+  original.own_fprs = {u"ME"_s};
+  original.recipient_fprs = {u"B1"_s, u"C1"_s};
+  const auto ticked = EMailPickReplyKeys(
+      {{u"bob@example.org"_s, {Usable(u"B1"_s)}},
+       {u"carol@example.org"_s, {Usable(u"C1"_s), Usable(u"C9"_s)}},
+       {u"me@example.org"_s, {Usable(u"ME"_s)}},
+       {u"BOB@example.org"_s, {Usable(u"B1"_s)}}},
+      original);
+  EXPECT_EQ(ticked, (QStringList{u"B1"_s, u"C1"_s}));
+
+  // Nothing found: nothing is ticked.
+  EXPECT_TRUE(
+      EMailPickReplyKeys({{u"x@example.org"_s, {}}}, original).isEmpty());
+}
+
+// One rule for every answer: its first show sets the ticks to exactly what it
+// derives. Before, a Reply that found nothing and every Forward left the
+// previous ticks, and Encrypt filled an empty To from them.
+TEST(EMailViewLayoutTest, AnAnswerSetsTheTicksToExactlyItsKeys) {
+  EMailReplyKeys signed_by_bob;
+  signed_by_bob.signer_fpr = u"B2"_s;
+  const QList<EMailAddressKeys> bob = {
+      {u"bob@example.org"_s, {Usable(u"B1"_s), Usable(u"B2"_s)}}};
+  EXPECT_EQ(EMailAnswerTicks(true, bob, signed_by_bob),
+            std::optional<QStringList>(QStringList{u"B2"_s}));
+
+  // A bad signature leaves Bob's two keys a guess: the ticks are cleared,
+  // not left at what the last reply ticked.
+  const auto unclear = EMailAnswerTicks(true, bob, {});
+  ASSERT_TRUE(unclear.has_value());
+  EXPECT_TRUE(unclear->isEmpty());
+
+  // A Forward has no addressee and no keys yet: it clears them too.
+  const auto forward = EMailAnswerTicks(true, {}, {});
+  ASSERT_TRUE(forward.has_value());
+  EXPECT_TRUE(forward->isEmpty());
+
+  // Only the user's own key for the address: nothing to tick, so cleared.
+  EMailReplyKeys own;
+  own.own_fprs = {u"ME"_s};
+  const auto to_self =
+      EMailAnswerTicks(true, {{u"me@example.org"_s, {Usable(u"ME"_s)}}}, own);
+  ASSERT_TRUE(to_self.has_value());
+  EXPECT_TRUE(to_self->isEmpty());
+
+  // A new message, or a received one only opened, leaves them alone.
+  EXPECT_FALSE(EMailAnswerTicks(false, bob, signed_by_bob).has_value());
+  EXPECT_FALSE(EMailAnswerTicks(false, {}, {}).has_value());
+}
+
+// A message encrypted to a key group reached its members' keys, and the key
+// lookups never return a group: a Reply All ticks the members one by one, and
+// the group's own address, which no key carries, adds nothing.
+TEST(EMailViewLayoutTest, AnAnswerToAGroupTicksItsMembersNotTheGroup) {
+  EMailReplyKeys original;
+  original.own_fprs = {u"ME"_s};
+  original.recipient_fprs = {u"B1"_s, u"C1"_s, u"ME"_s};
+  const auto ticked = EMailAnswerTicks(
+      true,
+      {{u"team@example.org"_s, {}},
+       {u"bob@example.org"_s, {Usable(u"B1"_s), Usable(u"B9"_s)}},
+       {u"carol@example.org"_s, {Usable(u"C1"_s)}},
+       {u"me@example.org"_s, {Usable(u"ME"_s)}}},
+      original);
+  EXPECT_EQ(ticked, std::optional<QStringList>({u"B1"_s, u"C1"_s}));
+}
+
 TEST(EMailViewLayoutTest, AnAddressAlreadyReachedIsNotAskedAbout) {
   // The shared key is ticked for bob, so carol can read it as well -- in
   // either order.

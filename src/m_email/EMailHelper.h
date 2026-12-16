@@ -731,14 +731,20 @@ enum class EMailReplyMode : uint8_t {
  * @brief Which of the user's own addresses a reply to @p source is from.
  *
  * The recipient of @p source that is one of @p own_addresses, as written
- * there; otherwise the first of @p own_addresses; otherwise empty. A reply is
- * never sent "from" an address that is not the user's.
+ * there; otherwise the first of @p reading; otherwise its sender, when that
+ * is one of @p own_addresses; otherwise the first of @p own_addresses;
+ * otherwise empty. A reply is never sent "from" an address that is not the
+ * user's.
  *
  * @param source the message being answered
  * @param own_addresses the user's configured addresses, preferred one first
+ * @param reading the ones whose key the message was encrypted to. They come
+ * before the sender: a message from another of the user's own addresses
+ * that only this one could read was sent to this one.
  */
 auto ChooseReplyIdentity(const EMailMetaData& source,
-                         const QStringList& own_addresses) -> QString;
+                         const QStringList& own_addresses,
+                         const QStringList& reading = {}) -> QString;
 
 /**
  * @brief Derives a new message from @p source.
@@ -795,13 +801,15 @@ auto ReadForReply(const QByteArray& raw, EMailMetaData& out, bool& readable)
  * nothing.
  *
  * @param own_addresses the user's configured addresses, preferred one first
+ * @param reading those of them that could read @p source (ChooseReplyIdentity)
  * @param eml receives the new message, or the error text
  * @param subject receives the new message's subject
  * @return 0 on success, -1 when it could not be assembled
  */
 auto BuildDerivedEML(const EMailMetaData& source, EMailReplyMode mode,
                      const QStringList& own_addresses, bool quote,
-                     QByteArray& eml, QString& subject) -> int;
+                     QByteArray& eml, QString& subject,
+                     const QStringList& reading = {}) -> int;
 
 /**
  * @brief A tab label for a message carrying @p subject.
