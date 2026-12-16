@@ -45,6 +45,8 @@
 #include "EMailNetError.h"
 #include "EMailOutgoing.h"
 
+using namespace Qt::StringLiterals;
+
 // ---------------------------------------------------------------------------
 // Account model: ports, cleartext policy, page sizes
 // ---------------------------------------------------------------------------
@@ -1371,4 +1373,112 @@ TEST(EMailAccountModelTest, AnAccountWithNoPinSaysSoRatherThanGuessing) {
 
   const auto back = MailTransportConfig::FromJson(config.ToJson());
   EXPECT_TRUE(back.pinned_cert_sha256.isEmpty());
+}
+
+// ------------------------------------------------- envelope filled from keys
+
+TEST(EMailFillEmptyEnvelopeTest, OnlyWhatIsMissingIsWritten) {
+  const QByteArray eml =
+      "Subject: Hi\r\nMIME-Version: 1.0\r\n\r\nbody line\r\nFrom: not a "
+      "header\r\n";
+  const auto filled = MailFillEmptyEnvelope(
+      eml, u"Alice Doe <alice@work.example>"_s,
+      {u"Bob <bob@example.org>"_s, u"carol@example.org"_s},
+      u"id@work.example"_s);
+
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(filled, parsed));
+  EMailMetaData meta;
+  GetEMLMetaData(parsed, meta);
+  EXPECT_EQ(meta.from, u"Alice Doe <alice@work.example>"_s);
+  EXPECT_EQ(meta.to,
+            (QStringList{u"Bob <bob@example.org>"_s, u"carol@example.org"_s}));
+  EXPECT_EQ(MailExtractMessageId(filled), u"id@work.example"_s);
+  EXPECT_EQ(MailExtractSubject(filled), u"Hi"_s);
+
+  // The body is the same bytes, including a line that looks like a header.
+  const auto body = eml.mid(eml.indexOf("\r\n\r\n"));
+  EXPECT_TRUE(filled.endsWith(body));
+}
+
+TEST(EMailFillEmptyEnvelopeTest, WhatTheMessageSaysIsKept) {
+  const QByteArray eml =
+      "From: me@home.example\r\nCc: dave@example.org\r\nMessage-ID: "
+      "<kept@home.example>\r\n\r\nhi\r\n";
+  EXPECT_EQ(MailFillEmptyEnvelope(eml, u"other@x.example"_s,
+                                  {u"bob@example.org"_s}, u"new@x"_s),
+            eml);
+
+  // An empty group names nobody on purpose: no To is invented over it.
+  const QByteArray blind =
+      "To: undisclosed-recipients:;\r\nSubject: s\r\n\r\nhi\r\n";
+  EXPECT_EQ(MailFillEmptyEnvelope(blind, {}, {u"bob@example.org"_s}, {}),
+            blind);
+}
+
+TEST(EMailFillEmptyEnvelopeTest, ABlankFieldIsReplacedAndNamesAreEncoded) {
+  const QByteArray eml = "From: \r\nTo:\r\nSubject: s\r\n\r\nhi\r\n";
+  const auto filled = MailFillEmptyEnvelope(
+      eml, u"Jürgen Weiß <j@example.de>"_s, {u"bob@example.org"_s}, {});
+  EXPECT_EQ(filled.count("From:"), 1);
+  EXPECT_EQ(filled.count("\nTo:") + (filled.startsWith("To:") ? 1 : 0), 1);
+  EXPECT_TRUE(filled.contains("=?")) << "a non-ASCII name is encoded";
+
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(filled, parsed));
+  EMailMetaData meta;
+  GetEMLMetaData(parsed, meta);
+  EXPECT_EQ(meta.from, u"Jürgen Weiß <j@example.de>"_s);
+  EXPECT_EQ(meta.to, QStringList{u"bob@example.org"_s});
+}
+
+TEST(EMailFillEmptyEnvelopeTest, NamesWithCommasAndQuotesSurviveALongList) {
+  // Names as key UIDs carry them: a comma, quotes, non-ASCII. Twenty of them
+  // make the field fold, and every one must parse back as its own mailbox.
+  QStringList to{u"Doe, John <doe@example.org>"_s,
+                 u"Zoë \"Z\" Müller <zoe@example.org>"_s};
+  for (int i = 0; i < 18; ++i) {
+    to.append(u"Person %1, Team <p%1@example.org>"_s.arg(i));
+  }
+  const QByteArray eml = "Subject: s\r\n\r\nhi\r\n";
+  const auto filled = MailFillEmptyEnvelope(eml, u"me@x.example"_s, to, {});
+
+  const auto header = filled.left(filled.indexOf("\r\n\r\n"));
+  for (const auto& line : header.split('\n')) {
+    EXPECT_LE(line.size(), 998) << "no header line is over the limit";
+  }
+
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(filled, parsed));
+  EMailMetaData meta;
+  GetEMLMetaData(parsed, meta);
+  ASSERT_EQ(meta.to.size(), to.size());
+  EXPECT_EQ(MailAddressOnly(meta.to.at(0)), u"doe@example.org"_s);
+  EXPECT_EQ(MailAddressOnly(meta.to.at(1)), u"zoe@example.org"_s);
+  EXPECT_EQ(MailAddressOnly(meta.to.last()), u"p17@example.org"_s);
+}
+
+TEST(EMailFillEmptyEnvelopeTest, AMessageWithBareLineEndsKeepsThem) {
+  const QByteArray eml = "Subject: s\n\nhi\n";
+  const auto filled = MailFillEmptyEnvelope(eml, u"me@x.example"_s, {}, {});
+  EXPECT_FALSE(filled.contains("\r\n"));
+  EXPECT_TRUE(filled.contains("From: me@x.example\n"));
+}
+
+TEST(EMailFillEmptyEnvelopeTest, ABlindOnlyMessageSaysNobodyIsNamed) {
+  const QByteArray eml = "From: me@x.example\r\nSubject: s\r\n\r\nhi\r\n";
+  const auto marked = MailMarkBlindOnly(eml);
+  EXPECT_TRUE(marked.contains("To: undisclosed-recipients:;\r\n"));
+
+  // It parses back to no address, so nobody is listed or sent to by it.
+  vmime::shared_ptr<vmime::message> parsed;
+  ASSERT_TRUE(CheckIfEMLMessage(marked, parsed));
+  EMailMetaData meta;
+  GetEMLMetaData(parsed, meta);
+  EXPECT_TRUE(meta.to.isEmpty());
+
+  // Already addressed, or already marked: unchanged.
+  EXPECT_EQ(MailMarkBlindOnly(marked), marked);
+  const QByteArray cc = "Cc: a@b.example\r\n\r\nhi\r\n";
+  EXPECT_EQ(MailMarkBlindOnly(cc), cc);
 }

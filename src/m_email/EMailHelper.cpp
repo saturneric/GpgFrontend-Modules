@@ -216,6 +216,17 @@ auto ParseEmailString(const QString& input, QString& name, QString& email)
   return false;
 }
 
+auto MailboxOfText(const QString& text) -> vmime::shared_ptr<vmime::mailbox> {
+  const auto trimmed = text.trimmed();
+  QString name;
+  QString email;
+  if (ParseEmailString(trimmed, name, email)) {
+    return vmime::make_shared<vmime::mailbox>(Q_TEXT(name),
+                                              email.toStdString());
+  }
+  return vmime::make_shared<vmime::mailbox>(trimmed.toStdString());
+}
+
 auto CheckIfEMLMessage(const QByteArray& data,
                        vmime::shared_ptr<vmime::message>& message) -> bool {
   if (data.size() > kMaxParseInputBytes) {
@@ -259,43 +270,19 @@ auto BuildMimeEML(const EMailMetaData& meta_data, const QByteArray& body_data,
   auto cc_list = meta_data.cc;
   auto subject = meta_data.subject;
 
-  QString name;
-  QString email;
-
   try {
     vmime::messageBuilder plaintext_msg_builder;
 
-    if (ParseEmailString(from, name, email)) {
-      plaintext_msg_builder.setExpeditor(
-          vmime::mailbox(Q_TEXT(name), email.toStdString()));
-    } else {
-      plaintext_msg_builder.setExpeditor(vmime::mailbox(from.toStdString()));
-    }
+    plaintext_msg_builder.setExpeditor(*MailboxOfText(from));
 
     for (const QString& recipient : recipient_list) {
-      auto trimmed_recipient = recipient.trimmed();
-      if (ParseEmailString(trimmed_recipient, name, email)) {
-        plaintext_msg_builder.getRecipients().appendAddress(
-            vmime::make_shared<vmime::mailbox>(Q_TEXT(name),
-                                               email.toStdString()));
-      } else {
-        plaintext_msg_builder.getRecipients().appendAddress(
-            vmime::make_shared<vmime::mailbox>(
-                trimmed_recipient.toStdString()));
-      }
+      plaintext_msg_builder.getRecipients().appendAddress(
+          MailboxOfText(recipient));
     }
 
     for (const QString& recipient : cc_list) {
-      auto trimmed_recipient = recipient.trimmed();
-      if (ParseEmailString(trimmed_recipient, name, email)) {
-        plaintext_msg_builder.getCopyRecipients().appendAddress(
-            vmime::make_shared<vmime::mailbox>(Q_TEXT(name),
-                                               email.toStdString()));
-      } else {
-        plaintext_msg_builder.getCopyRecipients().appendAddress(
-            vmime::make_shared<vmime::mailbox>(
-                trimmed_recipient.toStdString()));
-      }
+      plaintext_msg_builder.getCopyRecipients().appendAddress(
+          MailboxOfText(recipient));
     }
 
     // Blind recipients are deliberately NOT handed to the builder.
@@ -327,12 +314,7 @@ auto BuildMimeEML(const EMailMetaData& meta_data, const QByteArray& body_data,
       auto draft_header = plaintext_msg->getHeader();
       draft_header->Subject()->setValue(Q_TEXT(subject));
       if (!from.trimmed().isEmpty()) {
-        if (ParseEmailString(from, name, email)) {
-          draft_header->From()->setValue(
-              vmime::mailbox(Q_TEXT(name), email.toStdString()));
-        } else {
-          draft_header->From()->setValue(vmime::mailbox(from.toStdString()));
-        }
+        draft_header->From()->setValue(*MailboxOfText(from));
       }
       draft_header->Date()->setValue(vmime::datetime::now());
       draft_header->MimeVersion()->setValue(vmime::SUPPORTED_MIME_VERSION);

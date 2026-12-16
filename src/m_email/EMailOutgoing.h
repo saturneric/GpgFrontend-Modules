@@ -152,6 +152,34 @@ auto MailIsPlausibleAddress(const QString& mailbox) -> bool;
 auto MailExtractSubject(const QByteArray& eml) -> QString;
 
 /**
+ * @brief Fills the envelope fields @p eml leaves empty, and nothing else.
+ *
+ * From is written when the top-level header has none or a blank one, To only
+ * when To and Cc are both missing or blank (an empty group such as
+ * "undisclosed-recipients:;" is not blank: it says on purpose that nobody is
+ * named), and Message-ID when there is none. The body's bytes are not
+ * touched. Names are encoded for the header as any other field is.
+ *
+ * @param from "Name <address>" or a bare address; empty writes no From
+ * @param to the same, one per recipient; empty writes no To
+ * @param message_id without angle brackets; empty writes none
+ * @return @p eml itself when there is nothing to fill
+ */
+auto MailFillEmptyEnvelope(const QByteArray& eml, const QString& from,
+                           const QStringList& to, const QString& message_id)
+    -> QByteArray;
+
+/**
+ * @brief Marks a message addressed only to blind recipients as such.
+ *
+ * Adds "To: undisclosed-recipients:;" (RFC 5322, section 3.6.3) when the
+ * message names nobody in To or Cc. The group is empty, so it names nobody,
+ * and nothing later mistakes the message for one still waiting to be
+ * addressed -- which would otherwise put the blind recipients in To.
+ */
+auto MailMarkBlindOnly(const QByteArray& eml) -> QByteArray;
+
+/**
  * @brief The top-level media type of @p eml, lowercased, without parameters.
  *
  * Header block only. "text/plain" when the message declares none, which is

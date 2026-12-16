@@ -175,6 +175,14 @@ auto ParseEmailString(const QString& input, QString& name, QString& email)
     -> bool;
 
 /**
+ * @brief One mailbox as vmime writes it into a header.
+ *
+ * "Name <address>" keeps the name, encoded as any header text is; anything
+ * else is taken as a bare address. Surrounding white space is dropped.
+ */
+auto MailboxOfText(const QString& text) -> vmime::shared_ptr<vmime::mailbox>;
+
+/**
  * @brief
  *
  * @param data
