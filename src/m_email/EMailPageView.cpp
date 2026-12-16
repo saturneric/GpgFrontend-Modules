@@ -63,6 +63,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QSaveFile>
 #include <QSet>
 #include <QShortcut>
@@ -326,6 +327,7 @@ EMailPageView::EMailPageView(QWidget* parent) : QWidget(parent) {
   // always emitted internally.
   // Edited: the Mailbox no longer closes it to show the next message.
   connect(this, &EMailPageView::SignalContentModified, this, [this]() {
+    ++changes_;
     NotifyModified();
     EMailTabRegistry::Instance()->Keep(this);
   });
@@ -1427,6 +1429,8 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   // The comparison is sound because the round trip is byte-exact: the host
   // remembers a CRLF document as CRLF and restores it in DocumentBytes().
   const bool same_document = !last_source_.isEmpty() && source == last_source_;
+  // Other bytes are a change a draft save in flight did not keep.
+  if (!same_document) ++changes_;
   // A message being written that this tab has already put into the document
   // stays one being written when other bytes come back: signing or
   // encrypting it, which also gives it a Message-ID, does not make it a
@@ -3989,6 +3993,10 @@ void EMailPageView::refresh_origin_bar() {
 
   // Sent from here: that is what is worth knowing now.
   if (!sent_note_.isEmpty()) note = sent_note_;
+  // On its way: a slow server can keep a save waiting for a while.
+  if (saving_draft_) {
+    note = tr("Saving the draft in the mailbox of %1...").arg(saving_draft_to_);
+  }
 
   QString path;
   if (!where.isEmpty()) {
@@ -4087,17 +4095,22 @@ void EMailPageView::slot_save_draft() {
   const auto replace =
       origin_ && origin_->is_draft ? origin_->message : EMailMailboxRef{};
 
-  saving_draft_ = true;
-  save_draft_act_->setEnabled(false);
   const auto label = account->ShownName();
+  saving_draft_ = true;
+  saving_draft_to_ = label;
+  save_draft_act_->setEnabled(false);
+  refresh_origin_bar();
   const auto account_id = account->id;
+  const auto changes = changes_;
   EMailMailboxTask::SaveDraft(
       *account, std::move(password), eml, message_id, replace, this,
-      [this, label, account_id, message_id,
-       replace](const EMailMailboxTask::Result& result) {
+      [this, label, account_id, message_id, replace,
+       changes](const EMailMailboxTask::Result& result) {
         saving_draft_ = false;
+        saving_draft_to_.clear();
         save_draft_act_->setEnabled(true);
         if (!result.ok) {
+          refresh_origin_bar();
           QMessageBox::warning(this, tr("Draft Not Saved"), result.error.title);
           return;
         }
@@ -4123,6 +4136,9 @@ void EMailPageView::slot_save_draft() {
           draft_note_ = tr("the earlier copy was kept");
         }
         refresh_origin_bar();
+        // Kept as it is now: the tab has nothing unsaved, unless it changed
+        // while the copy was on its way.
+        if (changes == changes_) NotifySaved({}, {});
 
         EMailMailboxNotifyChanged(account_id, saved.folder);
         if (replace.IsValid() && replace.folder != saved.folder) {
@@ -4170,6 +4186,60 @@ auto EMailPageView::AttachPublicKey(const QByteArray& key,
 }
 
 void EMailPageView::ApplyFont(const QFont& font) { ApplyEditorFont(font); }
+
+auto EMailPageView::SaveRequested(bool save_as) -> bool {
+  // Save As is a file. So is everything that is not a draft, and a draft
+  // with no mailbox to keep it in: the Host saves those as usual.
+  if (save_as || !save_draft_act_->isVisible()) return false;
+  const auto account = draft_account();
+  if (!account) return false;
+
+  // Shaped like the folder and address dialogs: a title, a sentence, the
+  // choice, then the buttons. The mailbox comes first: it is where a
+  // draft is found again, from here or from another device.
+  QDialog dialog(window());
+  dialog.setModal(true);
+  dialog.setWindowTitle(tr("Save Message"));
+  dialog.setMinimumWidth(460);
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->setContentsMargins(18, 18, 18, 18);
+  layout->setSpacing(12);
+
+  auto* title = new QLabel(tr("Save this message"), &dialog);
+  EMailMakeTitle(title);
+  auto* description = new QLabel(
+      tr("A draft in the mailbox can be opened again from the Drafts folder "
+         "on any device. A file stays on this computer."),
+      &dialog);
+  description->setWordWrap(true);
+  EMailMakeMuted(description);
+  layout->addWidget(title);
+  layout->addWidget(description);
+
+  // Account names are the user's own text: an "&" in one is not a mnemonic.
+  auto* to_drafts =
+      new QRadioButton(tr("As a draft in the mailbox of %1")
+                           .arg(EMailMenuText(account->ShownName())),
+                       &dialog);
+  auto* to_file = new QRadioButton(tr("As an .eml file..."), &dialog);
+  to_drafts->setChecked(true);
+  layout->addWidget(to_drafts);
+  layout->addWidget(to_file);
+  layout->addStretch();
+
+  auto* buttons = new QDialogButtonBox(
+      QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  buttons->button(QDialogButtonBox::Save)->setFocus();
+
+  // Cancelled: taken all the same, so the Host does not ask for a file.
+  if (dialog.exec() != QDialog::Accepted) return true;
+  if (to_file->isChecked()) return false;
+  slot_save_draft();
+  return true;
+}
 
 auto EMailPageView::RecoveryState() const -> QByteArray {
   QJsonObject state{{"v", 1}, {"written", is_being_written()}};

@@ -305,6 +305,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   void ApplyFont(const QFont& font) override;
   /// CRLF line endings, and a last look before the message leaves.
   SaveDecision PrepareSave(const QByteArray& bytes) override;
+  /// Save on a message being written: as a draft in the mailbox, or a file.
+  auto SaveRequested(bool save_as) -> bool override;
   /// What the bytes cannot say, for the host's recovery cache: whether the
   /// message was being written, its Bcc, and where it belongs in the
   /// Mailbox. Applied by RestoreRecoveryState() after a restart.
@@ -616,6 +618,9 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// the tab closes, the last moment they are still ours to remove.
   std::vector<std::unique_ptr<QTemporaryDir>> temp_dirs_;
   bool dirty_{false};
+  /// Every edit and every load of other bytes, counted: a draft save marks
+  /// the tab saved only when nothing changed while it ran.
+  quint64 changes_{0};
   bool loading_{false};
   /// Whether the body on screen is HTML being shown as its own source. Set by
   /// EMailBodyView rather than derived here, so the notice cannot claim
@@ -655,6 +660,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   QDateTime draft_saved_at_;
   QString draft_note_;
   bool saving_draft_{false};
+  /// The account a save in progress goes to, shown on the origin bar.
+  QString saving_draft_to_;
 
   QLineEdit* from_edit_{};
   QLineEdit* to_edit_{};
