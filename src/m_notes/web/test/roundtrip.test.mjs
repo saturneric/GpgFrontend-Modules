@@ -70,7 +70,8 @@ for (const [name, text] of Object.entries(kSubset)) {
 
 const kTypedText = ["1. not a list", "- not a list", "+ not a list", "# not a heading",
   "> not a quote", "---", "    four leading spaces", "5 < 6 & 7 > 3 <b>x</b>",
-  "a | b | c", "C:\\path and \\* star", "*a* _b_ **c**", "[not](a link)"];
+  "a | b | c", "C:\\path and \\* star", "*a* _b_ **c**", "[not](a link)",
+  "\tindented by a tab", "\t\ttwo tabs", " \tspace then tab", "  two spaces"];
 for (const text of kTypedText) {
   test(`typed text stays text: ${JSON.stringify(text)}`, () => {
     const { before, after } = typed([p(t(text))]);
@@ -128,6 +129,29 @@ test("unsafe links lose their mark, keep their text", () => {
   assert.ok(types(json()).has("mark:link"));
 });
 
+test("links that are not opened from here keep their target", () => {
+  const hrefOf = (j) => {
+    for (const m of j.marks ?? []) if (m.type === "link") return m.attrs.href;
+    for (const c of j.content ?? []) { const h = hrefOf(c); if (h) return h; }
+    return undefined;
+  };
+  for (const href of ["notes/other.md", "../up.md", "#section-2", "tel:+4930123456",
+    "https://example.org/a_(b)", "https://example.org/a%20b"]) {
+    const r = roundtrip(`[there](${/[()\s]/.test(href) ? `<${href}>` : href})`);
+    assert.equal(hrefOf(r.j1), href, href);
+    assert.equal(hrefOf(r.j2), href, `${href} after saving: ${r.s1}`);
+    assert.equal(r.s2, r.s1);
+  }
+  const titled = roundtrip('[t](https://example.org "say \\"hi\\" (now)")');
+  assert.equal(hrefOf(titled.j2), "https://example.org");
+  assert.deepEqual(titled.j2, titled.j1);
+  // Never kept, however it is spelled.
+  for (const bad of [" javascript:alert(1)", "java\tscript:alert(1)", "JAVASCRIPT:x", "blob:x"]) {
+    md.load(editor, `[click](<${bad}>)`);
+    assert.ok(!types(json()).has("mark:link"), JSON.stringify(bad));
+  }
+});
+
 test("only packaged assets are images", () => {
   for (const src of ["https://tracker/p.png", "file:///etc/passwd", "assets/../x.png",
                      "/abs.png", "data:image/png;base64,AA"]) {
@@ -158,4 +182,17 @@ test("what the editor cannot keep is detected", () => {
 test("referenced assets are listed once each", () => {
   md.load(editor, "![a](assets/1.png)\n\n![b](assets/2.png)\n\n![c](assets/1.png)");
   assert.deepEqual(md.referencedAssets(editor.getJSON()), ["assets/1.png", "assets/2.png"]);
+});
+
+test("nesting is measured from the line starts, fenced code aside", () => {
+  assert.equal(md.nestingDepth("plain\n\ntext"), 0);
+  assert.equal(md.nestingDepth("> > > x"), 3);
+  assert.equal(md.nestingDepth("- a\n  - b\n    - c"), 3);
+  assert.equal(md.nestingDepth("1. a\n   1. b"), 2);
+  assert.equal(md.nestingDepth("> - > - x"), 4);
+  assert.equal(md.nestingDepth("```\n" + "> ".repeat(500) + "\n```\n> x"), 1);
+  // What the editor could not hold is past the limit.
+  assert.ok(md.nestingDepth("> ".repeat(500) + "x") > md.kMaxNesting);
+  const list = Array.from({ length: 300 }, (_, i) => "  ".repeat(i) + "- x").join("\n");
+  assert.ok(md.nestingDepth(list) > md.kMaxNesting);
 });

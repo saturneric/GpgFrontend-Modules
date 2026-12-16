@@ -939,6 +939,10 @@ void NotePageView::on_message(const QByteArray& json) {
     on_ready();
   } else if (type == u"loaded"_s) {
     if (bridge_.Accept(msg).isEmpty()) return;
+    if (msg.contains(u"error"_s)) {
+      on_load_failed(msg);
+      return;
+    }
     set_page_ready(true);
     on_loaded(msg);
   } else if (type == u"dirty"_s) {
@@ -1035,6 +1039,20 @@ void NotePageView::on_ready() {
   if (snapshot_in_progress_) ask_for_snapshot();
 }
 
+void NotePageView::on_load_failed(const QJsonObject& msg) {
+  // Nothing of it is in the editor: it is neither saved nor autosaved, and
+  // its file stays as it is.
+  const auto why =
+      msg.value(u"error"_s).toString() == u"too-deep"_s
+          ? GTrC::tr(
+                "This note nests lists or quotes more than %1 levels "
+                "deep, which the editor cannot show.")
+                .arg(msg.value(u"limit"_s).toInt())
+          : GTrC::tr("The editor could not show this note.");
+  // A note restored after a crash is kept, as when the editor cannot start.
+  without_editor(why, GTrC::tr("Its file is unchanged. Close the tab."));
+}
+
 void NotePageView::on_loaded(const QJsonObject& msg) {
   static const QHash<QString, const char*> kNames = {
       {u"footnotes"_s, GTrC::Noop("footnotes")},
@@ -1074,6 +1092,7 @@ void NotePageView::on_notice(const QString& text) {
       {u"unsupported-image"_s,
        GTrC::Noop("Only PNG, JPEG, GIF and WebP images can be pasted.")},
       {u"images-busy"_s, GTrC::Noop("Still storing the previous images.")},
+      {u"image-unreadable"_s, GTrC::Noop("That image could not be read.")},
       {u"link-scheme"_s,
        GTrC::Noop("Links may only be web or e-mail addresses.")},
   };

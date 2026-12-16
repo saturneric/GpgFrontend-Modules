@@ -49,7 +49,7 @@ const kGroups = [
   ] },
   { id: "insert", priority: 1, tools: [
     { id: "quote", keys: "Mod+Shift+B", run: (c) => c.toggleBlockquote(), active: (e) => e.isActive("blockquote") },
-    { id: "codeBlock", keys: "Mod+Alt+C", run: (c) => c.toggleCodeBlock(), active: (e) => e.isActive("codeBlock") },
+    // A code block is a text style, offered in that menu with the headings.
     // In a cell it would split the table in two and drop the cell's text.
     { id: "rule", run: (c) => c.setHorizontalRule(), can: (e) => !e.isActive("table") },
     // Not in a list, which Markdown cannot carry a table in, nor in a table,

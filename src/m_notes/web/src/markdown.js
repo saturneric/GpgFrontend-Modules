@@ -16,6 +16,7 @@ import Image from "@tiptap/extension-image";
 import Paragraph from "@tiptap/extension-paragraph";
 import CodeBlock from "@tiptap/extension-code-block";
 import HorizontalRule from "@tiptap/extension-horizontal-rule";
+import Link from "@tiptap/extension-link";
 
 export const kLinkSchemes = ["http:", "https:", "mailto:"];
 export const kAssetPrefix = "assets/";
@@ -65,14 +66,18 @@ export function makeMarked() {
 }
 
 // 2. Line starts that would be read back as block syntax are escaped; leading
-//    spaces (an indented code block otherwise) become &#32;.
+//    blanks that would indent a code block (four spaces, or any tab among
+//    them) become character references: &#32; and &#9;.
 const kBlockStart =
   /^( {0,3})(#{1,6}(?=\s|$)|[-+*](?=\s|$)|\d{1,9}(?=[.)](\s|$))|>|=+\s*$|([-*_])(\s*\4){2,}\s*$)/;
 export function escapeLineStarts(markdown) {
   return markdown
     .split("\n")
     .map((line) => {
-      line = line.replace(/^( {4,})/, (s) => "&#32;".repeat(s.length));
+      line = line.replace(/^[ \t]+/, (s) =>
+        s.length >= 4 || s.includes("\t")
+          ? s.replace(/ /g, "&#32;").replace(/\t/g, "&#9;")
+          : s);
       return line.replace(kBlockStart, (m, indent, rest) =>
         /^\d/.test(rest) ? `${indent}${rest}\\` : `${indent}\\${rest}`);
     })
@@ -120,7 +125,21 @@ const SafeHorizontalRule = HorizontalRule.extend({
   },
 });
 
-// 6. Table cells hold inline content only: nothing a GFM cell cannot write.
+// 6. A link is written so it reads back as it was: a target with spaces,
+//    brackets or parentheses inside <>, and a title's quotes escaped. The
+//    stock writer put both in as they were, and a title with a quote in it
+//    came back as text.
+const NoteLink = Link.extend({
+  renderMarkdown(node, h) {
+    const href = node.attrs?.href ?? "";
+    const title = node.attrs?.title ?? "";
+    const dest = /[\s()<>]/.test(href) ? `<${href.replace(/[<>]/g, "\\$&")}>` : href;
+    const said = title ? ` "${title.replace(/["\\]/g, "\\$&")}"` : "";
+    return `[${h.renderChildren(node)}](${dest}${said})`;
+  },
+});
+
+// 7. Table cells hold inline content only: nothing a GFM cell cannot write.
 const InlineCell = TableCell.extend({ content: "paragraph" });
 const InlineHeader = TableHeader.extend({ content: "paragraph" });
 
@@ -130,8 +149,9 @@ export function extensions() {
       paragraph: false,
       codeBlock: false,
       horizontalRule: false,
-      link: { openOnClick: false, autolink: true, protocols: ["mailto"] },
+      link: false,
     }),
+    NoteLink.configure({ openOnClick: false, autolink: true, protocols: ["mailto"] }),
     SafeParagraph,
     SafeCodeBlock,
     SafeHorizontalRule,
@@ -145,8 +165,11 @@ export function extensions() {
   ];
 }
 
-// 6. After every load: drop unsafe link marks (the text stays) and turn any
-//    image that is not a packaged asset into visible text.
+// 8. After every load: drop the link marks no note may carry (the text
+//    stays) and turn any image that is not a packaged asset into visible
+//    text. Only the schemes in kLinkSchemes are ever opened (allowedHref);
+//    any other target is kept as written, so a relative link, an #anchor or
+//    a tel: number survives a save.
 export function allowedHref(href) {
   try {
     return kLinkSchemes.includes(new URL(href).protocol);
@@ -155,19 +178,35 @@ export function allowedHref(href) {
   }
 }
 
+const kNeverKept = ["javascript:", "vbscript:", "data:", "file:", "blob:"];
+
+export function keptHref(href) {
+  // As a browser reads a scheme: whitespace and controls around and inside
+  // it do not count.
+  const bare = String(href).replace(/[\u0000-\u0020\u007f]/g, "");
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(bare);
+  return !scheme || !kNeverKept.includes(scheme[1].toLowerCase() + ":");
+}
+
 export function isAssetPath(src) {
   return typeof src === "string" && src.startsWith(kAssetPrefix) &&
     !src.split("/").some((s) => s === "" || s === "." || s === "..") &&
     !/^[a-z][a-z0-9+.-]*:/i.test(src);
 }
 
+// What an image that is never shown becomes: its text, alt first, so the
+// note still says something was there. Loaded or pasted, the same.
+export function imagePlaceholder(alt, src) {
+  return `[image: ${alt || src || ""}]`;
+}
+
 export function sanitize(node) {
   if (node.type === "image" && !isAssetPath(node.attrs?.src)) {
-    return { type: "text", text: `[image: ${node.attrs?.alt || node.attrs?.src || ""}]` };
+    return { type: "text", text: imagePlaceholder(node.attrs?.alt, node.attrs?.src) };
   }
   const out = { ...node };
   if (out.marks) {
-    out.marks = out.marks.filter((m) => m.type !== "link" || allowedHref(m.attrs?.href ?? ""));
+    out.marks = out.marks.filter((m) => m.type !== "link" || keptHref(m.attrs?.href ?? ""));
     if (out.marks.length === 0) delete out.marks;
   }
   if (out.content) {
@@ -186,6 +225,35 @@ export function unsupportedConstructs(markdown) {
   if (/<\/?[a-z][a-z0-9-]*(\s[^>]*)?>|<!--/i.test(markdown)) found.push("html");
   if (/(^|[^\\])\$\$[\s\S]+?\$\$/.test(markdown)) found.push("math");
   return found;
+}
+
+// Deeper than this the editor runs out of stack (lists past about 300
+// levels, quotes past about 500): nobody writes it, so it is not opened.
+export const kMaxNesting = 100;
+
+// How deeply @p markdown nests blocks, at most: the quote and list markers
+// that open a line, plus a list item's indentation. Fenced code is skipped.
+// An estimate on the safe side; it never builds anything.
+export function nestingDepth(markdown) {
+  let deepest = 0;
+  let fence = null;
+  for (const line of String(markdown).split("\n")) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null;
+      continue;
+    }
+    if (f) {
+      fence = f[1];
+      continue;
+    }
+    const prefix = /^(?:[ \t]*(?:>|[-*+]|\d{1,9}[.)])(?=[ \t]|$))*/.exec(line)[0];
+    const markers = (prefix.match(/>|[-*+]|\d{1,9}[.)]/g) ?? []).length;
+    const listed = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line);
+    const indent = /^[ \t]*/.exec(line)[0].replace(/\t/g, "    ").length;
+    deepest = Math.max(deepest, markers + (listed ? Math.floor(indent / 2) : 0));
+  }
+  return deepest;
 }
 
 export function load(editor, markdown) {

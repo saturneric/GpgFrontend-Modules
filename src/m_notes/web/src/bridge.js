@@ -9,7 +9,9 @@
 //   {type:"ui", theme, strings, limits}             the application's colours, words and
 //                                                   the module's image limits
 //   {type:"load", id, epoch, markdown}             -> {type:"loaded", re, epoch, gen,
-//                                                       unsupported}
+//                                                       unsupported}, or, when the
+//                                                       editor cannot hold it,
+//                                                       {..., error, limit}
 //   {type:"get", id, epoch}                         -> {type:"markdown", re, epoch, gen,
 //                                                       markdown, assets, pending}
 //   {type:"image.ready", token, path} | {type:"image.rejected", token, reason}

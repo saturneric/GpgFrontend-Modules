@@ -166,6 +166,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void without_editor(const QString& why, const QString& otherwise = {});
   void on_editor_lost();
   void on_ready();
+  /// The page could not hold the note: shown as unavailable, never saved.
+  void on_load_failed(const QJsonObject& msg);
   void on_loaded(const QJsonObject& msg);
   void on_link(const QUrl& url);
   void on_notice(const QString& text);

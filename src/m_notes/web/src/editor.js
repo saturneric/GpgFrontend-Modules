@@ -14,7 +14,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { listen, post } from "./bridge.js";
 import { Find, closeFind, openFind, stepFind, setFind } from "./find.js";
 import { icon } from "./icons.js";
-import { addImage, imageFiles, stripRemoteImages } from "./images.js";
+import { addImage, imageFiles, pastedImages, stripRemoteImages } from "./images.js";
 import { applyLink, closeLink, removeLink } from "./link.js";
 import * as md from "./markdown.js";
 import { $, editor, pending, setEditor } from "./state.js";
@@ -58,7 +58,7 @@ function create(markdown) {
       attributes: { spellcheck: "false", "aria-label": "Note" },
       transformPastedHTML: stripRemoteImages,
       handlePaste(view, event) {
-        const files = imageFiles(event.clipboardData?.files);
+        const files = pastedImages(event.clipboardData);
         if (!files.length) return false;
         for (const f of files) addImage(f, view.state.selection.from);
         return true;
@@ -131,13 +131,29 @@ function handle(msg) {
       applyLimits(msg.limits);
       relabel();
       break;
-    case "load":
+    case "load": {
       epoch = msg.epoch;
-      create(String(msg.markdown ?? ""));
+      const markdown = String(msg.markdown ?? "");
+      // Always answered, even for a note the editor cannot hold: the module
+      // then shows why, and never saves over the file.
+      let error = md.nestingDepth(markdown) > md.kMaxNesting ? "too-deep" : null;
+      if (!error) {
+        try {
+          create(markdown);
+        } catch {
+          error = "unreadable";
+        }
+      }
+      if (error) {
+        wipe();
+        post({ type: "loaded", re: msg.id, epoch, gen, error, limit: md.kMaxNesting });
+        break;
+      }
       post({ type: "loaded", re: msg.id, epoch, gen,
-             unsupported: md.unsupportedConstructs(String(msg.markdown ?? "")) });
+             unsupported: md.unsupportedConstructs(markdown) });
       editor.commands.focus("start");
       break;
+    }
     case "get":
       if (!editor || msg.epoch !== epoch) return;
       post({

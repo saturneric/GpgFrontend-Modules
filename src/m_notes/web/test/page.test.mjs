@@ -32,6 +32,7 @@ const sent = [];
 let deliver = null;
 window.gfBridge = { post: (m) => sent.push(m), onMessage: (f) => { deliver = f; } };
 await import("../src/editor.js");
+const { addImage, pastedImages } = await import("../src/images.js");
 const $ = (id) => document.getElementById(id);
 const last = (type) => sent.filter((m) => m.type === type).at(-1);
 
@@ -86,9 +87,14 @@ test("table tools appear only inside a table", () => {
   assert.ok(!group().classList.contains("absent"));
   assert.equal(group().querySelector('[data-tool="rowDelete"]').disabled, false);
   // Inside a table only inline structure: a divider would split it.
-  for (const id of ["rule", "table", "bulletList", "codeBlock"]) {
+  for (const id of ["rule", "table", "bulletList"]) {
     assert.equal($("toolbar").querySelector(`[data-tool="${id}"]`).disabled, true, id);
   }
+  $("block-style").click();
+  const codeItem = [...$("block-menu").querySelectorAll(".menu-item")]
+    .find((b) => b.textContent.startsWith("Code block"));
+  assert.equal(codeItem.disabled, true, "code block, from the text style menu");
+  $("block-style").click();
   ed.chain().addRowAfter().run();
   assert.match(get(), /\|\s*\|\s*\|/);
 });
@@ -110,6 +116,11 @@ test("the text style menu shows the current block", () => {
   assert.equal($("block-style").textContent, "Heading 1");
   ed.commands.setTextSelection(ed.state.doc.content.size - 1);
   assert.equal($("block-style").textContent, "Normal text");
+});
+
+test("a code block is offered once, as a text style", () => {
+  load("text");
+  assert.equal($("toolbar").querySelectorAll('[data-tool="codeBlock"]').length, 0);
 });
 
 test("the text style menu offers every heading and a code block", () => {
@@ -153,4 +164,42 @@ test("wipe empties the page and disables the tools", () => {
   assert.equal($("editor").textContent, "");
   assert.equal($("toolbar").querySelector('[data-tool="bold"]').disabled, true);
   assert.equal($("find").hidden, true);
+});
+
+test("an image that cannot be read is not left pending", async () => {
+  load("text");
+  const file = { type: "image/png", size: 10,
+                 arrayBuffer: () => Promise.reject(new Error("the file went away")) };
+  await addImage(file, 1);
+  assert.equal(last("notice").text, "image-unreadable");
+  deliver({ type: "get", id: 3, epoch: 7 });
+  assert.equal(last("markdown").pending, 0);
+});
+
+test("a paste with text and a picture of it pastes the text", () => {
+  const png = { type: "image/png", size: 10 };
+  const clipboard = (text, files) => ({ files, getData: (t) => (t === "text/plain" ? text : "") });
+  // An office program's copy: the text, and a rendering of it.
+  assert.deepEqual(pastedImages(clipboard("Quarterly totals\t42", [png])), []);
+  // "Copy image" in a browser: the picture alone.
+  assert.deepEqual(pastedImages(clipboard("", [png])), [png]);
+  assert.deepEqual(pastedImages(clipboard("  \n", [png])), [png]);
+  assert.deepEqual(pastedImages(clipboard("", [{ type: "text/plain" }])), []);
+  assert.deepEqual(pastedImages(undefined), []);
+});
+
+test("a note nested past the limit is answered, not built", () => {
+  const deep = "> ".repeat(1000) + "x";
+  deliver({ type: "load", id: 11, epoch: 9, markdown: deep });
+  const answer = last("loaded");
+  assert.equal(answer.re, 11);
+  assert.equal(answer.error, "too-deep");
+  assert.equal(answer.limit, 100);
+  const before = sent.length;
+  deliver({ type: "get", id: 12, epoch: 9 });
+  assert.equal(sent.length, before, "nothing to hand over");
+  assert.equal($("toolbar").querySelector('[data-tool="bold"]').disabled, true);
+  // The next note opens as usual.
+  deliver({ type: "load", id: 13, epoch: 10, markdown: "> fine" });
+  assert.equal(last("loaded").error, undefined);
 });

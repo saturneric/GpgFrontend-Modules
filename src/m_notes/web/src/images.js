@@ -4,6 +4,7 @@
 // where (image.ready), or why not. Nothing is fetched.
 
 import { post } from "./bridge.js";
+import { imagePlaceholder } from "./markdown.js";
 import { pending } from "./state.js";
 import { limits } from "./theme.js";
 
@@ -39,7 +40,15 @@ export async function addImage(file, pos) {
   const token = newToken();
   pending.set(token, { pos });
   // Read once, into memory, and handed over; the Blob is not kept.
-  const bytes = new Uint8Array(await file.arrayBuffer());
+  let bytes;
+  try {
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } catch {
+    // Never pending for good: a snapshot would wait on it every time.
+    pending.delete(token);
+    post({ type: "notice", text: "image-unreadable" });
+    return;
+  }
   post({ type: "image.add", token, mime: file.type, data: toBase64(bytes) });
 }
 
@@ -47,12 +56,20 @@ export function imageFiles(list) {
   return Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
 }
 
+// The images a paste adds. None when it carries text: an office program or
+// a spreadsheet puts a picture of the copied text beside the text itself,
+// and the text is what was copied. A browser's "Copy image" has no text.
+export function pastedImages(clipboard) {
+  if (!clipboard) return [];
+  if ((clipboard.getData?.("text/plain") ?? "").trim()) return [];
+  return imageFiles(clipboard.files);
+}
+
 // Remote or file: images in pasted HTML never load: they become their text.
 export function stripRemoteImages(html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   for (const img of doc.querySelectorAll("img")) {
-    const label = img.getAttribute("alt") || img.getAttribute("src") || "";
-    img.replaceWith(doc.createTextNode(`[image: ${label}]`));
+    img.replaceWith(doc.createTextNode(imagePlaceholder(img.getAttribute("alt"), img.getAttribute("src"))));
   }
   for (const el of doc.querySelectorAll("script,style,iframe,object,embed,link,meta")) el.remove();
   return doc.body.innerHTML;
