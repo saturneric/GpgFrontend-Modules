@@ -29,6 +29,7 @@
 #include "EMailTabRegistry.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
 
 namespace {
 
@@ -40,7 +41,84 @@ auto BareMessageId(const QString& id) -> QString {
   return bare.trimmed();
 }
 
+auto RefToJson(const EMailMailboxRef& ref) -> QJsonObject {
+  if (!ref.IsValid()) return {};
+  return {{"account", ref.account_id},
+          {"folder", ref.folder},
+          {"uid", QString::number(ref.uid)},
+          {"uid_validity", static_cast<qint64>(ref.uid_validity)}};
+}
+
+auto RefFromJson(const QJsonValue& value) -> EMailMailboxRef {
+  const auto json = value.toObject();
+  EMailMailboxRef ref;
+  ref.account_id = json.value("account").toString();
+  ref.folder = json.value("folder").toString();
+  ref.uid = json.value("uid").toString().toULongLong();
+  ref.uid_validity =
+      static_cast<quint32>(json.value("uid_validity").toInteger());
+  return ref;
+}
+
+auto StringsOf(const QJsonValue& value) -> QStringList {
+  QStringList strings;
+  for (const auto& item : value.toArray()) {
+    if (item.isString()) strings.append(item.toString());
+  }
+  return strings;
+}
+
 }  // namespace
+
+auto EMailReplyKeysToJson(const EMailReplyKeys& keys) -> QJsonObject {
+  if (keys.IsEmpty()) return {};
+  return {{"own", QJsonArray::fromStringList(keys.own_fprs)},
+          {"recipients", QJsonArray::fromStringList(keys.recipient_fprs)},
+          {"signer", keys.signer_fpr}};
+}
+
+auto EMailReplyKeysFromJson(const QJsonObject& json) -> EMailReplyKeys {
+  EMailReplyKeys keys;
+  keys.own_fprs = StringsOf(json.value("own"));
+  keys.recipient_fprs = StringsOf(json.value("recipients"));
+  keys.signer_fpr = json.value("signer").toString();
+  return keys;
+}
+
+auto EMailTabOriginToJson(const EMailTabOrigin& origin) -> QJsonObject {
+  return {{"message", RefToJson(origin.message)},
+          {"message_id", origin.message_id},
+          {"is_draft", origin.is_draft},
+          {"account", origin.account_id},
+          {"reply_to", RefToJson(origin.reply_to)},
+          {"where", origin.where},
+          {"reply_where", origin.reply_where},
+          {"arrived_encrypted", origin.arrived_encrypted},
+          {"decrypted_from", RefToJson(origin.decrypted_from)},
+          {"answers_encrypted", origin.answers_encrypted},
+          {"message_keys", EMailReplyKeysToJson(origin.message_keys)},
+          {"answer_keys", EMailReplyKeysToJson(origin.answer_keys)}};
+}
+
+auto EMailTabOriginFromJson(const QJsonObject& json) -> EMailTabOrigin {
+  EMailTabOrigin origin;
+  origin.message = RefFromJson(json.value("message"));
+  origin.message_id = json.value("message_id").toString();
+  // Only a draft the mailbox really holds may be replaced.
+  origin.is_draft = json.value("is_draft").toBool() && origin.message.IsValid();
+  origin.account_id = json.value("account").toString();
+  origin.reply_to = RefFromJson(json.value("reply_to"));
+  origin.where = json.value("where").toString();
+  origin.reply_where = json.value("reply_where").toString();
+  origin.arrived_encrypted = json.value("arrived_encrypted").toBool();
+  origin.decrypted_from = RefFromJson(json.value("decrypted_from"));
+  origin.answers_encrypted = json.value("answers_encrypted").toBool();
+  origin.message_keys =
+      EMailReplyKeysFromJson(json.value("message_keys").toObject());
+  origin.answer_keys =
+      EMailReplyKeysFromJson(json.value("answer_keys").toObject());
+  return origin;
+}
 
 auto EMailWherePath(const QString& account, const QString& folder) -> QString {
   if (account.isEmpty()) return folder;

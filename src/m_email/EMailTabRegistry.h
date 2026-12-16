@@ -29,6 +29,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -119,13 +120,25 @@ struct EMailTabOrigin {
   bool answers{false};
 };
 
+/// @p keys as JSON, for the recovery cache; empty keys give an empty object.
+auto EMailReplyKeysToJson(const EMailReplyKeys& keys) -> QJsonObject;
+auto EMailReplyKeysFromJson(const QJsonObject& json) -> EMailReplyKeys;
+
+/// What of @p origin lasts beyond this run, for the host's recovery cache:
+/// where the message is and what it answers. Not the one-shot parts
+/// (@ref EMailTabOrigin::reading, @ref EMailTabOrigin::verification).
+auto EMailTabOriginToJson(const EMailTabOrigin& origin) -> QJsonObject;
+/// The origin @ref EMailTabOriginToJson wrote; missing fields stay empty.
+auto EMailTabOriginFromJson(const QJsonObject& json) -> EMailTabOrigin;
+
 /**
  * @brief Which tab holds which mailbox message. GUI thread only.
  *
  * The Mailbox says what it is about to open with Expect(); the e-mail tab
  * that then loads that message claims it with Claim(); the document id the
  * Host gives the tab is added with BindDocument(). A tab that closes drops out
- * on its own. Nothing here is kept on disk.
+ * on its own. Nothing here is kept on disk; a tab the host restores after a
+ * restart sets its origin again (EMailTabOriginFromJson).
  */
 class EMailTabRegistry : public QObject {
   Q_OBJECT

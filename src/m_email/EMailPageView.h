@@ -305,6 +305,11 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   void ApplyFont(const QFont& font) override;
   /// CRLF line endings, and a last look before the message leaves.
   SaveDecision PrepareSave(const QByteArray& bytes) override;
+  /// What the bytes cannot say, for the host's recovery cache: whether the
+  /// message was being written, its Bcc, and where it belongs in the
+  /// Mailbox. Applied by RestoreRecoveryState() after a restart.
+  [[nodiscard]] auto RecoveryState() const -> QByteArray override;
+  void RestoreRecoveryState(const QByteArray& state) override;
   /// Signed bytes and ciphertext are not edited by accident.
   std::optional<QString> SourceLockReason() const override;
   /// The signing key of the account the message is sent from, if it has one.

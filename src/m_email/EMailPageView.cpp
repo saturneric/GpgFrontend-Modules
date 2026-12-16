@@ -50,6 +50,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -4167,6 +4170,70 @@ auto EMailPageView::AttachPublicKey(const QByteArray& key,
 }
 
 void EMailPageView::ApplyFont(const QFont& font) { ApplyEditorFont(font); }
+
+auto EMailPageView::RecoveryState() const -> QByteArray {
+  QJsonObject state{{"v", 1}, {"written", is_being_written()}};
+  if (!compose_.bcc.isEmpty()) {
+    state.insert("bcc", QJsonArray::fromStringList(compose_.bcc));
+  }
+  if (!compose_.extra_encrypt_keys.isEmpty()) {
+    state.insert("extra_keys",
+                 QJsonArray::fromStringList(compose_.extra_encrypt_keys));
+  }
+  // Read off the ciphertext before an in-place decrypt took it away: the
+  // restored bytes cannot say them again.
+  if (!message_keys_.IsEmpty()) {
+    state.insert("message_keys", EMailReplyKeysToJson(message_keys_));
+  }
+  if (origin_) state.insert("origin", EMailTabOriginToJson(*origin_));
+  return QJsonDocument(state).toJson(QJsonDocument::Compact);
+}
+
+void EMailPageView::RestoreRecoveryState(const QByteArray& bytes) {
+  const auto state = QJsonDocument::fromJson(bytes).object();
+  if (state.value("v").toInt() != 1) return;
+
+  // The bytes alone made a reply or a saved draft look received: both carry
+  // a Message-ID by now. What the tab was for is what it was before.
+  if (state.value("written").toBool()) {
+    document_is_received_ = false;
+    source_is_original_ = false;
+  }
+
+  const auto strings = [](const QJsonValue& value) {
+    QStringList list;
+    for (const auto& item : value.toArray()) list.append(item.toString());
+    return list;
+  };
+  compose_.bcc = strings(state.value("bcc"));
+  compose_.extra_encrypt_keys = strings(state.value("extra_keys"));
+
+  // Where it belongs in the Mailbox: the draft copy a save replaces, the
+  // message it answers, and that it answers encrypted mail.
+  if (state.contains("origin")) {
+    origin_ = EMailTabOriginFromJson(state.value("origin").toObject());
+    if (!origin_->message_keys.IsEmpty()) message_keys_ = origin_->message_keys;
+    EMailTabRegistry::Instance()->SetOrigin(this, origin_);
+    // An answer ticked its keys when it was first shown, before the
+    // restart; the user may have changed them since.
+    answer_keys_ticked_ = true;
+  }
+  if (state.contains("message_keys")) {
+    message_keys_ =
+        EMailReplyKeysFromJson(state.value("message_keys").toObject());
+  }
+
+  // Shown again as it is now; restoring changes nothing the user wrote.
+  const bool was_dirty = dirty_;
+  loading_ = true;
+  refresh_fields();
+  refresh_origin_bar();
+  apply_content_lock();
+  apply_action_bar();
+  refresh_from_identity();
+  loading_ = false;
+  dirty_ = was_dirty;
+}
 
 auto EMailPageView::PrepareSave(const QByteArray& bytes) -> SaveDecision {
   SaveDecision decision;

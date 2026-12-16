@@ -242,4 +242,49 @@ TEST_F(EMailTabRegistryTest, AKeptTabStaysKeptAndSaysSoOnce) {
   EXPECT_TRUE(registry_->Kept(&tab));
 }
 
+// What a restored tab gets back after a restart: where it is in the
+// Mailbox and what it answers, but not the one-shot parts.
+TEST(EMailTabOriginJsonTest, AnOriginSurvivesTheRecoveryCache) {
+  EMailTabOrigin origin;
+  origin.message = {"acc-1", "Drafts", 42, 7};
+  origin.message_id = "<d@example.org>";
+  origin.is_draft = true;
+  origin.account_id = "acc-1";
+  origin.reply_to = {"acc-1", "INBOX", 9007199254740993ULL, 4000000000U};
+  origin.where = EMailWherePath("Alice", "Drafts");
+  origin.reply_where = EMailWherePath("Alice", "Inbox");
+  origin.answers_encrypted = true;
+  origin.answer_keys.recipient_fprs = {"BBBB"};
+  origin.answer_keys.signer_fpr = "BBBB";
+  origin.message_keys.own_fprs = {"AAAA"};
+  origin.reading = 3;
+  origin.verification = "checked";
+
+  const auto back = EMailTabOriginFromJson(EMailTabOriginToJson(origin));
+  EXPECT_EQ(back.message, origin.message);
+  EXPECT_EQ(back.message_id, origin.message_id);
+  EXPECT_TRUE(back.is_draft);
+  EXPECT_EQ(back.account_id, origin.account_id);
+  // A UID past 2^53 and a UIDVALIDITY past 2^31 are not rounded.
+  EXPECT_EQ(back.reply_to, origin.reply_to);
+  EXPECT_EQ(back.where, origin.where);
+  EXPECT_EQ(back.reply_where, origin.reply_where);
+  EXPECT_FALSE(back.arrived_encrypted);
+  EXPECT_FALSE(back.decrypted_from.IsValid());
+  EXPECT_TRUE(back.answers_encrypted);
+  EXPECT_EQ(back.answer_keys.recipient_fprs, QStringList{"BBBB"});
+  EXPECT_EQ(back.answer_keys.signer_fpr, "BBBB");
+  EXPECT_EQ(back.message_keys.own_fprs, QStringList{"AAAA"});
+  EXPECT_EQ(back.reading, 0U);
+  EXPECT_TRUE(back.verification.isEmpty());
+}
+
+TEST(EMailTabOriginJsonTest, ADraftFlagWithoutTheMessageIsDropped) {
+  QJsonObject json{{"is_draft", true}, {"account", "acc-1"}};
+  const auto origin = EMailTabOriginFromJson(json);
+  EXPECT_FALSE(origin.is_draft);
+  EXPECT_EQ(origin.account_id, "acc-1");
+  EXPECT_TRUE(EMailTabOriginFromJson({}).message_id.isEmpty());
+}
+
 }  // namespace
