@@ -129,6 +129,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void show_unavailable(const QString& why);
   void refresh_strip();
   void set_status(const QString& text, const QString& detail = {});
+  /// The header once nothing is under way: whether there is unsaved work.
+  void show_save_state();
   /// Says @p text -- a few words -- on the status button for a while, with
   /// @p detail in its tooltip; a @p sticky one (a failure) stays until the
   /// next Encrypt, Save or Decrypt.
@@ -194,6 +196,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// Names for the snapshot's readers, worked out once per snapshot.
   void describe_readers();
 
+  /// The last snapshot taken, the note itself once the editor is lost.
+  [[nodiscard]] auto last_snapshot() const -> std::optional<Snapshot>;
   /// Ask the page for the document; @p done gets a snapshot, or nullopt.
   void request_snapshot(std::function<void(std::optional<Snapshot>)> done);
   void ask_for_snapshot();
@@ -221,6 +225,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   bool lost_ = false;
   /// Being destroyed: work finishing now neither asks nor shows anything.
   bool closing_ = false;
+  /// A close waits for the save it asked for: autosave starts no capture.
+  bool settling_ = false;
   int channel_ = 0;
   QString path_;  ///< where explicit saves go; empty until first save
 

@@ -477,7 +477,7 @@ void NotePageView::fill_readers() {
 
 void NotePageView::show_open() {
   enter(State::kOPEN);
-  set_status(persistence_.IsClean() ? QString() : GTrC::tr("Unsaved changes"));
+  show_save_state();
   refresh_strip();
   stack_->setCurrentIndex(1);
   NotifyOpsChanged();
@@ -641,6 +641,10 @@ void NotePageView::clear_notice() {
 void NotePageView::set_status(const QString& text, const QString& detail) {
   save_state_->setText(text);
   save_state_->setToolTip(detail);
+}
+
+void NotePageView::show_save_state() {
+  set_status(persistence_.IsClean() ? QString() : GTrC::tr("Unsaved changes"));
 }
 
 void NotePageView::post_ui() {
@@ -962,6 +966,13 @@ void NotePageView::on_editor_lost() {
     lost_ = true;
     persistence_.Lost(recovery_ != nullptr ? recovery_gen_ : 0);
   }
+  // A snapshot asked of the page that went is never answered: those
+  // waiting get what a request now would.
+  if (snapshot_in_progress_) {
+    snapshot_in_progress_ = false;
+    const auto snap = lost_ ? last_snapshot() : std::nullopt;
+    for (auto& w : std::exchange(snapshot_waiters_, {})) w(snap);
+  }
   show_unavailable(
       GTrC::tr("The note editor stopped. Your last changes "
                "are kept in memory; close the tab to save "
@@ -1108,16 +1119,18 @@ void NotePageView::encrypt() {
   QPointer<NotePageView> self(this);
   const auto removals = removals_;
   const auto give_up = [self](const QString& why) {
-    if (self.isNull()) return;
+    // Closing: nothing more is shown.
+    if (self.isNull() || self->closing_) return;
     self->encrypting_ = false;
     self->drop_pending_save();
+    self->show_save_state();
     self->notice(GTrC::tr("Encryption failed"), true, true, why);
   };
   const auto asked = Commands().Invoke<gf::cmd::host::KeysChecked>(
       {}, this,
       [self, removals,
        give_up](const gf::cmd::Outcome<gf::cmd::host::KeysChecked::Result>& r) {
-        if (self.isNull()) return;
+        if (self.isNull() || self->closing_) return;
         auto* v = self.data();
         if (!r.Ok() || v->state_ != State::kOPEN) {
           give_up(GTrC::tr("The Key ToolBox could not be read."));
@@ -1147,7 +1160,7 @@ void NotePageView::encrypt() {
         // behind, which the strip then says.
         v->request_snapshot(
             [self, removals, readers, give_up](std::optional<Snapshot> s) {
-              if (self.isNull()) return;
+              if (self.isNull() || self->closing_) return;
               auto* w = self.data();
               if (!s.has_value()) {
                 give_up(GTrC::tr("The editor did not answer."));
@@ -1157,6 +1170,7 @@ void NotePageView::encrypt() {
               if (w->removals_ != removals || w->state_ != State::kOPEN) {
                 w->encrypting_ = false;
                 w->drop_pending_save();
+                w->show_save_state();
                 return;
               }
               auto payload = std::make_shared<Payload>(
@@ -1206,7 +1220,8 @@ void NotePageView::remove_encryption() {
 }
 
 auto NotePageView::EncryptRequested() -> bool {
-  if (state_ != State::kOPEN) return false;
+  // One at a time: pressed again while one runs, it is not taken.
+  if (state_ != State::kOPEN || encrypting_) return false;
   encrypt();
   return true;
 }
@@ -1392,13 +1407,17 @@ void NotePageView::RemoveOrphanedRevisions() {
 
 // --- snapshots and jobs ------------------------------------------------------
 
+auto NotePageView::last_snapshot() const -> std::optional<Snapshot> {
+  return recovery_ != nullptr
+             ? std::optional<Snapshot>(Snapshot{recovery_gen_, {}, recovery_})
+             : std::nullopt;
+}
+
 void NotePageView::request_snapshot(
     std::function<void(std::optional<Snapshot>)> done) {
   if (lost_) {
     // No page to ask: the last snapshot taken is all there is.
-    done(recovery_ != nullptr
-             ? std::optional<Snapshot>(Snapshot{recovery_gen_, {}, recovery_})
-             : std::nullopt);
+    done(last_snapshot());
     return;
   }
   snapshot_waiters_.append(std::move(done));
@@ -1416,11 +1435,16 @@ void NotePageView::ask_for_snapshot() {
 }
 
 void NotePageView::finish_snapshot(const QJsonObject& reply) {
+  // A reply nobody waits for any more (the wait was given up on).
+  if (!snapshot_in_progress_) return;
   // Images still being stored: wait for them, a little.
   if (!reply.isEmpty() && reply.value(u"pending"_s).toInt() > 0 &&
       snapshot_retries_ < kSnapshotRetries) {
     ++snapshot_retries_;
-    QTimer::singleShot(kSnapshotRetryMs, this, [this] { ask_for_snapshot(); });
+    QTimer::singleShot(kSnapshotRetryMs, this, [this] {
+      // Finished meanwhile: given up on, or answered by a new page.
+      if (snapshot_in_progress_) ask_for_snapshot();
+    });
     return;
   }
   snapshot_in_progress_ = false;
@@ -1594,12 +1618,14 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
       clear_notice();
     } else {
       // Failed, or made before the encryption was taken off: not wanted.
-      // The snapshot before it, if any, stays as it was.
+      // The snapshot before it, if any, stays as it was. One dropped before
+      // it ran was not a failure: the user took the encryption off.
       QFile::remove(job.destination);
-      if (!ok) notice(GTrC::tr("Encryption failed"), true, true, why);
+      if (!ok && !job.dropped) {
+        notice(GTrC::tr("Encryption failed"), true, true, why);
+      }
     }
-    set_status(persistence_.IsClean() ? QString()
-                                      : GTrC::tr("Unsaved changes"));
+    show_save_state();
     refresh_strip();
     NotifyOpsChanged();
     return;
@@ -1666,21 +1692,31 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
 void NotePageView::autosave_tick() {
   // A wait while the view goes handles events, this timer's among them.
   if (closing_) return;
-  bridge_.Expire(Now());
+  // A snapshot asked of a page that never answered fails, rather than
+  // leaving Encrypt, Save and autosave waiting on it for good.
+  if (bridge_.Expire(Now()).contains(u"get"_s) && snapshot_in_progress_) {
+    finish_snapshot({});
+  }
   // The Key ToolBox has no event for its checks; a look every few seconds,
   // while there is a snapshot they could differ from.
   if (state_ == State::kOPEN && isVisible() && ++checked_tick_ % 3 == 0) {
     refresh_checked_keys();
   }
-  if (state_ != State::kOPEN || snapshot_in_progress_) return;
+  if (state_ != State::kOPEN || snapshot_in_progress_ || settling_) return;
   if (!persistence_.CaptureDue(Now())) return;
+  // Saved since the edit: nothing to keep for recovery, and telling the Host
+  // of a new record would mark the saved tab modified again.
+  if (!persistence_.HasUnsavedWork()) {
+    persistence_.Captured(persistence_.EditGen());
+    return;
+  }
   // The note as it is now, for the Host to keep with its other unsaved tabs.
   request_snapshot([this](std::optional<Snapshot> s) {
     if (!s.has_value()) return;
     recovery_ = s->payload;
     recovery_gen_ = s->edit_gen;
     persistence_.Captured(s->edit_gen);
-    NotifyModified();
+    if (persistence_.HasUnsavedWork()) NotifyModified();
   });
 }
 
@@ -1711,7 +1747,9 @@ auto NotePageView::Save() -> std::optional<QByteArray> {
 
 auto NotePageView::IsDirty() const -> bool {
   // Whether the Host's copy is behind: what Save() would hand over is newer.
-  return holds_note() && recovery_ != nullptr && recovery_gen_ > handed_gen_;
+  // A saved note has nothing to recover, however recent its last capture.
+  return holds_note() && recovery_ != nullptr &&
+         persistence_.HasUnsavedWork() && recovery_gen_ > handed_gen_;
 }
 
 auto NotePageView::CryptoOperations() const -> std::optional<uint32_t> {
@@ -1738,9 +1776,11 @@ auto NotePageView::SuggestedFileName() const -> QString {
 auto NotePageView::SaveRequested(bool save_as) -> bool {
   if (!holds_note()) return false;
   if (persistence_.SaveInFlight() || !pending_save_.isEmpty()) return true;
-  // Nothing new to write: the text is in the file, in the form wanted.
-  if (!save_as && !encrypting_ && persistence_.IsClean() &&
-      persistence_.WrittenIsCurrent()) {
+  // Nothing new to write: the text is in the file, in the form wanted -- or
+  // the file is the encrypted note just decrypted, which has it already.
+  if (!save_as && !encrypting_ &&
+      ((persistence_.IsClean() && persistence_.WrittenIsCurrent()) ||
+       persistence_.OpenedUnchanged())) {
     return true;
   }
 
@@ -1816,14 +1856,44 @@ auto NotePageView::close_as_decided(bool save) -> bool {
     wait_until([this] { return !persistence_.Busy(); });
     return true;
   }
-  if (save) {
-    if (!SaveRequested(false)) return false;
+  const auto settle = [this] {
+    // No capture is started meanwhile: one asked of a page that does not
+    // answer would start again each time the last gave up, and hold the
+    // close until its limit.
+    settling_ = true;
     wait_until([this] {
       return !encrypting_ && !snapshot_in_progress_ && !persistence_.Busy();
     });
-    // An encrypted snapshot older than the text saves only what it holds:
-    // the newer edits are still unsaved, so the note stays open.
-    return persistence_.IsClean();
+    settling_ = false;
+  };
+  if (save && persistence_.Revision().exists &&
+      !persistence_.RevisionCurrent() && !encrypting_) {
+    // Save writes only the encrypted version, which is older than the text:
+    // said before anything is written, and the user decides, once.
+    QMessageBox box(
+        QMessageBox::Warning, GTrC::tr("Encrypted Version Is Older"),
+        GTrC::tr("This note was changed after it was encrypted. Saving "
+                 "writes the encrypted version, without those changes.\n\n"
+                 "To keep them, cancel, press Encrypt, and close again."),
+        QMessageBox::Cancel, this);
+    auto* older = box.addButton(GTrC::tr("Save Older Version and Close"),
+                                QMessageBox::DestructiveRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != older) return false;
+    if (!persistence_.WrittenIsCurrent()) {
+      if (!SaveRequested(false)) return false;
+      settle();
+    }
+    // The file holds the encrypted version: the rest was let go knowingly.
+    return persistence_.WrittenIsCurrent();
+  }
+  if (save) {
+    if (!SaveRequested(false)) return false;
+    settle();
+    // Anything still unsaved (a failed or cancelled save) keeps the note:
+    // an encryption the file lacks too, not only edits.
+    return !persistence_.HasUnsavedWork();
   }
   // Discard: nothing queued runs, and what runs finishes.
   persistence_.CancelQueued();
@@ -1889,6 +1959,9 @@ void NotePageView::forget() {
     editor_.Destroy();
   }
   bridge_.NewEpoch();
+  // Nothing asked of the page is answered now, nor wanted.
+  snapshot_in_progress_ = false;
+  snapshot_waiters_.clear();
   set_page_ready(false);
   gf::sdk::WipeIfDetached(note_.markdown);
   for (auto& a : note_.assets) gf::sdk::WipeIfDetached(a);
@@ -1908,6 +1981,8 @@ void NotePageView::forget() {
 }
 
 void NotePageView::WipeContent() {
+  // The tab is closing: work finishing in the wait below shows nothing.
+  closing_ = true;
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
   gf::sdk::WipeIfDetached(file_);

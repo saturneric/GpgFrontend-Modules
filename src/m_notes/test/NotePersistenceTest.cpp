@@ -352,3 +352,79 @@ TEST(NotePersistenceTest, WaitingGivesUpAtTheLimit) {
   EXPECT_GE(wall.elapsed(), 300);
   EXPECT_LT(wall.elapsed(), 2000);
 }
+
+TEST(NotePersistenceTest, AnEncryptedNoteJustOpenedHasNothingToSave) {
+  Harness h;
+  h.p.Opened(0, false);
+  EXPECT_TRUE(h.p.OpenedUnchanged()) << "the file holds the text already";
+  h.p.Edited(1, 0);
+  EXPECT_FALSE(h.p.OpenedUnchanged()) << "an edit is something to save";
+
+  Harness plain;
+  plain.p.Opened(0, true);
+  EXPECT_FALSE(plain.p.OpenedUnchanged()) << "a plain file is written as is";
+
+  // Encrypted, then saved, then the encryption taken off: Save writes a
+  // plain copy, as asked.
+  Harness removed;
+  removed.p.Opened(0, false);
+  removed.Commit(0, "a.textpack.gpg");
+  removed.Finish();
+  EXPECT_FALSE(removed.p.OpenedUnchanged()) << "an Encrypt is a change";
+  removed.Finish();
+  (void)removed.p.DropRevision();
+  EXPECT_FALSE(removed.p.OpenedUnchanged());
+}
+
+TEST(NotePersistenceTest, ASaveBehindAFailedEncryptIsNotWrittenFromTheOldOne) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.Commit(1, u"a.textpack.gpg"_s);
+  h.Finish();  // r1
+  h.Finish();  // saved
+  h.p.Edited(2, 10);
+  h.p.Revise(h.Snap(2), u"r2"_s);  // running
+  h.p.Save(u"a.textpack.gpg"_s);   // for r2
+  h.Finish(false);
+  EXPECT_EQ(h.started.size(), 3) << "the save never ran on r1";
+  ASSERT_EQ(h.done.size(), 4);
+  EXPECT_EQ(h.done.last().first.kind, JobKind::kSAVE);
+  EXPECT_FALSE(h.done.last().second);
+  EXPECT_TRUE(h.done.last().first.dropped);
+  EXPECT_EQ(h.p.Revision().path, u"rev-1"_s);
+  EXPECT_TRUE(h.p.HasUnsavedWork());
+  // A Save asked now writes what there is, said as the older version.
+  h.p.Save(u"a.textpack.gpg"_s);
+  EXPECT_EQ(h.Last().source, u"rev-1"_s);
+}
+
+TEST(NotePersistenceTest, TakingOffTheEncryptionReportsWhatItDropped) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.p.SavePlain(h.Snap(1), u"a.textpack"_s);  // running
+  h.p.Revise(h.Snap(1), u"r1"_s);             // queued behind it
+  h.p.Save(u"a.textpack.gpg"_s);              // and this
+  h.p.DropRevision();
+  ASSERT_EQ(h.done.size(), 2) << "both told, so nothing waits on them";
+  EXPECT_EQ(h.done[0].first.kind, JobKind::kREVISION);
+  EXPECT_EQ(h.done[1].first.kind, JobKind::kSAVE);
+  EXPECT_TRUE(h.done[0].first.dropped && h.done[1].first.dropped);
+  EXPECT_FALSE(h.done[0].second || h.done[1].second);
+  h.Finish();
+  EXPECT_FALSE(h.p.Busy());
+}
+
+TEST(NotePersistenceTest, ASavedNoteEncryptedSinceHasUnsavedWork) {
+  Harness h;
+  h.p.Edited(1, 0);
+  h.p.SavePlain(h.Snap(1), u"a.textpack"_s);
+  h.Finish();
+  EXPECT_FALSE(h.p.HasUnsavedWork());
+  // Encrypt: the file on disk is still the plain one.
+  h.p.Revise(h.Snap(1), u"r1"_s);
+  h.Finish();
+  EXPECT_TRUE(h.p.HasUnsavedWork());
+  h.p.Save(u"a.textpack.gpg"_s);
+  h.Finish();
+  EXPECT_FALSE(h.p.HasUnsavedWork());
+}

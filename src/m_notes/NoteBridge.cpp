@@ -57,12 +57,12 @@ auto NoteBridge::Accept(const QJsonObject& reply) -> QString {
   return type;
 }
 
-auto NoteBridge::Expire(qint64 now) -> int {
-  int gone = 0;
+auto NoteBridge::Expire(qint64 now) -> QStringList {
+  QStringList gone;
   for (auto it = pending_.begin(); it != pending_.end();) {
     if (it->deadline <= now) {
+      gone << it->type;
       it = pending_.erase(it);
-      ++gone;
     } else {
       ++it;
     }

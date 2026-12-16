@@ -80,6 +80,8 @@ struct Job {
   QString destination;  ///< kREVISION: the temporary file; else where to
   QString source;       ///< kSAVE: the revision file, set when it runs
   quint64 epoch = 0;    ///< kREVISION: dropped if the revision was since
+  /// Taken off the queue without running: reported as failed, with why.
+  bool dropped = false;
 };
 
 /// The latest Encrypt, in a temporary file: what Save writes.
@@ -145,7 +147,11 @@ class NotePersistence {
   /// for a note never saved, any edit or encryption at all. An untouched new
   /// note has nothing to lose, though it is not "clean" (it has no file).
   [[nodiscard]] auto HasUnsavedWork() const -> bool {
-    if (has_saved_) return edit_gen_ != saved_gen_;
+    // Saved, then encrypted: the file is still the plain (or older) one.
+    if (has_saved_) {
+      return edit_gen_ != saved_gen_ ||
+             (!WrittenIsCurrent() && !OpenedUnchanged());
+    }
     return edit_gen_ != 0 || revision_.exists;
   }
   /// The note's file is what Save would write now, as far as encryption
@@ -154,6 +160,12 @@ class NotePersistence {
     if (!has_saved_) return false;
     return revision_.exists ? written_revision_ == revision_.path
                             : written_plain_;
+  }
+  /// The note is its encrypted file, decrypted and untouched: nothing since
+  /// (no edit, Encrypt or save) gives Save anything the file does not hold.
+  [[nodiscard]] auto OpenedUnchanged() const -> bool {
+    return has_saved_ && edit_gen_ == saved_gen_ && !revision_.exists &&
+           !written_plain_ && written_revision_.isEmpty();
   }
   [[nodiscard]] auto Revision() const -> RevisionSlot { return revision_; }
   /// The latest revision has everything: no edit since it was made.
@@ -174,6 +186,10 @@ class NotePersistence {
  private:
   void pump();
   void enqueue(Job job);
+  /// Take the queued jobs @p which picks off the queue, and report each as
+  /// failed (dropped) with @p why.
+  void drop_queued(const std::function<bool(const Job&)>& which,
+                   const QString& why);
 
   Run run_;
   Done done_;

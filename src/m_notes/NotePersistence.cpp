@@ -103,16 +103,33 @@ auto NotePersistence::DropRevision() -> QString {
   const auto path = revision_.exists ? revision_.path : QString();
   revision_ = {};
   // A save not started yet would find nothing to move; it is dropped too.
-  queue_.erase(std::remove_if(queue_.begin(), queue_.end(),
-                              [](const Job& j) {
-                                return j.kind == JobKind::kREVISION ||
-                                       j.kind == JobKind::kSAVE;
-                              }),
-               queue_.end());
+  // Both are reported, so whoever waits on them hears.
+  drop_queued(
+      [](const Job& j) {
+        return j.kind == JobKind::kREVISION || j.kind == JobKind::kSAVE;
+      },
+      QStringLiteral("the encryption was taken off first"));
   return path;
 }
 
 void NotePersistence::CancelQueued() { queue_.clear(); }
+
+void NotePersistence::drop_queued(const std::function<bool(const Job&)>& which,
+                                  const QString& why) {
+  QList<Job> dropped;
+  for (auto it = queue_.begin(); it != queue_.end();) {
+    if (which(*it)) {
+      dropped.append(*it);
+      it = queue_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (auto& job : dropped) {
+    job.dropped = true;
+    if (done_) done_(job, false, why);
+  }
+}
 
 void NotePersistence::enqueue(Job job) {
   queue_.append(std::move(job));
@@ -158,6 +175,12 @@ void NotePersistence::Finished(quint64 id, bool ok, const QString& why) {
     }
   }
   if (done_) done_(job, ok, why);
+  // A Save asked after this Encrypt was for its version: never the older
+  // one instead.
+  if (!ok && job.kind == JobKind::kREVISION && job.epoch == epoch_) {
+    drop_queued([](const Job& j) { return j.kind == JobKind::kSAVE; },
+                QStringLiteral("the encryption it was to save failed"));
+  }
   pump();
 }
 

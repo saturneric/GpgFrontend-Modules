@@ -66,7 +66,11 @@ TEST(NoteBridgeTest, RequestsExpireAndAreBounded) {
     EXPECT_FALSE(b.Request(u"get"_s, {}, 0).isEmpty());
   }
   EXPECT_TRUE(b.Request(u"get"_s, {}, 0).isEmpty()) << "too many outstanding";
-  EXPECT_EQ(b.Expire(NoteBridge::kDeadlineMs), NoteBridge::kMaxPending);
+  EXPECT_TRUE(b.Expire(NoteBridge::kDeadlineMs - 1).isEmpty());
+  const auto gone = b.Expire(NoteBridge::kDeadlineMs);
+  EXPECT_EQ(gone.size(), NoteBridge::kMaxPending);
+  EXPECT_EQ(gone.count(u"get"_s), NoteBridge::kMaxPending)
+      << "the caller learns what it waited for in vain";
   EXPECT_FALSE(b.Request(u"get"_s, {}, 0).isEmpty());
 }
 

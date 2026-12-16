@@ -32,6 +32,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 /**
  * @file NoteBridge.h
@@ -56,8 +57,9 @@ class NoteBridge {
   /// The pending request @p reply answers, by type; empty when it is stale,
   /// unknown, of another epoch, or already answered.
   auto Accept(const QJsonObject& reply) -> QString;
-  /// Forget requests past their deadline; how many went.
-  auto Expire(qint64 now) -> int;
+  /// Forget requests past their deadline; the type of each that went, so a
+  /// caller waiting on one can give up on it.
+  auto Expire(qint64 now) -> QStringList;
   /// Everything pending is void from here on.
   void NewEpoch();
 
