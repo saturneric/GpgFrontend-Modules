@@ -33,6 +33,7 @@
 #include <QList>
 #include <QMap>
 #include <QWidget>
+#include <functional>
 
 #include "EMailAccountModel.h"
 #include "EMailAccountProbe.h"
@@ -45,6 +46,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QTableWidget;
 class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
@@ -91,6 +93,8 @@ class EMailAccountSettingsPage : public QWidget, public gf::ui::SettingsWidget {
 
  protected:
   void changeEvent(QEvent* event) override;
+  /// Checks the keys again: the key database may have changed meanwhile.
+  void showEvent(QShowEvent* event) override;
 
  private:
   /// One direction's controls in the editor.
@@ -138,10 +142,32 @@ class EMailAccountSettingsPage : public QWidget, public gf::ui::SettingsWidget {
   void refresh_heading();
   /// The single place this page's colours are decided. Must not touch fonts.
   void apply_colors();
-  /// Shows which key the selected account signs with.
-  void refresh_signing_key();
-  /// Lets the user choose that key in the Host's signing-key picker.
-  void choose_signing_key();
+  /// Opens the Host's signing-key picker with @p current ticked, and gives
+  /// the choice to @p chosen while the same account is still on screen.
+  void pick_signing_key(const QString& current,
+                        const std::function<void(const QString&)>& chosen);
+
+  /// Shows the account's own address on the page, how many more it sends
+  /// as, and whether any of their keys cannot sign.
+  void refresh_address_summary();
+  /// The summary, and the address table when its dialog is open: the own
+  /// address first, then the aliases, each with the key it signs with.
+  void refresh_addresses();
+  /// The dialog every address and its key are edited in. Its changes are
+  /// staged like the rest of the page on OK.
+  void manage_addresses();
+  /// Follows the display name in the first row of the address table.
+  void refresh_own_address_name();
+  /// The address table's context menu, and the menu behind its overflow
+  /// button.
+  void show_address_menu(const QPoint& global_pos);
+  /// Edits the address at list row @p row: 0 is the account's own, the rest
+  /// its aliases. Any other row adds an alias.
+  void edit_address(int row);
+  /// Why @p address cannot be at list row @p row of the selected account, if
+  /// it cannot.
+  [[nodiscard]] auto address_problem(const QString& address, int row) const
+      -> QString;
 
   /// Starts the next test in the queue, or ends testing.
   void run_next_test();
@@ -207,12 +233,21 @@ class EMailAccountSettingsPage : public QWidget, public gf::ui::SettingsWidget {
   QLabel* validation_{};
 
   QLineEdit* display_name_edit_{};
-  QLineEdit* address_edit_{};
   QLineEdit* password_edit_{};
-  QLabel* signing_key_label_{};
-  QPushButton* signing_key_clear_{};
-  /// The signing key as the form has it, staged like every other field.
+  /// The account's own address as the form has it, staged like every other
+  /// field. Shown and edited as the first row of the address list.
+  QString address_;
+  /// The account's signing key as the form has it, shown on that row.
   QString signing_key_fpr_;
+  QCheckBox* encrypt_to_self_check_{};
+  QLabel* address_label_{};
+  QLabel* address_note_{};
+  QLabel* address_warning_{};
+  /// The address table and its overflow button, while its dialog is open.
+  QTableWidget* address_list_{};
+  QPushButton* address_more_{};
+  /// The aliases as the form has them, staged like every other field.
+  QList<MailAlias> aliases_;
   QLabel* oauth_notice_{};
 
   TransportControls imap_;

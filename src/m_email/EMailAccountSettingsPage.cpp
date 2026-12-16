@@ -34,9 +34,13 @@
 #include <GFSDKHostCommands.hpp>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -45,17 +49,25 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QStyle>
+#include <QTableWidget>
 #include <QVBoxLayout>
 
 #include "EMailAccountForm.h"
 #include "EMailAccountSetup.h"
 #include "EMailAccountStore.h"
 #include "EMailAccountWizard.h"
+#include "EMailBasicGpgOpera.h"
 #include "EMailCredentialStore.h"
+#include "EMailHelper.h"
 #include "EMailMailboxCache.h"
 #include "EMailMailboxView.h"
+#include "EMailOutgoing.h"
+#include "EMailPageView.h"
 #include "EMailViewStyle.h"
 #include "EMailWizardWidgets.h"
+
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -70,6 +82,67 @@ auto NarrowableForm(QWidget* parent) -> QFormLayout* {
   form->setRowWrapPolicy(QFormLayout::WrapLongRows);
   form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
   return form;
+}
+
+/// A list whose rows wrap to its width instead of scrolling sideways: a
+/// sideways scroll bar hides the end of every row, which is where an address
+/// and the reason a key cannot sign are.
+void FitRowsToWidth(QListWidget* list) {
+  list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  list->setWordWrap(true);
+  list->setResizeMode(QListView::Adjust);
+  // Rows of two lines each, apart enough to tell where one ends.
+  list->setSpacing(2);
+}
+
+/// Whether the key @p spec names can sign in the key database in use.
+auto SigningKeyProblem(const QString& spec) -> MailKeyProblem {
+  return MailSigningKeyProblem(
+      LiveKeyring(GFGpgCurrentChannel(GFModuleSdkContext())), spec);
+}
+
+/// The whole fingerprint of a key or subkey spec, for a tooltip.
+auto SigningKeyFingerprint(const QString& spec) -> QString {
+  return spec.endsWith(u'!') ? spec.chopped(1) : spec;
+}
+
+/// A signing key in full: its address and key ID, and why it cannot sign in
+/// the key database in use when it cannot (@p problem, from
+/// SigningKeyProblem()).
+auto SigningKeyText(const QString& spec, MailKeyProblem problem) -> QString {
+  // A key's fingerprint, or a subkey's followed by "!": only that subkey
+  // signs. The key ID is what a person compares; the whole fingerprint is
+  // in the tooltip.
+  const bool subkey = spec.endsWith(u'!');
+  const auto short_fpr =
+      gf::sdk::KeyIdOfFingerprint(SigningKeyFingerprint(spec));
+  const auto uid = gf::sdk::PrimaryUid(
+      GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()), spec);
+  if (!uid.has_value()) {
+    return QCoreApplication::translate("EMailAccountSettingsPage",
+                                       "%1 (not in this key database)")
+        .arg(short_fpr);
+  }
+  const auto text = subkey ? QCoreApplication::translate(
+                                 "EMailAccountSettingsPage", "%1 (subkey %2)")
+                                 .arg(uid->Address(), short_fpr)
+                           : QCoreApplication::translate(
+                                 "EMailAccountSettingsPage", "%1 (%2)")
+                                 .arg(uid->Address(), short_fpr);
+  if (problem == MailKeyProblem::kNONE) return text;
+  return QCoreApplication::translate("EMailAccountSettingsPage",
+                                     "%1, key not usable: %2")
+      .arg(text, MailKeyProblemText(problem));
+}
+
+/// A signing key as one cell of the address table: whose key it is, or why
+/// it cannot sign. SigningKeyText() has the rest, for the tooltip.
+auto SigningKeyCell(const QString& spec, MailKeyProblem problem) -> QString {
+  if (problem != MailKeyProblem::kNONE) return MailKeyProblemText(problem);
+  const auto uid = gf::sdk::PrimaryUid(
+      GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()), spec);
+  if (!uid.has_value()) return {};
+  return uid->email.isEmpty() ? uid->name : uid->email;
 }
 
 }  // namespace
@@ -138,7 +211,10 @@ auto EMailAccountSettingsPage::build_list_panel() -> QWidget* {
   layout->setContentsMargins(0, 0, 0, 0);
 
   account_list_ = new QListWidget(panel);
-  account_list_->setMaximumWidth(200);
+  // Narrow: rows wrap, and every pixel it gives up goes to the form.
+  account_list_->setMaximumWidth(
+      account_list_->fontMetrics().averageCharWidth() * 24);
+  FitRowsToWidth(account_list_);
   account_list_->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(account_list_, &QWidget::customContextMenuRequested, this,
           &EMailAccountSettingsPage::show_account_menu);
@@ -328,45 +404,53 @@ auto EMailAccountSettingsPage::build_editor() -> QWidget* {
   auto* form = NarrowableForm(account_fields);
 
   display_name_edit_ = new QLineEdit(account_fields);
-  address_edit_ = new QLineEdit(account_fields);
   password_edit_ = new QLineEdit(account_fields);
   password_edit_->setEchoMode(QLineEdit::Password);
-  password_edit_->setPlaceholderText(tr("Leave blank to keep the stored one"));
+  password_edit_->setPlaceholderText(tr("Unchanged if left blank"));
+  password_edit_->setToolTip(tr("Leave blank to keep the stored one"));
 
-  // Offered, ticked, when a message from this account is signed. Chosen in
-  // the Host's own picker rather than typed: a fingerprint is not something
-  // anyone types.
-  // The key on its own line, the buttons under it: a user ID beside two
-  // buttons is wider than this page can be.
-  auto* signing_row = new QWidget(account_fields);
-  auto* signing_layout = new QVBoxLayout(signing_row);
-  signing_layout->setContentsMargins(0, 0, 0, 0);
-  signing_layout->setSpacing(4);
-  signing_key_label_ = new QLabel(signing_row);
-  signing_key_label_->setTextFormat(Qt::PlainText);
-  signing_key_label_->setWordWrap(true);
-  auto* signing_choose = new QPushButton(tr("Choose..."), signing_row);
-  signing_choose->setToolTip(
-      tr("Choose the key that signs mail sent from this account."));
-  signing_key_clear_ = new QPushButton(tr("Clear"), signing_row);
-  auto* signing_buttons = new QHBoxLayout;
-  signing_buttons->addWidget(signing_choose);
-  signing_buttons->addWidget(signing_key_clear_);
-  signing_buttons->addStretch(1);
-  signing_layout->addWidget(signing_key_label_);
-  signing_layout->addLayout(signing_buttons);
-  connect(signing_choose, &QPushButton::clicked, this,
-          [this]() { choose_signing_key(); });
-  connect(signing_key_clear_, &QPushButton::clicked, this, [this]() {
-    signing_key_fpr_.clear();
-    refresh_signing_key();
-    slot_field_edited();
-  });
+  // The account's own address, and the way to every address it sends as.
+  // The addresses and their keys are edited in a dialog of their own: a
+  // table of them does not fit beside the rest of this form.
+  auto* address_row = new QWidget(account_fields);
+  auto* address_layout = new QVBoxLayout(address_row);
+  address_layout->setContentsMargins(0, 0, 0, 0);
+  address_layout->setSpacing(2);
+  address_label_ = new QLabel(address_row);
+  address_label_->setTextFormat(Qt::PlainText);
+  address_label_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  address_warning_ = new QLabel(address_row);
+  const auto icon_size = address_label_->fontMetrics().height();
+  address_warning_->setPixmap(
+      style()->standardIcon(QStyle::SP_MessageBoxWarning).pixmap(icon_size));
+  address_warning_->setVisible(false);
+  auto* manage = new QPushButton(tr("Addresses..."), address_row);
+  manage->setToolTip(
+      tr("The addresses this account sends as and the keys they sign with."));
+  connect(manage, &QPushButton::clicked, this,
+          [this]() { manage_addresses(); });
+  auto* address_line = new QHBoxLayout;
+  address_line->setContentsMargins(0, 0, 0, 0);
+  address_line->addWidget(address_label_, 1);
+  address_line->addWidget(address_warning_);
+  address_line->addWidget(manage);
+  address_note_ = new QLabel(address_row);
+  address_note_->setWordWrap(true);
+  EMailMakeSecondary(address_note_);
+  address_layout->addLayout(address_line);
+  address_layout->addWidget(address_note_);
+
+  encrypt_to_self_check_ =
+      new QCheckBox(tr("Also encrypt to my own key"), account_fields);
+  encrypt_to_self_check_->setToolTip(
+      tr("So you can read what you sent and your drafts."));
+  connect(encrypt_to_self_check_, &QCheckBox::toggled, this,
+          [this]() { slot_field_edited(); });
 
   form->addRow(tr("Display name"), display_name_edit_);
-  form->addRow(tr("Email address"), address_edit_);
+  form->addRow(tr("Email address"), address_row);
   form->addRow(tr("Password"), password_edit_);
-  form->addRow(tr("Signing key"), signing_row);
+  form->addRow(QString(), encrypt_to_self_check_);
   account_layout->addWidget(account_fields);
 
   oauth_notice_ = new QLabel(
@@ -379,7 +463,7 @@ auto EMailAccountSettingsPage::build_editor() -> QWidget* {
   account_layout->addWidget(oauth_notice_);
   layout->addWidget(account_card);
 
-  for (auto* edit : {display_name_edit_, address_edit_, password_edit_}) {
+  for (auto* edit : {display_name_edit_, password_edit_}) {
     connect(edit, &QLineEdit::textEdited, this,
             &EMailAccountSettingsPage::slot_field_edited);
   }
@@ -509,8 +593,10 @@ auto EMailAccountSettingsPage::ApplySettings() -> bool {
             .arg(unsaved.join(", ")));
   }
 
-  // An open Mailbox still holds the accounts as they were.
+  // An open Mailbox, and the From of every open message, still hold the
+  // accounts as they were.
   EMailMailboxNotifyAccountsChanged();
+  EMailNotifyAccountsChanged();
   return unsaved.isEmpty();
 }
 
@@ -532,11 +618,15 @@ auto EMailAccountSettingsPage::row_text_for(
     const MailAccountConfig& account) const -> QString {
   // One definition of what a row says, so the per-keystroke update and the
   // full rebuild cannot disagree about the "(default)" marker.
-  const auto label =
-      account.Label().isEmpty() ? tr("Untitled account") : account.Label();
-  return !default_id_.isEmpty() && account.id == default_id_
-             ? tr("%1 (default)").arg(label)
-             : label;
+  // The name over the address, as the Mailbox lists accounts: one line
+  // holding both is wider than this list is.
+  const auto name = account.ShownName().isEmpty() ? tr("Untitled account")
+                                                  : account.ShownName();
+  const auto first = !default_id_.isEmpty() && account.id == default_id_
+                         ? tr("%1 (default)").arg(name)
+                         : name;
+  const auto address = account.ShownAddress();
+  return address.isEmpty() ? first : first + "\n" + address;
 }
 
 void EMailAccountSettingsPage::refresh_list() {
@@ -761,6 +851,7 @@ void EMailAccountSettingsPage::slot_field_edited() {
   }
 
   refresh_current_row();
+  refresh_own_address_name();
   refresh_heading();
   refresh_port_hints();
   refresh_validation();
@@ -799,6 +890,13 @@ void EMailAccountSettingsPage::apply_colors() {
 void EMailAccountSettingsPage::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
   if (gf::ui::IsRestyle(event)) apply_colors();
+}
+
+void EMailAccountSettingsPage::showEvent(QShowEvent* event) {
+  QWidget::showEvent(event);
+  // The key database may have been switched, or a key imported or expired,
+  // since the page was last on screen.
+  refresh_addresses();
 }
 
 void EMailAccountSettingsPage::refresh_validation() {
@@ -876,11 +974,13 @@ void EMailAccountSettingsPage::load_selected() {
   const auto account = index < 0 ? MailAccountConfig() : accounts_.at(index);
 
   display_name_edit_->setText(account.display_name);
-  address_edit_->setText(account.address);
+  address_ = account.address;
   reply_to_edit_->setText(account.reply_to);
   sent_folder_->setText(account.sent_folder_override);
   signing_key_fpr_ = account.default_key_fpr;
-  refresh_signing_key();
+  encrypt_to_self_check_->setChecked(account.encrypt_to_self);
+  aliases_ = account.aliases;
+  refresh_addresses();
 
   for (const bool imap : {true, false}) {
     auto& c = controls(imap);
@@ -915,10 +1015,13 @@ void EMailAccountSettingsPage::store_selected() {
 
   auto& account = accounts_[index];
   account.display_name = display_name_edit_->text().trimmed();
-  account.address = address_edit_->text().trimmed();
+  account.address = address_;
   account.reply_to = reply_to_edit_->text().trimmed();
   account.sent_folder_override = sent_folder_->text().trimmed();
   account.default_key_fpr = signing_key_fpr_;
+  account.encrypt_to_self = encrypt_to_self_check_->isChecked();
+  // An alias the address was just changed to is the address now.
+  account.aliases = MailCleanAliases(aliases_, account.address);
 
   for (const bool imap : {true, false}) {
     auto& c = controls(imap);
@@ -962,7 +1065,7 @@ void EMailAccountSettingsPage::slot_test() {
   if (index < 0 || probe_->IsRunning()) return;
 
   auto account = accounts_.at(index);
-  account.address = address_edit_->text().trimmed();
+  account.address = address_;
   for (const bool imap : {true, false}) {
     auto& c = controls(imap);
     auto& transport = imap ? account.imap : account.smtp;
@@ -1117,47 +1220,21 @@ void EMailAccountSettingsPage::wipe_pending_passwords() {
   pending_passwords_.clear();
 }
 
-void EMailAccountSettingsPage::refresh_signing_key() {
-  signing_key_clear_->setEnabled(!signing_key_fpr_.isEmpty());
-  if (signing_key_fpr_.isEmpty()) {
-    signing_key_label_->setText(tr("None"));
-    return;
-  }
-  // A key's fingerprint, or a subkey's followed by "!": only that subkey
-  // signs. The key ID is what a person compares; the whole fingerprint is
-  // in the tooltip.
-  const bool subkey = signing_key_fpr_.endsWith(u'!');
-  const auto fpr = subkey ? signing_key_fpr_.chopped(1) : signing_key_fpr_;
-  const auto short_fpr = gf::sdk::KeyIdOfFingerprint(fpr);
-  const auto uid = gf::sdk::PrimaryUid(
-      GFModuleSdkContext(), GFGpgCurrentChannel(GFModuleSdkContext()),
-      signing_key_fpr_);
-  if (!uid.has_value()) {
-    signing_key_label_->setText(
-        tr("%1 (not in this key database)").arg(short_fpr));
-  } else if (subkey) {
-    signing_key_label_->setText(
-        tr("%1 (subkey %2)").arg(uid->Address(), short_fpr));
-  } else {
-    signing_key_label_->setText(tr("%1 (%2)").arg(uid->Address(), short_fpr));
-  }
-  signing_key_label_->setToolTip(fpr);
-}
-
-void EMailAccountSettingsPage::choose_signing_key() {
+void EMailAccountSettingsPage::pick_signing_key(
+    const QString& current, const std::function<void(const QString&)>& chosen) {
   const auto index = selected_index();
   if (index < 0) return;
   const auto account_id = accounts_.at(index).id;
 
   gf::cmd::host::KeysPick::Args args;
   args.sign = true;
-  if (!signing_key_fpr_.isEmpty()) args.checked = {signing_key_fpr_};
+  if (!current.isEmpty()) args.checked = {current};
 
   QPointer<EMailAccountSettingsPage> self(this);
   Commands().Invoke<gf::cmd::host::KeysPick>(
       args, this,
-      [self,
-       account_id](const gf::cmd::Outcome<gf::cmd::host::KeysPick::Result>& r) {
+      [self, account_id,
+       chosen](const gf::cmd::Outcome<gf::cmd::host::KeysPick::Result>& r) {
         if (self.isNull() || !r.Ok() || !r.value.picked ||
             r.value.use.isEmpty()) {
           return;
@@ -1167,8 +1244,376 @@ void EMailAccountSettingsPage::choose_signing_key() {
         const auto index = self->selected_index();
         if (index < 0 || self->accounts_.at(index).id != account_id) return;
         // A chosen subkey is kept pinned, as "fingerprint!".
-        self->signing_key_fpr_ = r.value.use.front();
-        self->refresh_signing_key();
-        self->slot_field_edited();
+        chosen(r.value.use.front());
       });
+}
+
+void EMailAccountSettingsPage::refresh_address_summary() {
+  address_label_->setText(address_.isEmpty() ? tr("No address yet") : address_);
+  const int others = static_cast<int>(aliases_.size());
+  address_note_->setText(
+      others == 0 ? QString()
+                  : tr("Also sends as %n other address(es).", nullptr, others));
+  address_note_->setVisible(others > 0);
+
+  // Which addresses cannot sign as they are set up, so the page says so
+  // without the dialog being opened.
+  QStringList problems;
+  const auto note = [&problems](const QString& address, const QString& key) {
+    if (key.isEmpty()) return;
+    const auto problem = SigningKeyProblem(key);
+    if (problem == MailKeyProblem::kNONE) return;
+    problems.append(QCoreApplication::translate("EMailAccountSettingsPage",
+                                                "%1: key not usable: %2")
+                        .arg(address, MailKeyProblemText(problem)));
+  };
+  note(address_, signing_key_fpr_);
+  for (const auto& alias : aliases_) note(alias.address, alias.default_key_fpr);
+  address_warning_->setVisible(!problems.isEmpty());
+  address_warning_->setToolTip(problems.join(u'\n'));
+}
+
+void EMailAccountSettingsPage::refresh_addresses() {
+  refresh_address_summary();
+  if (address_list_ == nullptr) return;
+
+  const auto row = address_list_->currentRow();
+  address_list_->setRowCount(0);
+
+  const auto add_row = [this](const QString& address, const QString& name,
+                              const QString& key, const QString& keyless) {
+    const auto at = address_list_->rowCount();
+    address_list_->insertRow(at);
+    auto* address_item = new QTableWidgetItem(address);
+    address_item->setToolTip(address);
+    auto* name_item = new QTableWidgetItem(name);
+    name_item->setToolTip(name);
+    auto* key_item = new QTableWidgetItem;
+    if (key.isEmpty()) {
+      key_item->setText(keyless);
+    } else {
+      const auto problem = SigningKeyProblem(key);
+      key_item->setText(SigningKeyCell(key, problem));
+      key_item->setToolTip(SigningKeyText(key, problem) + "\n" +
+                           SigningKeyFingerprint(key));
+      if (problem != MailKeyProblem::kNONE) {
+        key_item->setIcon(style()->standardIcon(QStyle::SP_MessageBoxWarning));
+      }
+    }
+    address_list_->setItem(at, 0, address_item);
+    address_list_->setItem(at, 1, name_item);
+    address_list_->setItem(at, 2, key_item);
+  };
+
+  // Row 0, the account's own address, under the account's display name. With
+  // no key chosen, signing takes the address's own key when it has one.
+  add_row(
+      address_.isEmpty() ? tr("No address yet") : tr("%1 (main)").arg(address_),
+      display_name_edit_->text().trimmed(), signing_key_fpr_,
+      tr("Its own key"));
+  for (const auto& alias : aliases_) {
+    add_row(alias.address, alias.display_name, alias.default_key_fpr,
+            tr("The account's key"));
+  }
+  address_list_->resizeRowsToContents();
+
+  if (row >= 0 && row < address_list_->rowCount()) {
+    address_list_->selectRow(row);
+  }
+  address_more_->setEnabled(address_list_->currentRow() >= 0);
+}
+
+void EMailAccountSettingsPage::manage_addresses() {
+  if (selected_index() < 0 || address_list_ != nullptr) return;
+
+  // Shaped like the Host's key picker: a title, a muted sentence, the table,
+  // and the buttons.
+  QDialog dialog(this);
+  dialog.setModal(true);
+  dialog.setWindowTitle(tr("Addresses"));
+  dialog.setMinimumSize(480, 320);
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->setContentsMargins(10, 10, 10, 10);
+  layout->setSpacing(8);
+  // Names come from the user and from keys: never rich text.
+  auto* title = new QLabel(
+      tr("Addresses of %1").arg(label_for(accounts_.at(selected_index()))),
+      &dialog);
+  title->setTextFormat(Qt::PlainText);
+  EMailMakeTitle(title);
+  auto* intro = new QLabel(
+      tr("The addresses this account sends as, its own first. The From field "
+         "of a message offers them all, each signing with the key shown. "
+         "Double-click an address to edit it."),
+      &dialog);
+  intro->setWordWrap(true);
+  EMailMakeMuted(intro);
+  layout->addWidget(title);
+  layout->addWidget(intro);
+
+  // A table: every row says the same three things, and columns let them be
+  // compared down the page. Cells too narrow for their text end in an
+  // ellipsis; the tooltip has all of it.
+  address_list_ = new QTableWidget(0, 3, &dialog);
+  address_list_->setHorizontalHeaderLabels(
+      {tr("Address"), tr("Name"), tr("Signs with")});
+  address_list_->verticalHeader()->hide();
+  address_list_->setSelectionBehavior(QAbstractItemView::SelectRows);
+  address_list_->setSelectionMode(QAbstractItemView::SingleSelection);
+  address_list_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  address_list_->setShowGrid(false);
+  address_list_->setWordWrap(false);
+  address_list_->setAlternatingRowColors(true);
+  address_list_->setTextElideMode(Qt::ElideMiddle);
+  auto* header = address_list_->horizontalHeader();
+  header->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+  header->setHighlightSections(false);
+  header->setSectionResizeMode(QHeaderView::Stretch);
+  address_list_->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(address_list_, &QWidget::customContextMenuRequested, &dialog,
+          [this](const QPoint& pos) {
+            auto* item = address_list_->itemAt(pos);
+            if (item == nullptr) return;
+            address_list_->selectRow(item->row());
+            show_address_menu(address_list_->viewport()->mapToGlobal(pos));
+          });
+  connect(address_list_, &QTableWidget::cellDoubleClicked, &dialog,
+          [this](int row, int) { edit_address(row); });
+  layout->addWidget(address_list_, 1);
+
+  // One Add button and an overflow menu, as on the account list.
+  auto* address_add = new QPushButton(tr("Add Address..."), &dialog);
+  connect(address_add, &QPushButton::clicked, &dialog,
+          [this]() { edit_address(-1); });
+  // An overflow glyph, so only as wide as one.
+  address_more_ = new QPushButton(u"\u22EF"_s, &dialog);
+  address_more_->setToolTip(tr("More actions for the selected address"));
+  address_more_->setFixedWidth(address_more_->sizeHint().height() * 3 / 2);
+  connect(address_more_, &QPushButton::clicked, &dialog, [this]() {
+    show_address_menu(
+        address_more_->mapToGlobal(QPoint(0, address_more_->height())));
+  });
+  connect(address_list_, &QTableWidget::currentCellChanged, &dialog,
+          [this](int row) { address_more_->setEnabled(row >= 0); });
+  auto* buttons = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  auto* bottom = new QHBoxLayout;
+  bottom->addWidget(address_add);
+  bottom->addWidget(address_more_);
+  bottom->addStretch(1);
+  bottom->addWidget(buttons);
+  layout->addLayout(bottom);
+
+  // Staged like the rest of the page on OK, and dropped on Cancel.
+  const auto address = address_;
+  const auto aliases = aliases_;
+  const auto key = signing_key_fpr_;
+  refresh_addresses();
+  address_list_->selectRow(0);
+  dialog.resize(640, 400);
+
+  const bool accepted = dialog.exec() == QDialog::Accepted;
+  address_list_ = nullptr;
+  address_more_ = nullptr;
+  if (!accepted) {
+    address_ = address;
+    aliases_ = aliases;
+    signing_key_fpr_ = key;
+    refresh_addresses();
+    return;
+  }
+  refresh_addresses();
+  if (address_ != address || aliases_ != aliases || signing_key_fpr_ != key) {
+    slot_field_edited();
+  }
+}
+
+void EMailAccountSettingsPage::refresh_own_address_name() {
+  // Typed a key at a time: only the one cell follows, without looking the
+  // keys up again.
+  if (address_list_ == nullptr) return;
+  auto* item = address_list_->item(0, 1);
+  if (item == nullptr) return;
+  const auto name = display_name_edit_->text().trimmed();
+  if (item->text() == name) return;
+  item->setText(name);
+  item->setToolTip(name);
+}
+
+void EMailAccountSettingsPage::show_address_menu(const QPoint& global_pos) {
+  const auto row = address_list_->currentRow();
+  if (row < 0 || row > aliases_.size()) return;
+
+  // Row 0 is the account's own address and key; row n is alias n - 1. The
+  // key choice is found again by address when it comes back: the list may
+  // have changed while the picker was open.
+  const bool own = row == 0;
+  const auto address = own ? address_ : aliases_.at(row - 1).address;
+  const auto current =
+      own ? signing_key_fpr_ : aliases_.at(row - 1).default_key_fpr;
+  const auto set_key = [this, own, address](const QString& key) {
+    if (own) {
+      signing_key_fpr_ = key;
+    } else {
+      auto it = std::find_if(
+          aliases_.begin(), aliases_.end(), [&address](const MailAlias& alias) {
+            return alias.address.compare(address, Qt::CaseInsensitive) == 0;
+          });
+      if (it == aliases_.end()) return;
+      it->default_key_fpr = key;
+    }
+    refresh_addresses();
+  };
+
+  QMenu menu(address_list_);
+  menu.addAction(tr("Edit..."), this, [this, row]() { edit_address(row); });
+  menu.addAction(tr("Signing Key..."), this, [this, current, set_key]() {
+    pick_signing_key(current, set_key);
+  });
+  auto* clear = menu.addAction(tr("Clear Signing Key"), this,
+                               [set_key]() { set_key({}); });
+  clear->setEnabled(!current.isEmpty());
+  // The account's own address is edited, never removed: an account sends as
+  // at least that.
+  if (!own) {
+    menu.addSeparator();
+    menu.addAction(tr("Remove"), this, [this, row]() {
+      aliases_.removeAt(row - 1);
+      refresh_addresses();
+    });
+  }
+  menu.exec(global_pos);
+}
+
+auto EMailAccountSettingsPage::address_problem(const QString& address,
+                                               int row) const -> QString {
+  const auto wanted = address.trimmed().toLower();
+  if (!MailIsPlausibleAddress(wanted) || AddressOfUid(wanted) != wanted) {
+    return tr("Enter an address such as name@example.org.");
+  }
+  if (row != 0 && address_.trimmed().toLower() == wanted) {
+    return tr("This is the account's own address.");
+  }
+  for (int i = 0; i < aliases_.size(); ++i) {
+    if (i + 1 != row && aliases_.at(i).address.toLower() == wanted) {
+      return tr("This account already sends as this address.");
+    }
+  }
+  const auto index = selected_index();
+  for (int i = 0; i < accounts_.size(); ++i) {
+    if (i == index) continue;
+    if (accounts_.at(i).OwnsAddress(wanted)) {
+      return tr("The account %1 already sends as this address.")
+          .arg(label_for(accounts_.at(i)));
+    }
+  }
+  return {};
+}
+
+void EMailAccountSettingsPage::edit_address(int row) {
+  const bool own = row == 0;
+  const bool adding = !own && (row < 1 || row > aliases_.size());
+  MailAlias alias;
+  if (own) {
+    alias.address = address_;
+  } else if (!adding) {
+    alias = aliases_.at(row - 1);
+  }
+
+  // Shaped like the folder name dialog: a title, a sentence, the fields, the
+  // reason it cannot be accepted yet, then the buttons.
+  QDialog dialog(address_list_->window());
+  dialog.setModal(true);
+  dialog.setWindowTitle(adding ? tr("Add Address") : tr("Edit Address"));
+  dialog.resize(460, 220);
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->setContentsMargins(18, 18, 18, 18);
+  layout->setSpacing(12);
+
+  QString heading = tr("Edit this address");
+  QString detail = tr("A name left empty is the account's display name.");
+  if (adding) {
+    heading = tr("Add an address");
+    detail =
+        tr("Another address this account sends as. The From field of a "
+           "message offers it.");
+  } else if (own) {
+    heading = tr("Change the account's address");
+    detail =
+        tr("The address this account sends as first. It goes by the "
+           "account's display name.");
+  }
+  auto* title = new QLabel(heading, &dialog);
+  EMailMakeTitle(title);
+  auto* description = new QLabel(detail, &dialog);
+  description->setWordWrap(true);
+  EMailMakeMuted(description);
+  layout->addWidget(title);
+  layout->addWidget(description);
+
+  auto* form = new QFormLayout;
+  form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  auto* address = new QLineEdit(alias.address, &dialog);
+  address->setClearButtonEnabled(true);
+  address->setPlaceholderText(u"name@example.org"_s);
+  form->addRow(tr("Email address:"), address);
+  // The account's own address goes by the account's display name, which has
+  // a field of its own on the page.
+  auto* name = new QLineEdit(alias.display_name, &dialog);
+  name->setClearButtonEnabled(true);
+  name->setPlaceholderText(tr("The account's display name"));
+  if (own) {
+    name->hide();
+  } else {
+    form->addRow(tr("Display name:"), name);
+  }
+  layout->addLayout(form);
+  // Plain text: it may name another account as "Name <address>". Room for
+  // two lines, so a wrapping message does not make the dialog jump.
+  auto* problem = new QLabel(&dialog);
+  problem->setTextFormat(Qt::PlainText);
+  problem->setWordWrap(true);
+  problem->setMinimumHeight(problem->fontMetrics().lineSpacing() * 2);
+  gf::ui::SetLabelColor(problem, gf::ui::WarningColor(problem));
+  problem->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  layout->addWidget(problem);
+  layout->addStretch();
+  auto* buttons = new QDialogButtonBox(
+      QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  buttons->button(QDialogButtonBox::Ok)
+      ->setText(adding ? tr("Add") : tr("Save"));
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  address->setFocus();
+
+  const auto check = [&]() {
+    const auto text = address->text().trimmed();
+    const auto why = text.isEmpty() ? QString() : address_problem(text, row);
+    // Emptied rather than hidden, so its room stays.
+    problem->setText(why);
+    buttons->button(QDialogButtonBox::Ok)
+        ->setEnabled(!text.isEmpty() && why.isEmpty());
+  };
+  connect(address, &QLineEdit::textChanged, &dialog, check);
+  check();
+
+  if (dialog.exec() != QDialog::Accepted) return;
+
+  if (own) {
+    address_ = address->text().trimmed();
+  } else {
+    alias.address = address->text().trimmed();
+    alias.display_name = name->text().trimmed();
+    if (adding) {
+      aliases_.append(alias);
+      row = static_cast<int>(aliases_.size());
+    } else {
+      aliases_[row - 1] = alias;
+    }
+  }
+  refresh_addresses();
+  address_list_->selectRow(row);
 }
