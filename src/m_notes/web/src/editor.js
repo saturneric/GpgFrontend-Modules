@@ -174,6 +174,15 @@ function handle(msg) {
     case "image.rejected":
       pending.delete(msg.token);
       break;
+    case "type":
+      // Plain text at the end of the note, as if typed there: how the battle
+      // test writes on every web view, since only Qt's takes synthetic keys.
+      if (!editor || typeof msg.text !== "string") return;
+      editor.chain().focus("end").command(({ tr }) => {
+        tr.insertText(msg.text);
+        return true;
+      }).run();
+      break;
     case "find.open":
       if (editor) openFind();
       break;

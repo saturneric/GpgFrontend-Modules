@@ -28,6 +28,8 @@ const sorted = (set) => [...set].sort();
 
 // What the Host's web editor says by itself, not the page.
 const kHostMessages = new Set(["engine.crashed", "engine.failed"]);
+// What the battle test sends the page through the Host, not the module.
+const kTestMessages = new Set(["type"]);
 
 test("every message the page sends, the module handles", () => {
   const sent = matches(all, /post\(\{\s*type: "([a-z.]+)"/g);
@@ -47,7 +49,7 @@ test("every message the module sends, the page handles", () => {
   ]);
   const handled = matches(page["editor.js"], /case "([a-z.]+)":/g);
   assert.ok(sent.size >= 6);
-  assert.deepEqual(sorted(sent), sorted(handled));
+  assert.deepEqual(sorted(new Set([...sent, ...kTestMessages])), sorted(handled));
 });
 
 test("bridge.js describes every message", () => {

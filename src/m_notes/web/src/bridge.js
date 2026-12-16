@@ -16,6 +16,8 @@
 //                                                       markdown, assets, pending}
 //   {type:"image.ready", token, path} | {type:"image.rejected", token, reason}
 //   {type:"find.open"} | {type:"wipe"}
+// From the battle test, through the Host, never the module:
+//   {type:"type", text}                             text typed at the end of the note
 // Protocol (page -> module):
 //   {type:"ready"} {type:"dirty", gen} {type:"image.add", token, mime, data}
 //   {type:"link.open", url} {type:"notice", text}

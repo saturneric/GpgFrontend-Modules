@@ -159,6 +159,16 @@ test("find counts matches and says when there are none", () => {
   assert.ok($("find").classList.contains("empty"));
 });
 
+test("type adds plain text at the end, as an edit", () => {
+  load("first\n\nlast");
+  const dirty = sent.filter((m) => m.type === "dirty").length;
+  deliver({ type: "type", text: " <b>end</b>" });
+  assert.equal(get(), "first\n\nlast &lt;b&gt;end&lt;/b&gt;");
+  assert.equal(sent.filter((m) => m.type === "dirty").length, dirty + 1);
+  deliver({ type: "type", text: 5 });
+  assert.equal(sent.filter((m) => m.type === "dirty").length, dirty + 1);
+});
+
 test("wipe empties the page and disables the tools", () => {
   deliver({ type: "wipe" });
   assert.equal($("editor").textContent, "");
