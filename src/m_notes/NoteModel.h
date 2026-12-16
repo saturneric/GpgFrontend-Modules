@@ -84,6 +84,11 @@ struct Note {
   void MergeApp(const QJsonObject& fields);
 };
 
+/// The names in @p referenced that @p note does not carry, each once: a
+/// page shows a broken image for them, and the note saves without them.
+auto MissingAssets(const Note& note, const QStringList& referenced)
+    -> QStringList;
+
 /// Read a pack's entries. nullopt with @p why on anything refused.
 auto ReadPack(const QList<PackEntry>& entries, const Budgets& budgets,
               QString* why) -> std::optional<Note>;
@@ -100,6 +105,14 @@ auto WritePack(const Note& note, const QString& bundle_name,
 /// Whether @p entries stay inside @p budgets; why not, when they do not.
 auto CheckBudgets(const QList<PackEntry>& entries, const Budgets& budgets)
     -> std::optional<QString>;
+
+/// The ends of a note's file name: encrypted, and saved without encryption.
+inline constexpr auto kNoteSuffix = ".textpack.gpg";
+inline constexpr auto kPlainNoteSuffix = ".textpack";
+
+/// @p name without the run of note suffixes it ends in, in any case; never
+/// a name made empty by it.
+auto StripNoteSuffix(const QString& name) -> QString;
 
 /// A file name safe as a bundle folder: no separators, never empty.
 auto BundleNameFor(const QString& title) -> QString;
@@ -125,7 +138,13 @@ struct RecoveryRecord {
 /// @p record as text, without the assets in @p drop.
 auto RecoveryToJson(const RecoveryRecord& record, const QStringList& drop)
     -> QByteArray;
-/// The record RecoveryToJson() wrote; nullopt for anything else.
+/// Whether @p name may name an entry inside a pack: relative, "/" between
+/// non-empty parts, none of them "." or "..", no backslash or control
+/// character.
+auto IsSafeEntryName(const QString& name) -> bool;
+
+/// The record RecoveryToJson() wrote, in a version this reads, with names
+/// that are safe; nullopt for anything else.
 auto RecoveryFromJson(const QByteArray& bytes) -> std::optional<RecoveryRecord>;
 
 }  // namespace gf::notes

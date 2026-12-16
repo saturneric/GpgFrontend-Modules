@@ -134,6 +134,11 @@ auto ReadPack(const QList<PackEntry>& entries, const Budgets& budgets,
   if (note.body_name != u"text.markdown"_s && note.body_name != u"text.md"_s) {
     return fail(u"the body is not Markdown"_s);
   }
+  // TextBundle's text is UTF-8. Anything else would come back from the
+  // editor with its bytes replaced: refused, never silently rewritten.
+  if (!QUtf8StringView(note.markdown).isValidUtf8()) {
+    return fail(u"the text is not UTF-8"_s);
+  }
   return note;
 }
 
@@ -198,25 +203,37 @@ auto BundleNameFor(const QString& title) -> QString {
   static const QRegularExpression kUnsafe(u"[\\\\/:*?\"<>|\\x00-\\x1f]"_s);
   auto name = title;
   name.replace(kUnsafe, u"_"_s);
-  name = name.trimmed();
-  if (name.endsWith(u".textpack.gpg"_s)) name.chop(13);
-  if (name.endsWith(u".textpack"_s)) name.chop(9);
+  name = StripNoteSuffix(name.trimmed());
   while (name.startsWith(u'.')) name.remove(0, 1);
   return name.isEmpty() ? u"Note"_s : name.left(100);
 }
 
-auto WithNoteSuffix(const QString& path, const QString& suffix) -> QString {
-  auto result = path;
+auto MissingAssets(const Note& note, const QStringList& referenced)
+    -> QStringList {
+  QStringList missing;
+  for (const auto& a : referenced) {
+    if (!note.assets.contains(a) && !missing.contains(a)) missing << a;
+  }
+  return missing;
+}
+
+auto StripNoteSuffix(const QString& name) -> QString {
+  auto result = name;
   for (bool chopped = true; chopped;) {
     chopped = false;
-    for (const auto& s : {u".textpack.gpg"_s, u".textpack"_s}) {
+    for (const auto* suffix : {kNoteSuffix, kPlainNoteSuffix}) {
+      const auto s = QString::fromLatin1(suffix);
       if (result.size() > s.size() && result.endsWith(s, Qt::CaseInsensitive)) {
         result.chop(s.size());
         chopped = true;
       }
     }
   }
-  return result + suffix;
+  return result;
+}
+
+auto WithNoteSuffix(const QString& path, const QString& suffix) -> QString {
+  return StripNoteSuffix(path) + suffix;
 }
 
 auto FrontMatterLength(const QByteArray& markdown) -> qsizetype {
@@ -274,29 +291,60 @@ auto RecoveryToJson(const RecoveryRecord& record, const QStringList& drop)
       .toJson(QJsonDocument::Compact);
 }
 
+auto IsSafeEntryName(const QString& name) -> bool {
+  if (name.isEmpty() || name.startsWith(u'/') || name.contains(u'\\')) {
+    return false;
+  }
+  for (const auto c : name) {
+    if (c.unicode() < 0x20 || c.unicode() == 0x7f) return false;
+  }
+  for (const auto& part : name.split(u'/')) {
+    if (part.isEmpty() || part == u"."_s || part == u".."_s) return false;
+  }
+  return true;
+}
+
 auto RecoveryFromJson(const QByteArray& bytes)
     -> std::optional<RecoveryRecord> {
   const auto json = QJsonDocument::fromJson(bytes).object();
-  if (json.value(u"format"_s).toString() != QLatin1String(kRecoveryFormat)) {
+  if (json.value(u"format"_s).toString() != QLatin1String(kRecoveryFormat) ||
+      json.value(u"version"_s).toInt() != 1) {
     return std::nullopt;
   }
   RecoveryRecord record;
   auto& note = record.note;
+  // A root is a folder name and a slash, as ReadPack() leaves it.
   note.root = json.value(u"root"_s).toString();
+  if (!note.root.isEmpty() &&
+      (!note.root.endsWith(u'/') || !IsSafeEntryName(note.root.chopped(1)))) {
+    return std::nullopt;
+  }
   note.body_name = json.value(u"body_name"_s).toString(note.body_name);
+  if (note.body_name != u"text.markdown"_s && note.body_name != u"text.md"_s) {
+    return std::nullopt;
+  }
   note.markdown = json.value(u"markdown"_s).toString().toUtf8();
   note.info = json.value(u"info"_s).toObject();
   const auto assets = json.value(u"assets"_s).toObject();
   for (auto it = assets.begin(); it != assets.end(); ++it) {
+    if (!it.key().startsWith(u"assets/"_s) || !IsSafeEntryName(it.key())) {
+      return std::nullopt;
+    }
     note.assets.insert(
         it.key(), QByteArray::fromBase64(it.value().toString().toLatin1()));
   }
   for (const auto& v : json.value(u"preserved"_s).toArray()) {
     const auto o = v.toObject();
+    const auto path = o.value(u"path"_s).toString();
+    const bool directory = o.value(u"directory"_s).toBool();
+    // A folder's name may end in its slash.
+    if (!IsSafeEntryName(directory && path.endsWith(u'/') ? path.chopped(1)
+                                                          : path)) {
+      return std::nullopt;
+    }
     note.preserved.append(
-        {o.value(u"path"_s).toString(),
-         QByteArray::fromBase64(o.value(u"data"_s).toString().toLatin1()),
-         o.value(u"directory"_s).toBool()});
+        {path, QByteArray::fromBase64(o.value(u"data"_s).toString().toLatin1()),
+         directory});
   }
   record.path = json.value(u"path"_s).toString();
   record.plain = json.value(u"plain"_s).toBool();

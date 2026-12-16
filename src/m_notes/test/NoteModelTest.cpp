@@ -197,6 +197,15 @@ TEST(NoteModelTest, NoteSuffixIsAppliedOnce) {
   EXPECT_EQ(WithNoteSuffix(u"/d/a.gpg"_s, enc), u"/d/a.gpg.textpack.gpg"_s);
 }
 
+TEST(NoteModelTest, ANoteNameLosesItsSuffixesOnly) {
+  EXPECT_EQ(StripNoteSuffix(u"Diary.textpack.gpg"_s), u"Diary"_s);
+  EXPECT_EQ(StripNoteSuffix(u"Diary.TEXTPACK"_s), u"Diary"_s);
+  EXPECT_EQ(StripNoteSuffix(u"Diary.textpack.gpg.textpack.gpg"_s), u"Diary"_s);
+  EXPECT_EQ(StripNoteSuffix(u"Diary.gpg"_s), u"Diary.gpg"_s);
+  EXPECT_EQ(StripNoteSuffix(u".textpack"_s), u".textpack"_s) << "never empty";
+  EXPECT_EQ(BundleNameFor(u"Plan.TextPack.gpg"_s), u"Plan"_s);
+}
+
 TEST(NoteModelTest, TheRecoveryRecordComesBackWhole) {
   RecoveryRecord r;
   r.note.root = u"N.textbundle/"_s;
@@ -248,4 +257,63 @@ TEST(NoteModelTest, FrontMatterMayHoldWhatYamlDoes) {
       "---\r\ntitle: \"A: B\"\r\ntags:\r\n  - one\r\n- two\r\n# note\r\n\r\n"
       "'quoted key': 1\r\nempty:\r\n...\r\n");
   EXPECT_EQ(FrontMatterLength(front + "body"), front.size());
+}
+
+TEST(NoteModelTest, MissingImagesAreNamedOnce) {
+  Note note;
+  note.assets.insert(u"assets/a.png"_s, "png");
+  EXPECT_TRUE(MissingAssets(note, {u"assets/a.png"_s}).isEmpty());
+  // Another case is another name, as in the ZIP.
+  EXPECT_EQ(MissingAssets(note, {u"assets/A.PNG"_s, u"assets/gone.png"_s,
+                                 u"assets/gone.png"_s, u"assets/a.png"_s}),
+            (QStringList{u"assets/A.PNG"_s, u"assets/gone.png"_s}));
+}
+
+TEST(NoteModelTest, TextThatIsNotUtf8IsRefused) {
+  QString why;
+  // Latin-1 "Grüße": saving it through the editor would replace the bytes.
+  EXPECT_FALSE(Read({{u"info.json"_s, Info(), false},
+                     {u"text.md"_s,
+                      "Gr\xfc\xdf"
+                      "e",
+                      false}},
+                    &why)
+                   .has_value());
+  EXPECT_EQ(why, u"the text is not UTF-8"_s);
+  EXPECT_TRUE(Read({{u"info.json"_s, Info(), false},
+                    {u"text.md"_s,
+                     "Gr\xc3\xbc\xc3\x9f"
+                     "e",
+                     false}})
+                  .has_value());
+}
+
+TEST(NoteModelTest, ARecoveryRecordWithUnsafeNamesIsRefused) {
+  RecoveryRecord r;
+  r.note.markdown = "x";
+  r.note.assets.insert(u"assets/a.png"_s, "png");
+  const auto good = QJsonDocument::fromJson(RecoveryToJson(r, {})).object();
+  ASSERT_TRUE(RecoveryFromJson(QJsonDocument(good).toJson()).has_value());
+
+  auto with = [&good](const QString& key, const QJsonValue& value) {
+    auto o = good;
+    o.insert(key, value);
+    return RecoveryFromJson(QJsonDocument(o).toJson());
+  };
+  EXPECT_FALSE(with(u"version"_s, 2).has_value()) << "a later format";
+  EXPECT_FALSE(with(u"body_name"_s, u"../text.md"_s).has_value());
+  EXPECT_FALSE(with(u"root"_s, u"../up/"_s).has_value());
+  EXPECT_FALSE(with(u"root"_s, u"no-slash"_s).has_value());
+  EXPECT_FALSE(with(u"assets"_s, QJsonObject{{u"assets/../../x.png"_s, u""_s}})
+                   .has_value());
+  EXPECT_FALSE(with(u"assets"_s, QJsonObject{{u"elsewhere/x.png"_s, u""_s}})
+                   .has_value());
+  EXPECT_FALSE(with(u"preserved"_s,
+                    QJsonArray{QJsonObject{{u"path"_s, u"/etc/passwd"_s}}})
+                   .has_value());
+
+  EXPECT_TRUE(IsSafeEntryName(u"assets/a b.png"_s));
+  for (const auto* bad : {"", "/a", "a//b", "a/./b", "a/..", "a\\b", "a\tb"}) {
+    EXPECT_FALSE(IsSafeEntryName(QString::fromLatin1(bad))) << bad;
+  }
 }

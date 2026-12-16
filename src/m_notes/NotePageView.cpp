@@ -92,12 +92,20 @@ constexpr int kSnapshotRetries = 20;
 constexpr int kSnapshotRetryMs = 250;
 /// How long closing waits for work still in flight.
 constexpr qint64 kWaitLimitMs = 60 * 1000;
-constexpr auto kSuffix = ".textpack.gpg";
-constexpr auto kPlainSuffix = ".textpack";  ///< a note saved without encryption
+
+/// Whom the keys checked in the Key ToolBox make a note's readers: those
+/// keys, or, with none checked, a passphrase.
+auto ReadersChecked(const gf::cmd::host::KeysChecked::Result& checked)
+    -> ProtectionConfig {
+  QStringList fingerprints;
+  for (const auto& k : checked.keys) fingerprints << k.fingerprint;
+  return ProtectionConfig::ForCheckedKeys(fingerprints);
+}
 
 /// A note file saved without encryption: "x.textpack", not "x.textpack.gpg".
 auto IsPlainPath(const QString& path) -> bool {
-  return path.endsWith(QString::fromLatin1(kPlainSuffix), Qt::CaseInsensitive);
+  return path.endsWith(QString::fromLatin1(kPlainNoteSuffix),
+                       Qt::CaseInsensitive);
 }
 
 auto Now() -> qint64 { return QDateTime::currentMSecsSinceEpoch(); }
@@ -194,13 +202,7 @@ namespace {
 
 /// The note's name, as a person would say it: no ".textpack.gpg".
 auto DisplayName(const QString& path) -> QString {
-  auto name = QFileInfo(path).fileName();
-  for (const auto* suffix : {kSuffix, kPlainSuffix}) {
-    if (name.endsWith(QString::fromLatin1(suffix), Qt::CaseInsensitive)) {
-      name.chop(static_cast<int>(qstrlen(suffix)));
-    }
-  }
-  return name;
+  return StripNoteSuffix(QFileInfo(path).fileName());
 }
 
 /// "1D70 14AD 87F5 A975", easier to compare by eye than one run. A
@@ -577,6 +579,11 @@ void NotePageView::refresh_strip() {
     }
   }
   if (!content_note_.isEmpty()) hint += u"\n\n"_s + content_note_;
+  // Said once: not again when the notice showing now is this.
+  if (!missing_note_.isEmpty() &&
+      (notice_.isEmpty() || notice_detail_ != missing_note_)) {
+    hint += u"\n\n"_s + missing_note_;
+  }
 
   status_button_->SetFullText(text);
   // As rich text, which Qt wraps; a plain one runs off the screen.
@@ -713,6 +720,7 @@ void NotePageView::post_ui() {
 auto NotePageView::OpenPath(const QString& path) -> bool {
   QByteArray bytes;
   if (!read_file(path, &bytes)) return false;
+  disk_stamp_ = StampOf(path);
   if (IsPlainPath(path)) {
     // Saved without encryption: nothing to unlock, it opens as it is.
     path_ = path;
@@ -1064,11 +1072,25 @@ void NotePageView::on_image(const QJsonObject& msg) {
                 token, GTrC::tr("The image was not added: %1").arg(why));
             return;
           }
-          // Registered before the page is told, so it never shows a hole.
+          // Served before the page is told, so it never shows a hole; and
+          // not kept when it cannot be: the editor's images (deleted ones
+          // too, for undo) have a total it will not go past.
+          const auto served = self->editor_.PutResource(
+              stored->path, stored->mime, stored->data);
+          if (served != gf::ui::WebEditorStatus::kOK) {
+            self->reject_image(
+                token,
+                served == gf::ui::WebEditorStatus::kTOO_LARGE
+                    ? GTrC::tr("The image was not added: the note's images "
+                               "would take more than the editor holds. Remove "
+                               "some, or save, close and open the note again.")
+                    : GTrC::tr("The image was not added: the editor could not "
+                               "take it."));
+            return;
+          }
           self->note_.assets.insert(stored->path, stored->data);
           if (!self->managed_.contains(stored->path))
             self->managed_ << stored->path;
-          self->editor_.PutResource(stored->path, stored->mime, stored->data);
           self->post_json({{u"type"_s, u"image.ready"_s},
                            {u"token"_s, token},
                            {u"path"_s, stored->path}});
@@ -1103,9 +1125,7 @@ void NotePageView::encrypt() {
         }
         // The keys checked right now, in the database the ToolBox shows; or,
         // with none checked, a passphrase, which the Host asks for.
-        QStringList fingerprints;
-        for (const auto& k : r.value.keys) fingerprints << k.fingerprint;
-        const auto readers = ProtectionConfig::ForCheckedKeys(fingerprints);
+        const auto readers = ReadersChecked(r.value);
         if (!readers.passphrase) {
           v->channel_ = static_cast<int>(r.value.channel);
           const auto facts = DescribeKeys(v->channel_, readers.recipients);
@@ -1155,7 +1175,7 @@ void NotePageView::encrypt() {
               const auto file = dir + u"/"_s +
                                 QDateTime::currentDateTimeUtc().toString(
                                     u"yyyyMMdd-HHmmsszzz"_s) +
-                                QString::fromLatin1(kSuffix);
+                                QString::fromLatin1(kNoteSuffix);
               w->persistence_.Revise(*s, file);
               // A Save asked meanwhile writes this one.
               if (!w->pending_save_.isEmpty()) {
@@ -1225,7 +1245,8 @@ auto NotePageView::CryptoOperationTip(uint32_t op) const
 auto NotePageView::SaveAllowed() const -> bool { return holds_note(); }
 
 auto NotePageView::choose_destination(bool save_as, bool encrypted) -> QString {
-  const auto suffix = QString::fromLatin1(encrypted ? kSuffix : kPlainSuffix);
+  const auto suffix =
+      QString::fromLatin1(encrypted ? kNoteSuffix : kPlainNoteSuffix);
   auto destination = path_;
   // An encrypted save never lands on the plain file, nor the other way round.
   const bool fits = encrypted
@@ -1244,20 +1265,44 @@ auto NotePageView::choose_destination(bool save_as, bool encrypted) -> QString {
 #else
     const auto name = BundleNameFor(QFileInfo(path_).fileName()) + suffix;
 #endif
-    const auto offered = path_.isEmpty()
-                             ? QDir(dir).filePath(name)
-                             : QFileInfo(path_).dir().filePath(name);
-    destination = QFileDialog::getSaveFileName(
-        this,
-        encrypted ? GTrC::tr("Save Encrypted Note")
-                  : GTrC::tr("Save Note (Not Encrypted)"),
-        offered,
-        encrypted ? GTrC::tr("Encrypted Note (*.textpack.gpg)")
-                  : GTrC::tr("TextPack (*.textpack)"));
-    if (destination.isEmpty()) return {};
-    destination = WithNoteSuffix(destination, suffix);
+    auto offered = path_.isEmpty() ? QDir(dir).filePath(name)
+                                   : QFileInfo(path_).dir().filePath(name);
+    for (;;) {
+      const auto chosen = QFileDialog::getSaveFileName(
+          this,
+          encrypted ? GTrC::tr("Save Encrypted Note")
+                    : GTrC::tr("Save Note (Not Encrypted)"),
+          offered,
+          encrypted ? GTrC::tr("Encrypted Note (*.textpack.gpg)")
+                    : GTrC::tr("TextPack (*.textpack)"));
+      if (chosen.isEmpty()) return {};
+      destination = WithNoteSuffix(chosen, suffix);
+      // The dialog asked about replacing the name typed, not this one.
+      if (!SuffixLandsOnExistingFile(chosen, destination) ||
+          QMessageBox::warning(this, GTrC::tr("Replace Note?"),
+                               GTrC::tr("%1 already exists.\n\nReplace it?")
+                                   .arg(QDir::toNativeSeparators(destination)),
+                               QMessageBox::Yes | QMessageBox::No,
+                               QMessageBox::No) == QMessageBox::Yes) {
+        break;
+      }
+      offered = destination;
+    }
   }
   return destination;
+}
+
+auto NotePageView::may_replace(const QString& destination) -> bool {
+  if (destination != path_ || !ChangedOnDisk(disk_stamp_, StampOf(path_))) {
+    return true;
+  }
+  return QMessageBox::warning(
+             this, GTrC::tr("Note Changed on Disk"),
+             GTrC::tr("%1 was changed by another program after this note "
+                      "was opened or saved.\n\nReplace it with this note?")
+                 .arg(QDir::toNativeSeparators(destination)),
+             QMessageBox::Yes | QMessageBox::Cancel,
+             QMessageBox::Cancel) == QMessageBox::Yes;
 }
 
 void NotePageView::restore_checked_keys() {
@@ -1283,9 +1328,7 @@ void NotePageView::refresh_checked_keys() {
         if (self.isNull()) return;
         self->checked_asked_ = false;
         if (!r.Ok()) return;
-        QStringList fingerprints;
-        for (const auto& k : r.value.keys) fingerprints << k.fingerprint;
-        const auto now = ProtectionConfig::ForCheckedKeys(fingerprints);
+        const auto now = ReadersChecked(r.value);
         if (self->checked_ == now) return;
         self->checked_ = now;
         if (self->state_ == State::kOPEN) self->refresh_strip();
@@ -1328,7 +1371,7 @@ void NotePageView::keep_only_revision(const QString& current) {
   // The new snapshot is in place before the one it replaces goes.
   for (const auto& f :
        QDir(revision_dir_)
-           .entryInfoList({u"*"_s + QString::fromLatin1(kSuffix)},
+           .entryInfoList({u"*"_s + QString::fromLatin1(kNoteSuffix)},
                           QDir::Files)) {
     if (f.absoluteFilePath() != QFileInfo(current).absoluteFilePath()) {
       QFile::remove(f.absoluteFilePath());
@@ -1396,9 +1439,23 @@ auto NotePageView::build_snapshot(const QJsonObject& reply)
   QStringList referenced;
   for (const auto& v : reply.value(u"assets"_s).toArray())
     referenced << v.toString();
-  // Never a snapshot that points at an image it does not carry.
-  for (const auto& a : referenced) {
-    if (!note_.assets.contains(a)) return std::nullopt;
+  // An image the file never had (or names in another case) stays a link in
+  // the text: the note still saves, and the user hears of it once.
+  // Kept in the status menu, as a save clears notices.
+  if (const auto missing = MissingAssets(note_, referenced);
+      missing != missing_told_) {
+    missing_told_ = missing;
+    missing_note_ = missing.isEmpty()
+                        ? QString()
+                        : GTrC::tr(
+                              "This note shows images its file does not hold. "
+                              "They are kept as links in the text:\n%1")
+                              .arg(missing.join(u'\n'));
+    if (missing.isEmpty()) {
+      refresh_strip();
+    } else {
+      notice(GTrC::tr("Images missing"), true, false, missing_note_);
+    }
   }
 
   auto payload = std::make_shared<Payload>();
@@ -1552,6 +1609,7 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
       const auto previous = path_;
       path_ = job.destination;
       plain_ = job.kind == JobKind::kSAVE_PLAIN;
+      disk_stamp_ = StampOf(path_);
       NotifySaved(path_, QFileInfo(path_).fileName());
       // Edits the saved file does not have are still unsaved.
       notified_modified_ = !persistence_.IsClean();
@@ -1583,7 +1641,15 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
                      "unencrypted copy is still on disk:\n\n%1\n\nDelete it?")
                 .arg(previous),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
-        if (answer == QMessageBox::Yes) QFile::remove(previous);
+        QFile copy(previous);
+        if (answer == QMessageBox::Yes && !copy.remove()) {
+          QMessageBox::warning(
+              this, GTrC::tr("Unencrypted Copy"),
+              GTrC::tr("The unencrypted copy could not be deleted:\n\n%1"
+                       "\n\n%2\n\nDelete it yourself to keep the note "
+                       "only encrypted.")
+                  .arg(QDir::toNativeSeparators(previous), copy.errorString()));
+        }
       }
     } else {
       set_status(GTrC::tr("Not saved"), why);
@@ -1628,6 +1694,9 @@ void NotePageView::Load(const QByteArray& bytes) {
   if (!record.has_value()) return;
   path_ = record->path;
   plain_ = record->plain;
+  // What was there before the application ended is unknown: the file as it
+  // is now is the one this note replaces.
+  disk_stamp_ = StampOf(path_);
   open_note(record->note, true);
 }
 
@@ -1662,8 +1731,8 @@ auto NotePageView::CryptoOperations() const -> std::optional<uint32_t> {
 auto NotePageView::SuggestedFileName() const -> QString {
   // The format Save would write now.
   return BundleNameFor(QFileInfo(path_).fileName()) +
-         QString::fromLatin1(persistence_.Revision().exists ? kSuffix
-                                                            : kPlainSuffix);
+         QString::fromLatin1(persistence_.Revision().exists ? kNoteSuffix
+                                                            : kPlainNoteSuffix);
 }
 
 auto NotePageView::SaveRequested(bool save_as) -> bool {
@@ -1697,7 +1766,7 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
     if (box.clickedButton() != plain) return true;
   }
   const auto destination = choose_destination(save_as, encrypted);
-  if (destination.isEmpty()) return true;
+  if (destination.isEmpty() || !may_replace(destination)) return true;
   clear_notice();
   set_status(GTrC::tr("Saving..."));
   if (encrypted) {
@@ -1834,6 +1903,8 @@ void NotePageView::forget() {
   notified_modified_ = false;
   notice_.clear();
   content_note_.clear();
+  missing_note_.clear();
+  missing_told_.clear();
 }
 
 void NotePageView::WipeContent() {

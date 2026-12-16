@@ -88,6 +88,26 @@ TEST(NoteImageTest, TheSameImageGetsTheSameName) {
   EXPECT_EQ(a->path, b->path);
 }
 
+TEST(NoteImageTest, AnImageTooLargeOnceStoredIsRefused) {
+  const auto in = Encode(Image(true), "png");
+  QString why;
+  EXPECT_FALSE(PrepareImage(in, &why, 100).has_value())
+      << "its new encoding is over the budget";
+  EXPECT_TRUE(why.contains(u"once stored"_s)) << why.toStdString();
+  EXPECT_TRUE(PrepareImage(in, &why).has_value());
+}
+
+TEST(NoteImageTest, AnImageANoteCarriesIsCheckedByItsHeader) {
+  QString mime;
+  EXPECT_TRUE(IsDisplayableImage(Encode(Image(true), "png"), &mime));
+  EXPECT_EQ(mime, u"image/png"_s);
+  EXPECT_FALSE(IsDisplayableImage("not an image", &mime));
+  // 49 million pixels, said by a header a few kilobytes long.
+  QImage huge(7000, 7000, QImage::Format_Mono);
+  huge.fill(0);
+  EXPECT_FALSE(IsDisplayableImage(Encode(huge, "png"), &mime));
+}
+
 TEST(NoteImageTest, WhatIsNotAnAllowedImageIsRefused) {
   QString why;
   EXPECT_FALSE(PrepareImage("not an image", &why).has_value());

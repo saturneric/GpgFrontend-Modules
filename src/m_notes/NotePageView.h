@@ -38,6 +38,7 @@
 
 #include "NoteBridge.h"
 #include "NoteCrypto.h"
+#include "NoteFiles.h"
 #include "NoteModel.h"
 #include "NotePersistence.h"
 #include "NoteProtection.h"
@@ -177,6 +178,9 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void drop_pending_save();
   /// Where Save writes: the note's file, or one the user picks.
   auto choose_destination(bool save_as, bool encrypted) -> QString;
+  /// Whether a Save may replace @p destination: asked when another program
+  /// changed the note's file since it was read or written here.
+  auto may_replace(const QString& destination) -> bool;
   /// Check the snapshot's keys in the Key ToolBox (none, for a passphrase).
   void restore_checked_keys();
   /// Read which keys the Key ToolBox has checked now; the strip says when
@@ -228,6 +232,12 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   QString note_id_;
 
   bool plain_ = false;  ///< the file is a TextPack saved without encryption
+  /// path_ as the note last read or wrote it, to notice another program's
+  /// write before a Save replaces it.
+  FileStamp disk_stamp_;
+  /// The missing images the user was last told of, and what was said.
+  QStringList missing_told_;
+  QString missing_note_;
 
   /// The keys the Key ToolBox had checked when last asked.
   std::optional<ProtectionConfig> checked_;

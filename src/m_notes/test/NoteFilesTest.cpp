@@ -31,6 +31,13 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QThread>
+
+#ifdef Q_OS_UNIX
+#include <sys/resource.h>
+
+#include <csignal>
+#endif
 
 #include "NoteFiles.h"
 
@@ -147,4 +154,78 @@ TEST(NoteFilesTest, APlainSaveOfAnEncryptedNoteAsksFirst) {
   EXPECT_FALSE(PlainSaveDropsEncryption(u"/n/a.textpack"_s, true));
   // Opened from an encrypted file, or recovered from one: asked.
   EXPECT_TRUE(PlainSaveDropsEncryption(u"/n/a.textpack.gpg"_s, false));
+}
+
+TEST(NoteFilesTest, AFullDiskLeavesTheOldFile) {
+#ifdef Q_OS_UNIX
+  QTemporaryDir dir;
+  const auto path = dir.filePath(u"n.textpack.gpg"_s);
+  ASSERT_TRUE(
+      WriteNoteFile(path, EncryptedPackage::FromCiphertext("old"), nullptr));
+  // A file size limit fails the write part way, as a full disk does.
+  rlimit before{};
+  ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &before), 0);
+  auto* const was = std::signal(SIGXFSZ, SIG_IGN);
+  rlimit small = before;
+  small.rlim_cur = 4096;
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &small), 0);
+  QString why;
+  const bool ok = WriteNoteFile(
+      path, EncryptedPackage::FromCiphertext(QByteArray(64 * 1024, 'n')), &why);
+  setrlimit(RLIMIT_FSIZE, &before);
+  std::signal(SIGXFSZ, was);
+  EXPECT_FALSE(ok);
+  EXPECT_FALSE(why.isEmpty());
+  QByteArray back;
+  ASSERT_TRUE(ReadNoteFile(path, 1024, &back, nullptr));
+  EXPECT_EQ(back, "old");
+  EXPECT_EQ(QDir(dir.path()).entryList(QDir::Files).size(), 1)
+      << "no temporary left";
+#else
+  GTEST_SKIP() << "no file size limit to fill the disk with";
+#endif
+}
+
+TEST(NoteFilesTest, AnotherProgramsWriteIsNoticed) {
+  QTemporaryDir dir;
+  const auto path = dir.filePath(u"n.textpack.gpg"_s);
+  EXPECT_FALSE(StampOf(path).exists);
+  ASSERT_TRUE(
+      WriteNoteFile(path, EncryptedPackage::FromCiphertext("one"), nullptr));
+  const auto seen = StampOf(path);
+  EXPECT_TRUE(seen.exists);
+  EXPECT_FALSE(ChangedOnDisk(seen, StampOf(path)));
+
+  // Same size, later time.
+  QThread::msleep(20);
+  {
+    QFile f(path);
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("two");
+  }
+  EXPECT_TRUE(ChangedOnDisk(seen, StampOf(path)));
+  // Deleted meanwhile: nothing to lose.
+  QFile::remove(path);
+  EXPECT_FALSE(ChangedOnDisk(seen, StampOf(path)));
+  // A file where the note had none (never read here) is someone else's.
+  ASSERT_TRUE(
+      WriteNoteFile(path, EncryptedPackage::FromCiphertext("x"), nullptr));
+  EXPECT_TRUE(ChangedOnDisk(FileStamp{}, StampOf(path)));
+}
+
+TEST(NoteFilesTest, TheSuffixAddedOverAnExistingFileIsAskedAbout) {
+  QTemporaryDir dir;
+  const auto typed = dir.filePath(u"Diary"_s);
+  const auto destination = dir.filePath(u"Diary.textpack.gpg"_s);
+  // Nothing there yet.
+  EXPECT_FALSE(SuffixLandsOnExistingFile(typed, destination));
+  ASSERT_TRUE(WriteNoteFile(destination, EncryptedPackage::FromCiphertext("x"),
+                            nullptr));
+  EXPECT_TRUE(SuffixLandsOnExistingFile(typed, destination));
+  // The dialog already asked about the name it returned.
+  EXPECT_FALSE(SuffixLandsOnExistingFile(destination, destination));
+  // A link there counts, even one pointing nowhere.
+  const auto link = dir.filePath(u"Gone.textpack.gpg"_s);
+  ASSERT_TRUE(QFile::link(dir.filePath(u"nowhere"_s), link));
+  EXPECT_TRUE(SuffixLandsOnExistingFile(dir.filePath(u"Gone"_s), link));
 }

@@ -87,6 +87,32 @@ auto WriteNoteFile(const QString& path, const PlainTextPack& pack, QString* why)
 auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
                   QString* why) -> bool;
 
+/// What a note's file looked like when the note last read or wrote it.
+struct FileStamp {
+  bool exists = false;
+  qint64 size = 0;
+  qint64 modified = 0;  ///< ms since the epoch
+
+  auto operator==(const FileStamp& o) const -> bool {
+    return exists == o.exists && size == o.size && modified == o.modified;
+  }
+  auto operator!=(const FileStamp& o) const -> bool { return !(*this == o); }
+};
+
+/// The file at @p path as it is now; a symbolic link is not followed.
+auto StampOf(const QString& path) -> FileStamp;
+
+/// Whether another program wrote the file since the note saw it as @p seen:
+/// a Save then asks before replacing it. A file since deleted has nothing to
+/// lose.
+auto ChangedOnDisk(const FileStamp& seen, const FileStamp& now) -> bool;
+
+/// Whether the save dialog's answer @p chosen became @p destination only by
+/// the note's suffix, onto a file that exists: the dialog asked about
+/// replacing another name, so the note asks again.
+auto SuffixLandsOnExistingFile(const QString& chosen,
+                               const QString& destination) -> bool;
+
 /// Whether saving a note without encryption now would leave the encrypted
 /// file it came from (@p path, not a @p plain_file) for a plaintext copy:
 /// the user is asked first.

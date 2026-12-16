@@ -50,6 +50,7 @@ auto Sniff(const QByteArray& b) -> QByteArray {
   return {};
 }
 
+/// The image in @p bytes, checked; with no @p image, the header only.
 auto Decode(const QByteArray& bytes, QImage* image, QByteArray* format,
             QString* why) -> bool {
   auto fail = [why](const QString& w) {
@@ -73,7 +74,12 @@ auto Decode(const QByteArray& bytes, QImage* image, QByteArray* format,
   const auto size = reader.size();
   if (!size.isValid() ||
       static_cast<qint64>(size.width()) * size.height() > kMaxImagePixels) {
-    return fail(u"the image has more than 40 million pixels"_s);
+    return fail(u"the image has more than %1 million pixels"_s.arg(
+        kMaxImagePixels / (1000 * 1000)));
+  }
+  if (image == nullptr) {
+    *format = fmt;
+    return true;
   }
   if (!reader.read(image) || image->isNull()) {
     return fail(u"the image could not be read"_s);
@@ -84,7 +90,7 @@ auto Decode(const QByteArray& bytes, QImage* image, QByteArray* format,
 
 }  // namespace
 
-auto PrepareImage(const QByteArray& bytes, QString* why)
+auto PrepareImage(const QByteArray& bytes, QString* why, qint64 max_stored)
     -> std::optional<StoredImage> {
   QImage image;
   QByteArray format;
@@ -95,19 +101,31 @@ auto PrepareImage(const QByteArray& bytes, QString* why)
   const bool png =
       image.hasAlphaChannel() || format == "png" || format == "gif";
 
-  // A new image from the pixels alone: QImage keeps a file's text chunks and
+  // An image of the pixels alone: QImage keeps a file's text chunks and
   // writes them back out, so re-encoding the decoded image is not enough.
+  // It only wraps the converted pixels, which outlive it: a copy would hold
+  // the whole image twice (160 MB more at the pixel limit).
   const auto pixels = image.convertToFormat(
       image.hasAlphaChannel() ? QImage::Format_ARGB32 : QImage::Format_RGB32);
-  image = QImage(pixels.constBits(), pixels.width(), pixels.height(),
-                 pixels.bytesPerLine(), pixels.format())
-              .copy();
+  image = QImage();
+  const QImage bare(pixels.constBits(), pixels.width(), pixels.height(),
+                    pixels.bytesPerLine(), pixels.format());
   QBuffer out;
   out.open(QIODevice::WriteOnly);
   QImageWriter writer(&out, png ? "png" : "jpeg");
   if (!png) writer.setQuality(90);
-  if (!writer.write(image)) {
+  if (!writer.write(bare)) {
     if (why != nullptr) *why = u"the image could not be stored"_s;
+    return std::nullopt;
+  }
+  if (out.data().size() > max_stored) {
+    if (why != nullptr) {
+      *why =
+          u"the image would take %1 MiB once stored, more than the %2 MiB "
+          "a note's image may"_s.arg(
+              QString::number(out.data().size() / (1024.0 * 1024.0), 'f', 1),
+              QString::number(max_stored / (1024 * 1024)));
+    }
     return std::nullopt;
   }
   StoredImage stored;
@@ -123,9 +141,11 @@ auto PrepareImage(const QByteArray& bytes, QString* why)
 }
 
 auto IsDisplayableImage(const QByteArray& bytes, QString* mime) -> bool {
-  QImage image;
+  // The header only: this runs on the GUI thread for every image a note
+  // opens with (75 ms for a 12-megapixel photo decoded), and the editor's
+  // sandboxed renderer decodes what it is served itself.
   QByteArray format;
-  if (!Decode(bytes, &image, &format, nullptr)) return false;
+  if (!Decode(bytes, nullptr, &format, nullptr)) return false;
   if (mime != nullptr) *mime = u"image/"_s + QString::fromLatin1(format);
   return true;
 }

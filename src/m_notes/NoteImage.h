@@ -54,12 +54,16 @@ struct StoredImage {
   QByteArray data;
 };
 
-/// The image to store for @p bytes, or nullopt and why not.
-auto PrepareImage(const QByteArray& bytes, QString* why)
+/// The image to store for @p bytes, or nullopt and why not. Stored, it may
+/// take up to @p max_stored bytes: re-encoded pixels can take far more than
+/// the file they came in (a 9.5 MB indexed PNG becomes 25 MB), and a note
+/// with an image over its budget could not be saved.
+auto PrepareImage(const QByteArray& bytes, QString* why,
+                  qint64 max_stored = kMaxImageBytes)
     -> std::optional<StoredImage>;
 
-/// Whether @p bytes decode as an image of an allowed format, within limits:
-/// for assets a note already carries, which are kept as they are.
+/// Whether @p bytes are an image of an allowed format, within limits, by its
+/// header: for assets a note already carries, which are kept as they are.
 auto IsDisplayableImage(const QByteArray& bytes, QString* mime) -> bool;
 
 }  // namespace gf::notes

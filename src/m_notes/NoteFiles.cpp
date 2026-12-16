@@ -96,6 +96,24 @@ auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
   return true;
 }
 
+auto StampOf(const QString& path) -> FileStamp {
+  const QFileInfo info(path);
+  // A link is never written through, so it counts as the file being there.
+  if (!info.exists() && !info.isSymLink()) return {};
+  return {true, info.size(), info.lastModified().toMSecsSinceEpoch()};
+}
+
+auto ChangedOnDisk(const FileStamp& seen, const FileStamp& now) -> bool {
+  return now.exists && now != seen;
+}
+
+auto SuffixLandsOnExistingFile(const QString& chosen,
+                               const QString& destination) -> bool {
+  if (destination == chosen) return false;
+  const QFileInfo info(destination);
+  return info.exists() || info.isSymLink();
+}
+
 auto PlainSaveDropsEncryption(const QString& path, bool plain_file) -> bool {
   return !path.isEmpty() && !plain_file;
 }
