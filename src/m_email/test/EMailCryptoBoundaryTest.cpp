@@ -442,46 +442,106 @@ TEST_F(CryptoBoundaryTest, RfcNineSevenEightEightHpMarkerIsHonoured) {
 
 // --- sign / encrypt ---------------------------------------------------------
 
-TEST_F(CryptoBoundaryTest, SigningPassesTheBodyOctetsWhole) {
+namespace {
+
+/// @p body made a message as typed text is made one before an operation
+/// (MessageOfDocument: BuildPlainTextEML), and parsed for it.
+auto TextMessage(const QByteArray& body, QByteArray& eml,
+                 vmime::shared_ptr<vmime::message>& message) -> bool {
   EMailMetaData meta;
   meta.from = "alice@example.com";
   meta.to = QStringList{"bob@example.com"};
   meta.subject = "s";
+  return BuildPlainTextEML(meta, body, eml) == 0 &&
+         CheckIfEMLMessage(eml, message);
+}
 
+/// The text part's body as its own encoding says, out of an entity that is
+/// that part, or a multipart whose first leaf it is (a signed message carries
+/// the signer's key beside it).
+auto DecodedTextOf(const QByteArray& entity) -> QByteArray {
+  vmime::shared_ptr<vmime::message> message;
+  if (!CheckIfEMLMessage(entity, message)) return {};
+  vmime::shared_ptr<vmime::bodyPart> part = message;
+  while (part->getBody()->getPartCount() > 0) {
+    part = part->getBody()->getPartAt(0);
+  }
+  std::string decoded;
+  vmime::utility::outputStreamStringAdapter out(decoded);
+  part->getBody()->getContents()->extract(out);
+  return QByteArray::fromStdString(decoded);
+}
+
+}  // namespace
+
+TEST_F(CryptoBoundaryTest, SigningPassesTheBodyOctetsWhole) {
   QByteArray body = "line one";
   body += '\0';
   body += "line two";
 
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage(body, source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  SignPlainText(0, "DEADBEEF", meta, body, eml, err, capsule);
+  ASSERT_EQ(SignEMLData(0, "DEADBEEF", message, eml, err, capsule), kSUCCESS)
+      << eml.constData();
 
   ASSERT_FALSE(Get().sign.isEmpty());
-  // SignPlainText base64-encodes the body into the signed part, so the octets
-  // are checked through that encoding rather than as literal text.
-  EXPECT_TRUE(Get().sign.first().data.contains(body.toBase64()))
+  // Checked through the part's own transfer encoding rather than as literal
+  // text: the body went in encoded.
+  EXPECT_EQ(DecodedTextOf(Get().sign.first().data), body)
       << "the signed entity does not carry the body octets intact";
   EXPECT_EQ(Get().sign.first().sign_mode, 1) << "must be a detached signature";
 }
 
-TEST_F(CryptoBoundaryTest, EncryptingPassesTheBodyOctetsWhole) {
-  EMailMetaData meta;
-  meta.from = "alice@example.com";
-  meta.to = QStringList{"bob@example.com"};
-  meta.subject = "s";
+// The public key sent along is named by the key's own ID, not by what named
+// the signer: a picked subkey comes as its fingerprint and "!".
+TEST_F(CryptoBoundaryTest, TheAttachedKeyIsNamedByTheKeysOwnId) {
+  const QString subkey_pin = QString(64, u'C') + u'!';
+  const auto before = crypto_recorder::OutstandingAllocations();
 
+  Get().key_brief_id = "3D2E7B4F1CA71F21";
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("body", source, message));
+  QByteArray eml;
+  uint32_t err = 0;
+  QString capsule;
+  SignEMLData(0, subkey_pin, message, eml, err, capsule);
+  EXPECT_TRUE(eml.contains("filename=OpenPGP_0x3D2E7B4F1CA71F21.asc"))
+      << eml.toStdString();
+  EXPECT_FALSE(eml.contains(subkey_pin.left(16).toLatin1()));
+
+  // A key the lookup does not find keeps the name it was given.
+  Get().key_brief_id.clear();
+  ASSERT_TRUE(TextMessage("body", source, message));
+  eml.clear();
+  SignEMLData(0, "deadbeef", message, eml, err, capsule);
+  EXPECT_TRUE(eml.contains("filename=OpenPGP_0xDEADBEEF.asc"))
+      << eml.toStdString();
+  EXPECT_EQ(crypto_recorder::OutstandingAllocations(), before);
+}
+
+TEST_F(CryptoBoundaryTest, EncryptingPassesTheBodyOctetsWhole) {
   QByteArray body = "secret one";
   body += '\0';
   body += "secret two";
 
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage(body, source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  EncryptPlainText(0, QStringList{"DEADBEEF"}, meta, body, eml, err, capsule);
+  ASSERT_EQ(EncryptEMLData(0, QStringList{"DEADBEEF"}, message, source, eml,
+                           err, capsule),
+            kSUCCESS)
+      << eml.constData();
 
   ASSERT_FALSE(Get().encrypt.isEmpty());
-  EXPECT_TRUE(Get().encrypt.first().data.contains("secret two"))
+  EXPECT_EQ(DecodedTextOf(Get().encrypt.first().data), body)
       << "the plaintext was cut at the embedded NUL before encryption";
 }
 
@@ -969,25 +1029,19 @@ auto CountOf(const QByteArray& haystack, const QByteArray& needle) -> int {
   return n;
 }
 
-auto MetaForSigning() -> EMailMetaData {
-  EMailMetaData meta;
-  meta.from = "alice@example.com";
-  meta.to = QStringList{"bob@example.com"};
-  meta.subject = "s";
-  return meta;
-}
-
 }  // namespace
 
 TEST_F(CryptoBoundaryTest, SigningDoesNotLeaveACharsetOnTheMultipart) {
   // The charset belonged to the text/plain body, which is now one part down.
   // On a multipart/signed it describes nothing at all.
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("hello", source, message));
+  ASSERT_TRUE(OuterContentTypeLine(source).contains("charset"));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  ASSERT_EQ(SignPlainText(0, "DEADBEEF", MetaForSigning(), "hello", eml, err,
-                          capsule),
-            kSUCCESS);
+  ASSERT_EQ(SignEMLData(0, "DEADBEEF", message, eml, err, capsule), kSUCCESS);
 
   const auto line = OuterContentTypeLine(eml);
   ASSERT_FALSE(line.isEmpty());
@@ -999,11 +1053,13 @@ TEST_F(CryptoBoundaryTest, SigningDoesNotLeaveACharsetOnTheMultipart) {
 TEST_F(CryptoBoundaryTest, EncryptingASignedMessageEmitsOneProtocol) {
   // The exact shape encrypt-and-sign produces, asserted on a message that
   // really does arrive carrying a protocol and a micalg of its own.
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("hello", source, message));
   QByteArray signed_eml;
   uint32_t err = 0;
   QString capsule;
-  ASSERT_EQ(SignPlainText(0, "DEADBEEF", MetaForSigning(), "hello", signed_eml,
-                          err, capsule),
+  ASSERT_EQ(SignEMLData(0, "DEADBEEF", message, signed_eml, err, capsule),
             kSUCCESS);
   ASSERT_TRUE(OuterContentTypeLine(signed_eml).contains("micalg"));
 
@@ -1032,11 +1088,14 @@ TEST_F(CryptoBoundaryTest, EncryptingASignedMessageEmitsOneProtocol) {
 TEST_F(CryptoBoundaryTest, EncryptingStillCarriesItsOwnBoundary) {
   // The other direction: whatever clears the old parameters must not take the
   // new ones with it. A multipart with no boundary is unreadable.
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("hello", source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  ASSERT_EQ(EncryptPlainText(0, QStringList{"DEADBEEF"}, MetaForSigning(),
-                             "hello", eml, err, capsule),
+  ASSERT_EQ(EncryptEMLData(0, QStringList{"DEADBEEF"}, message, source, eml,
+                           err, capsule),
             kSUCCESS);
 
   const auto line = OuterContentTypeLine(eml);
@@ -1156,12 +1215,13 @@ TEST_F(CryptoBoundaryTest, ASignedMessageCarriesExactlyTheBytesItSigned) {
 }
 
 TEST_F(CryptoBoundaryTest, ASignedPlainTextCarriesExactlyTheBytesItSigned) {
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("line one\nline two\n", source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  ASSERT_EQ(SignPlainText(0, "DEADBEEF", MetaForSigning(),
-                          "line one\nline two\n", eml, err, capsule),
-            kSUCCESS)
+  ASSERT_EQ(SignEMLData(0, "DEADBEEF", message, eml, err, capsule), kSUCCESS)
       << eml.constData();
   ASSERT_FALSE(Get().sign.isEmpty());
   EXPECT_EQ(SignedEntityOf(eml), Get().sign.first().data);
@@ -1181,12 +1241,13 @@ TEST_F(CryptoBoundaryTest, AFailedSignReclaimsItsResultAndSaysWhy) {
 
   const auto before = crypto_recorder::OutstandingAllocations();
 
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("hello", source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  EXPECT_EQ(SignPlainText(0, "DEADBEEF", MetaForSigning(), "hello", eml, err,
-                          capsule),
-            kFAILED);
+  EXPECT_EQ(SignEMLData(0, "DEADBEEF", message, eml, err, capsule), kFAILED);
 
   EXPECT_TRUE(QString::fromUtf8(eml).contains("No secret key for DEADBEEF"))
       << "the engine's reason never reached the user: " << eml.constData();
@@ -1200,11 +1261,14 @@ TEST_F(CryptoBoundaryTest, AFailedEncryptReclaimsItsResultAndSaysWhy) {
 
   const auto before = crypto_recorder::OutstandingAllocations();
 
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("hello", source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  EXPECT_EQ(EncryptPlainText(0, QStringList{"DEADBEEF"}, MetaForSigning(),
-                             "hello", eml, err, capsule),
+  EXPECT_EQ(EncryptEMLData(0, QStringList{"DEADBEEF"}, message, source, eml,
+                           err, capsule),
             kFAILED);
 
   EXPECT_TRUE(QString::fromUtf8(eml).contains("Unusable public key"))
@@ -1256,12 +1320,13 @@ TEST_F(CryptoBoundaryTest, AFailureWithNoMessageStillReadsAsAFailure) {
 
   const auto before = crypto_recorder::OutstandingAllocations();
 
+  QByteArray source;
+  vmime::shared_ptr<vmime::message> message;
+  ASSERT_TRUE(TextMessage("hello", source, message));
   QByteArray eml;
   uint32_t err = 0;
   QString capsule;
-  EXPECT_EQ(SignPlainText(0, "DEADBEEF", MetaForSigning(), "hello", eml, err,
-                          capsule),
-            kFAILED);
+  EXPECT_EQ(SignEMLData(0, "DEADBEEF", message, eml, err, capsule), kFAILED);
 
   EXPECT_TRUE(QString::fromUtf8(eml).contains("Failed")) << eml.constData();
   EXPECT_EQ(crypto_recorder::OutstandingAllocations(), before);

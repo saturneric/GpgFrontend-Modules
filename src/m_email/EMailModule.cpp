@@ -1168,47 +1168,6 @@ auto DoSignEMLData(int channel, const QString& sign_key,
   return kSUCCESS;
 }
 
-auto DoSignPlainText(int channel, const QString& sign_key,
-                     const EMailMetaData& meta_data,
-                     const QByteArray& body_data, const GFEvent& event,
-                     int& result_status, QString& result_detail,
-                     QString& result_cards, QByteArray& eml_data) -> int {
-  uint32_t err;
-  QString capsule_id;
-
-  auto ret = SignPlainText(channel, sign_key, meta_data, body_data, eml_data,
-                           err, capsule_id);
-  if (ret == kFAILED || ret == kEML_FAILED) {
-    AnswerModuleFailure(event, body_data, ret, QString::fromUtf8(eml_data));
-    return ret;
-  }
-
-  QByteArray info_json;
-  // The Info variant, not the plain one: the structured description
-  // and details are what let a FAILURE explain itself, and without
-  // them the board can only fall back to "<operation> failed."
-  const auto analysis = gf::sdk::AnalyseResult(
-      GFModuleSdkContext(), channel, GF_GPG_ANALYSE_SIGN, err, capsule_id);
-  result_status = analysis.status;
-  result_detail = analysis.report;
-  result_cards = analysis.cards;
-  info_json = analysis.info_json.toUtf8();
-
-  if (ret == kGPG_FAILED) {
-    AnswerGpgFailure(event, body_data, result_status, result_detail,
-                     QApplication::translate("EMailModule", "Sign E-Mail"),
-                     result_cards, info_json, EMailDetailsKind::kSIGNER);
-    return ret;
-  }
-
-  if (ret != kSUCCESS) {
-    AnswerModuleFailure(event, body_data, ret, QString::fromUtf8(eml_data));
-    return ret;
-  }
-
-  return kSUCCESS;
-}
-
 }  // namespace
 
 auto OnEditTabTypeEmailOpSign(const GFEvent& event) -> GFEventResult {
@@ -1304,53 +1263,6 @@ auto DoEncryptEMLData(int channel, const QStringList& encrypt_keys,
   return kSUCCESS;
 }
 
-auto DoEncryptPlainText(int channel, const QStringList& encrypt_keys,
-                        const EMailMetaData& meta_data,
-                        const QByteArray& body_data, const GFEvent& event,
-                        int& result_status, QString& result_detail,
-                        QString& result_cards, QByteArray& eml_data) -> int {
-  uint32_t err;
-  QString capsule_id;
-  QByteArray plain_text_eml_data;
-  auto ret = BuildPlainTextEML(meta_data, body_data, plain_text_eml_data);
-
-  // The builder's error is in its own output, not in eml_data.
-  if (ret != kSUCCESS) {
-    AnswerModuleFailure(event, DocumentUnchangedOnFailure(body_data), ret,
-                        QString::fromUtf8(plain_text_eml_data));
-    return ret;
-  }
-
-  ret = EncryptPlainText(channel, encrypt_keys, meta_data, plain_text_eml_data,
-                         eml_data, err, capsule_id);
-
-  if (ret == kFAILED || ret == kEML_FAILED) {
-    AnswerModuleFailure(event, DocumentUnchangedOnFailure(body_data), ret,
-                        QString::fromUtf8(eml_data));
-    return ret;
-  }
-
-  QByteArray info_json;
-  // The Info variant, not the plain one: the structured description
-  // and details are what let a FAILURE explain itself, and without
-  // them the board can only fall back to "<operation> failed."
-  const auto analysis = gf::sdk::AnalyseResult(
-      GFModuleSdkContext(), channel, GF_GPG_ANALYSE_ENCRYPT, err, capsule_id);
-  result_status = analysis.status;
-  result_detail = analysis.report;
-  result_cards = analysis.cards;
-  info_json = analysis.info_json.toUtf8();
-
-  if (ret == kGPG_FAILED) {
-    AnswerGpgFailure(event, DocumentUnchangedOnFailure(body_data),
-                     result_status, result_detail,
-                     QApplication::translate("EMailModule", "Encrypt E-Mail"),
-                     result_cards, info_json, EMailDetailsKind::kDETAILS);
-    return ret;
-  }
-
-  return kSUCCESS;
-}
 }  // namespace
 
 auto OnEditTabTypeEmailOpEncrypt(const GFEvent& event) -> GFEventResult {

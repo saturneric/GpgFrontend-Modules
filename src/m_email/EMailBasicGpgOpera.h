@@ -51,21 +51,6 @@ enum EMailGpgOperaResult : int8_t {
  *
  * @param channel
  * @param keys
- * @param meta_data
- * @param body_data
- * @param eml_data
- * @return int
- */
-auto EncryptPlainText(int channel, const QStringList& keys,
-                      const EMailMetaData& meta_data,
-                      const QByteArray& body_data, QByteArray& eml_data,
-                      uint32_t& err, QString& capsule_id) -> int;
-
-/**
- * @brief
- *
- * @param channel
- * @param keys
  * @param message
  * @param eml_data
  * @return int
@@ -74,21 +59,6 @@ auto EncryptEMLData(int channel, const QStringList& keys,
                     const vmime::shared_ptr<vmime::message>& message,
                     const QByteArray& body_data, QByteArray& eml_data,
                     uint32_t& err, QString& capsule_id) -> int;
-
-/**
- * @brief
- *
- * @param channel
- * @param key
- * @param meta_data
- * @param body_data
- * @param eml_data
- * @return int
- */
-auto SignPlainText(int channel, const QString& key,
-                   const EMailMetaData& meta_data, const QByteArray& body_data,
-                   QByteArray& eml_data, uint32_t& err,
-                   QString& capsule_id) -> int;
 
 /**
  * @brief
