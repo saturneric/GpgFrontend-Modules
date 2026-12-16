@@ -114,6 +114,12 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   };
 
   void build_ui();
+  /// Now in @p state, as the "noteState" property says to whoever drives the
+  /// tab from outside (the battle and screenshot scenarios). "noteEdits"
+  /// counts the page's edits for them too.
+  void enter(State state);
+  /// Whether the editor page holds the note: the "notePageReady" property.
+  void set_page_ready(bool ready);
   /// The encrypted file, and why the last Decrypt failed, if it did.
   void show_encrypted(const QString& status = {});
   /// The keys the encrypted file names, and what that means for the user.

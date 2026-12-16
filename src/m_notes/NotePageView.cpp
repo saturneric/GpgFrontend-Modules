@@ -154,6 +154,8 @@ auto DecryptFailure(uint32_t error) -> QString {
 NotePageView::NotePageView(QWidget* parent)
     : QWidget(parent), persistence_(make_persistence()) {
   channel_ = CurrentChannel();
+  enter(State::kNEW);
+  set_page_ready(false);
   build_ui();
   tick_ = new QTimer(this);
   tick_->setInterval(1000);
@@ -284,12 +286,15 @@ void NotePageView::build_ui() {
   hl->setContentsMargins(8, 4, 8, 2);
   hl->setSpacing(6);
   save_state_ = new QLabel();
+  // Muted, which restyle() finds it by; the property names it for outside.
   save_state_->setObjectName(u"muted"_s);
+  save_state_->setProperty("noteRole", u"save_state"_s);
   save_state_->setTextFormat(Qt::PlainText);
   NoteScaleFont(save_state_, 0.92);
   hl->addWidget(save_state_);
   hl->addStretch(1);
   status_button_ = new NoteStatusButton();
+  status_button_->setObjectName(u"note_status"_s);
   status_menu_ = new QMenu(status_button_);
   status_button_->setMenu(status_menu_);
   connect(status_menu_, &QMenu::aboutToShow, this,
@@ -346,8 +351,34 @@ void NotePageView::changeEvent(QEvent* event) {
   if (gf::ui::IsRestyle(event) && stack_ != nullptr) restyle();
 }
 
+void NotePageView::enter(State state) {
+  state_ = state;
+  const char* name = "new";
+  switch (state) {
+    case State::kNEW:
+      break;
+    case State::kENCRYPTED:
+      name = "encrypted";
+      break;
+    case State::kDECRYPTING:
+      name = "decrypting";
+      break;
+    case State::kOPEN:
+      name = "open";
+      break;
+    case State::kUNAVAILABLE:
+      name = "unavailable";
+      break;
+  }
+  setProperty("noteState", QString::fromLatin1(name));
+}
+
+void NotePageView::set_page_ready(bool ready) {
+  setProperty("notePageReady", ready);
+}
+
 void NotePageView::show_encrypted(const QString& status) {
-  state_ = State::kENCRYPTED;
+  enter(State::kENCRYPTED);
   const QFileInfo info(path_);
   encrypted_title_->setText(DisplayName(path_));
   encrypted_facts_->setText(QStringList{
@@ -443,7 +474,7 @@ void NotePageView::fill_readers() {
 }
 
 void NotePageView::show_open() {
-  state_ = State::kOPEN;
+  enter(State::kOPEN);
   set_status(persistence_.IsClean() ? QString() : GTrC::tr("Unsaved changes"));
   refresh_strip();
   stack_->setCurrentIndex(1);
@@ -456,7 +487,7 @@ void NotePageView::show_open() {
 }
 
 void NotePageView::show_unavailable(const QString& why) {
-  state_ = State::kUNAVAILABLE;
+  enter(State::kUNAVAILABLE);
   unavailable_->setText(why);
   stack_->setCurrentIndex(2);
   NotifyOpsChanged();
@@ -719,7 +750,7 @@ auto NotePageView::take_encrypted(const QByteArray& bytes) -> bool {
 
 void NotePageView::decrypt_file() {
   if (state_ != State::kENCRYPTED) return;
-  state_ = State::kDECRYPTING;
+  enter(State::kDECRYPTING);
   encrypted_status_->setText(GTrC::tr("Decrypting..."));
   encrypted_status_->show();
   NotifyOpsChanged();
@@ -880,12 +911,15 @@ void NotePageView::on_message(const QByteArray& json) {
   if (type == u"ready"_s) {
     on_ready();
   } else if (type == u"loaded"_s) {
-    if (!bridge_.Accept(msg).isEmpty()) on_loaded(msg);
+    if (bridge_.Accept(msg).isEmpty()) return;
+    set_page_ready(true);
+    on_loaded(msg);
   } else if (type == u"dirty"_s) {
     const bool was_current = persistence_.RevisionCurrent();
     persistence_.Edited(
         page_gen_base_ + static_cast<quint64>(msg.value(u"gen"_s).toInteger()),
         Now());
+    setProperty("noteEdits", persistence_.EditGen());
     // The snapshot just fell behind the text.
     if (was_current && !persistence_.RevisionCurrent()) refresh_strip();
     if (!notified_modified_) {
@@ -915,6 +949,7 @@ void NotePageView::on_message(const QByteArray& json) {
 void NotePageView::on_editor_lost() {
   // What the page held beyond the last snapshot went with it. That snapshot
   // is the note now: Save writes it, and closing still asks.
+  set_page_ready(false);
   if (state_ == State::kOPEN) {
     lost_ = true;
     persistence_.Lost(recovery_ != nullptr ? recovery_gen_ : 0);
@@ -927,6 +962,7 @@ void NotePageView::on_editor_lost() {
 
 void NotePageView::on_ready() {
   bridge_.NewEpoch();
+  set_page_ready(false);
   // The page counts its edits from 0 on every load; ours go on from where
   // the note is (a recovered note starts edited, a restarted page mid-way).
   page_gen_base_ = persistence_.EditGen();
@@ -1784,6 +1820,7 @@ void NotePageView::forget() {
     editor_.Destroy();
   }
   bridge_.NewEpoch();
+  set_page_ready(false);
   gf::sdk::WipeIfDetached(note_.markdown);
   for (auto& a : note_.assets) gf::sdk::WipeIfDetached(a);
   note_ = {};
