@@ -161,6 +161,9 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void start_editor();
   void on_message(const QByteArray& json);
   /// The editor is gone for good (the engine went away, or kept crashing).
+  /// The editor cannot start or show the note: shown, and a restored note
+  /// kept as lost; @p otherwise is added for any other note.
+  void without_editor(const QString& why, const QString& otherwise = {});
   void on_editor_lost();
   void on_ready();
   void on_loaded(const QJsonObject& msg);
@@ -196,6 +199,10 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// Names for the snapshot's readers, worked out once per snapshot.
   void describe_readers();
 
+  /// Whom the note was last encrypted for, as its recovery record says.
+  [[nodiscard]] auto encrypted_for() const -> std::optional<ProtectionConfig>;
+  /// Keep @p snap as the note's recovery record, unless it is older.
+  void take_recovery(const Snapshot& snap);
   /// The last snapshot taken, the note itself once the editor is lost.
   [[nodiscard]] auto last_snapshot() const -> std::optional<Snapshot>;
   /// Ask the page for the document; @p done gets a snapshot, or nullopt.
@@ -241,6 +248,11 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// path_ as the note last read or wrote it, to notice another program's
   /// write before a Save replaces it.
   FileStamp disk_stamp_;
+  /// Restored from a record that says the note had been encrypted, for
+  /// these readers: kept until it is encrypted again or saved as asked.
+  std::optional<ProtectionConfig> restored_encrypted_for_;
+  /// Whom the record the Host holds says the note was encrypted for.
+  std::optional<ProtectionConfig> handed_encrypted_for_;
   /// The missing images the user was last told of, and what was said.
   QStringList missing_told_;
   QString missing_note_;

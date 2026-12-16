@@ -276,19 +276,26 @@ auto RecoveryToJson(const RecoveryRecord& record, const QStringList& drop)
                     {u"data"_s, QString::fromLatin1(e.data.toBase64())},
                     {u"directory"_s, e.directory}});
   }
-  return QJsonDocument(QJsonObject{
-                           {u"format"_s, QLatin1String(kRecoveryFormat)},
-                           {u"version"_s, 1},
-                           {u"path"_s, record.path},
-                           {u"plain"_s, record.plain},
-                           {u"root"_s, n.root},
-                           {u"body_name"_s, n.body_name},
-                           {u"markdown"_s, QString::fromUtf8(n.markdown)},
-                           {u"info"_s, n.info},
-                           {u"assets"_s, assets},
-                           {u"preserved"_s, preserved},
-                       })
-      .toJson(QJsonDocument::Compact);
+  QJsonObject json{
+      {u"format"_s, QLatin1String(kRecoveryFormat)},
+      {u"version"_s, 1},
+      {u"path"_s, record.path},
+      {u"plain"_s, record.plain},
+      {u"root"_s, n.root},
+      {u"body_name"_s, n.body_name},
+      {u"markdown"_s, QString::fromUtf8(n.markdown)},
+      {u"info"_s, n.info},
+      {u"assets"_s, assets},
+      {u"preserved"_s, preserved},
+  };
+  if (record.encrypted_for.has_value()) {
+    json.insert(
+        u"encrypted_for"_s,
+        QJsonObject{{u"passphrase"_s, record.encrypted_for->passphrase},
+                    {u"recipients"_s, QJsonArray::fromStringList(
+                                          record.encrypted_for->recipients)}});
+  }
+  return QJsonDocument(json).toJson(QJsonDocument::Compact);
 }
 
 auto IsSafeEntryName(const QString& name) -> bool {
@@ -348,6 +355,15 @@ auto RecoveryFromJson(const QByteArray& bytes)
   }
   record.path = json.value(u"path"_s).toString();
   record.plain = json.value(u"plain"_s).toBool();
+  if (const auto e = json.value(u"encrypted_for"_s); e.isObject()) {
+    ProtectionConfig readers;
+    readers.passphrase = e[u"passphrase"_s].toBool();
+    for (const auto& v : e[u"recipients"_s].toArray()) {
+      readers.recipients << v.toString();
+    }
+    readers.Normalise();
+    record.encrypted_for = readers;
+  }
   return record;
 }
 

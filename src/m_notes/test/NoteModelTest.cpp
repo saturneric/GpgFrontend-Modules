@@ -237,6 +237,32 @@ TEST(NoteModelTest, TheRecoveryRecordComesBackWhole) {
   EXPECT_FALSE(RecoveryFromJson("not json").has_value());
 }
 
+TEST(NoteModelTest, TheRecoveryRecordSaysWhomTheNoteWasEncryptedFor) {
+  RecoveryRecord r;
+  r.note.root = u"N.textbundle/"_s;
+  r.note.body_name = u"text.md"_s;
+  r.note.markdown = "secret\n";
+  r.path = u"/tmp/n.textpack.gpg"_s;
+
+  auto back = RecoveryFromJson(RecoveryToJson(r, {}));
+  ASSERT_TRUE(back.has_value());
+  EXPECT_FALSE(back->encrypted_for.has_value()) << "never encrypted";
+
+  r.encrypted_for = ProtectionConfig{{u"bb"_s, u"AA"_s}, false};
+  back = RecoveryFromJson(RecoveryToJson(r, {}));
+  ASSERT_TRUE(back.has_value());
+  ASSERT_TRUE(back->encrypted_for.has_value());
+  EXPECT_EQ(back->encrypted_for->recipients, (QStringList{u"AA"_s, u"BB"_s}))
+      << "read back normalised";
+  EXPECT_FALSE(back->encrypted_for->passphrase);
+
+  r.encrypted_for = ProtectionConfig{{}, true};
+  back = RecoveryFromJson(RecoveryToJson(r, {}));
+  ASSERT_TRUE(back.has_value());
+  ASSERT_TRUE(back->encrypted_for.has_value());
+  EXPECT_TRUE(back->encrypted_for->passphrase);
+}
+
 TEST(NoteModelTest, FrontMatterIsMeasuredInBytes) {
   EXPECT_EQ(FrontMatterLength("---\ntitle: é\n---\nbody"),
             QByteArray("---\ntitle: é\n---\n").size());

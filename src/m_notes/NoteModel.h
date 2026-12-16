@@ -35,6 +35,8 @@
 #include <QString>
 #include <optional>
 
+#include "NoteProtection.h"
+
 /**
  * @file NoteModel.h
  * @brief A note as a TextBundle v2 (https://textbundle.org/spec/), packed as
@@ -133,6 +135,9 @@ struct RecoveryRecord {
   Note note;
   QString path;        ///< where it is saved, when it has been
   bool plain = false;  ///< saved without encryption
+  /// It had been encrypted, for these readers: a restored note is not saved
+  /// without encryption unasked.
+  std::optional<ProtectionConfig> encrypted_for;
 };
 
 /// @p record as text, without the assets in @p drop.

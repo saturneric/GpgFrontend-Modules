@@ -877,9 +877,16 @@ void NotePageView::open_note(const Note& note, bool unsaved) {
   // the note's encrypted snapshot, and the next save is a plain one.
   persistence_ = make_persistence();
   if (unsaved) {
-    // Restored from the Host's recovery cache: nothing of it is saved yet.
+    // Restored from the Host's recovery cache: nothing of it is saved yet,
+    // and the record is all there is until the editor hands over more.
     persistence_.Edited(1, Now());
     persistence_.Captured(1);
+    auto payload = std::make_shared<Payload>();
+    payload->note = note_;
+    payload->bundle = BundleNameFor(QFileInfo(path_).fileName());
+    payload->channel = channel_;
+    take_recovery({1, {}, std::move(payload)});
+    handed_gen_ = 1;  // the Host's own copy
   } else {
     persistence_.Opened(0, plain_);
   }
@@ -891,7 +898,7 @@ void NotePageView::open_note(const Note& note, bool unsaved) {
 
 void NotePageView::start_editor() {
   if (gf::ui::WebEditorAvailability() != gf::ui::WebEditorStatus::kOK) {
-    show_unavailable(
+    without_editor(
         GTrC::tr("The note editor needs the web engine component, which is "
                  "not available. The note itself is standard OpenPGP and can "
                  "still be decrypted with any OpenPGP tool."));
@@ -903,7 +910,7 @@ void NotePageView::start_editor() {
   show_open();
   if (editor_.Create(*this, slot_, std::move(h)) !=
       gf::ui::WebEditorStatus::kOK) {
-    show_unavailable(GTrC::tr("The note editor could not be started."));
+    without_editor(GTrC::tr("The note editor could not be started."));
     return;
   }
   // Images the note already carries, served from memory, checked first.
@@ -956,6 +963,21 @@ void NotePageView::on_message(const QByteArray& json) {
     // It kept crashing and is not started again: as if it went away.
     on_editor_lost();
   }
+}
+
+void NotePageView::without_editor(const QString& why,
+                                  const QString& otherwise) {
+  // A note restored after a crash has no file holding it: kept in memory, as
+  // a lost editor's last snapshot is, so closing asks and Save writes it.
+  if (recovery_ != nullptr && persistence_.HasUnsavedWork()) {
+    lost_ = true;
+    persistence_.Lost(recovery_gen_);
+    show_unavailable(why + u"\n\n"_s +
+                     GTrC::tr("The note restored is kept in memory; close "
+                              "the tab to save or discard it."));
+    return;
+  }
+  show_unavailable(otherwise.isEmpty() ? why : why + u"\n\n"_s + otherwise);
 }
 
 void NotePageView::on_editor_lost() {
@@ -1113,7 +1135,8 @@ void NotePageView::on_image(const QJsonObject& msg) {
 // --- encryption --------------------------------------------------------------
 
 void NotePageView::encrypt() {
-  if (state_ != State::kOPEN || encrypting_) return;
+  // With the editor gone, on the last snapshot: it is the note now.
+  if (!holds_note() || encrypting_) return;
   encrypting_ = true;
   clear_notice();
   QPointer<NotePageView> self(this);
@@ -1132,7 +1155,7 @@ void NotePageView::encrypt() {
        give_up](const gf::cmd::Outcome<gf::cmd::host::KeysChecked::Result>& r) {
         if (self.isNull() || self->closing_) return;
         auto* v = self.data();
-        if (!r.Ok() || v->state_ != State::kOPEN) {
+        if (!r.Ok() || !v->holds_note()) {
           give_up(GTrC::tr("The Key ToolBox could not be read."));
           return;
         }
@@ -1167,7 +1190,7 @@ void NotePageView::encrypt() {
                 return;
               }
               // The encryption was taken off while this waited: it stays off.
-              if (w->removals_ != removals || w->state_ != State::kOPEN) {
+              if (w->removals_ != removals || !w->holds_note()) {
                 w->encrypting_ = false;
                 w->drop_pending_save();
                 w->show_save_state();
@@ -1207,13 +1230,16 @@ void NotePageView::drop_pending_save() {
 }
 
 void NotePageView::remove_encryption() {
-  if (state_ != State::kOPEN) return;
+  if (!holds_note()) return;
   ++removals_;
   // The text stays exactly as it is; only the encrypted snapshot goes, and
   // the Key ToolBox keeps its checks for the next Encrypt.
   if (const auto file = persistence_.DropRevision(); !file.isEmpty()) {
     QFile::remove(file);
   }
+  // Taken off on purpose: a restored note's earlier encryption with it.
+  restored_encrypted_for_.reset();
+  if (IsDirty()) NotifyModified();
   clear_notice();
   refresh_strip();
   NotifyOpsChanged();
@@ -1221,7 +1247,7 @@ void NotePageView::remove_encryption() {
 
 auto NotePageView::EncryptRequested() -> bool {
   // One at a time: pressed again while one runs, it is not taken.
-  if (state_ != State::kOPEN || encrypting_) return false;
+  if (!holds_note() || encrypting_) return false;
   encrypt();
   return true;
 }
@@ -1233,7 +1259,7 @@ auto NotePageView::DecryptRequested() -> bool {
   }
   // Open, Decrypt takes the encryption off; never puts an older snapshot
   // back over the text.
-  if (state_ == State::kOPEN && persistence_.Revision().exists) {
+  if (holds_note() && persistence_.Revision().exists) {
     remove_encryption();
     return true;
   }
@@ -1242,7 +1268,7 @@ auto NotePageView::DecryptRequested() -> bool {
 
 auto NotePageView::CryptoOperationTip(uint32_t op) const
     -> std::optional<QString> {
-  if (state_ != State::kOPEN) return std::nullopt;
+  if (!holds_note()) return std::nullopt;
   if (op == GF_CRYPTO_OP_DECRYPT && persistence_.Revision().exists) {
     return GTrC::tr(
         "Remove encryption from this note. Keep the current text and save as "
@@ -1403,6 +1429,15 @@ void NotePageView::RemoveOrphanedRevisions() {
     QDir(d.absoluteFilePath()).removeRecursively();
     probe.unlock();
   }
+  // A lock left with no folder, by an end between taking it and making the
+  // folder: nothing else would ever remove it.
+  for (const auto& f : root.entryInfoList({u"*.lock"_s}, QDir::Files)) {
+    const auto dir = f.absoluteFilePath().chopped(5);
+    if (QFileInfo::exists(dir)) continue;
+    QLockFile probe(dir + u".lock"_s);
+    probe.setStaleLockTime(0);
+    if (probe.tryLock(0)) probe.unlock();  // unlock removes the file
+  }
 }
 
 // --- snapshots and jobs ------------------------------------------------------
@@ -1451,7 +1486,17 @@ void NotePageView::finish_snapshot(const QJsonObject& reply) {
   auto waiters = std::exchange(snapshot_waiters_, {});
   const auto snap =
       reply.isEmpty() ? std::optional<Snapshot>{} : build_snapshot(reply);
+  // Every snapshot, not only autosave's, is the note should the editor go.
+  // The capture still runs, and tells the Host of the record.
+  if (snap.has_value()) take_recovery(*snap);
   for (auto& w : waiters) w(snap);
+}
+
+void NotePageView::take_recovery(const Snapshot& snap) {
+  // Never an older one in place of a newer.
+  if (snap.edit_gen < recovery_gen_ && recovery_ != nullptr) return;
+  recovery_ = snap.payload;
+  recovery_gen_ = snap.edit_gen;
 }
 
 auto NotePageView::build_snapshot(const QJsonObject& reply)
@@ -1616,6 +1661,8 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
     if (ok && current == job.destination) {
       keep_only_revision(current);
       clear_notice();
+      // The Host's record is to say it is encrypted now.
+      if (IsDirty()) NotifyModified();
     } else {
       // Failed, or made before the encryption was taken off: not wanted.
       // The snapshot before it, if any, stays as it was. One dropped before
@@ -1635,6 +1682,8 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
       const auto previous = path_;
       path_ = job.destination;
       plain_ = job.kind == JobKind::kSAVE_PLAIN;
+      // Saved as the user chose, after being asked.
+      if (plain_) restored_encrypted_for_.reset();
       disk_stamp_ = StampOf(path_);
       NotifySaved(path_, QFileInfo(path_).fileName());
       // Edits the saved file does not have are still unsaved.
@@ -1711,10 +1760,9 @@ void NotePageView::autosave_tick() {
     return;
   }
   // The note as it is now, for the Host to keep with its other unsaved tabs.
+  // finish_snapshot() keeps it as the record.
   request_snapshot([this](std::optional<Snapshot> s) {
     if (!s.has_value()) return;
-    recovery_ = s->payload;
-    recovery_gen_ = s->edit_gen;
     persistence_.Captured(s->edit_gen);
     if (persistence_.HasUnsavedWork()) NotifyModified();
   });
@@ -1727,29 +1775,59 @@ void NotePageView::Load(const QByteArray& bytes) {
   // brings back after the application ended with this note unsaved.
   if (bytes.isEmpty() || state_ != State::kNEW) return;
   auto record = RecoveryFromJson(bytes);
-  if (!record.has_value()) return;
+  if (!record.has_value()) {
+    // Never an empty new note in its place, as if nothing had been lost.
+    show_unavailable(
+        GTrC::tr("The unsaved note kept from the last session could not be "
+                 "read, so it was not opened."));
+    return;
+  }
   path_ = record->path;
   plain_ = record->plain;
   // What was there before the application ended is unknown: the file as it
   // is now is the one this note replaces.
   disk_stamp_ = StampOf(path_);
   open_note(record->note, true);
+  if (record->encrypted_for.has_value()) {
+    // Its encrypted version is gone with the session: asked for again, with
+    // its readers checked, and no plain save unasked meanwhile.
+    restored_encrypted_for_ = record->encrypted_for;
+    handed_encrypted_for_ = record->encrypted_for;
+    if (!record->encrypted_for->passphrase) {
+      Commands().Invoke<gf::cmd::host::KeysSetChecked>(
+          {static_cast<qint64>(channel_), record->encrypted_for->recipients});
+    }
+    notice(GTrC::tr("Encrypt again"), true, true,
+           GTrC::tr("This note was encrypted before the application ended. "
+                    "Press Encrypt to encrypt it again before saving."));
+  }
+}
+
+auto NotePageView::encrypted_for() const -> std::optional<ProtectionConfig> {
+  if (const auto revision = persistence_.Revision(); revision.exists) {
+    return revision.readers;
+  }
+  return restored_encrypted_for_;
 }
 
 auto NotePageView::Save() -> std::optional<QByteArray> {
-  if (!holds_note() || recovery_ == nullptr || recovery_gen_ <= handed_gen_) {
-    return std::nullopt;
-  }
+  if (!IsDirty()) return std::nullopt;
   const auto& r = *std::static_pointer_cast<const Payload>(recovery_);
   handed_gen_ = recovery_gen_;
-  return RecoveryToJson({r.note, path_, plain_}, r.drop);
+  RecoveryRecord record{r.note, path_, plain_, encrypted_for()};
+  handed_encrypted_for_ = record.encrypted_for;
+  return RecoveryToJson(record, r.drop);
 }
 
 auto NotePageView::IsDirty() const -> bool {
   // Whether the Host's copy is behind: what Save() would hand over is newer.
   // A saved note has nothing to recover, however recent its last capture.
+  // Encrypt changes no text, but the record says whether it ran, and for
+  // whom: a reader taken off must not come back with a restore.
   return holds_note() && recovery_ != nullptr &&
-         persistence_.HasUnsavedWork() && recovery_gen_ > handed_gen_;
+         persistence_.HasUnsavedWork() &&
+         (recovery_gen_ > handed_gen_ ||
+          !(encrypted_for() == handed_encrypted_for_));
 }
 
 auto NotePageView::CryptoOperations() const -> std::optional<uint32_t> {
@@ -1762,7 +1840,11 @@ auto NotePageView::CryptoOperations() const -> std::optional<uint32_t> {
       return GF_CRYPTO_OP_ENCRYPT |
              (persistence_.Revision().exists ? GF_CRYPTO_OP_DECRYPT : 0U);
     default:
-      return 0U;
+      // The editor gone, its last snapshot can still be encrypted.
+      return lost_ ? GF_CRYPTO_OP_ENCRYPT |
+                         (persistence_.Revision().exists ? GF_CRYPTO_OP_DECRYPT
+                                                         : 0U)
+                   : 0U;
   }
 }
 
@@ -1789,16 +1871,22 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
   // Either way a file of the other kind is kept: Save As, to a new name.
   // An Encrypt under way is the snapshot: Save writes it once it is made.
   const bool encrypted = persistence_.Revision().exists || encrypting_;
-  if (!encrypted && PlainSaveDropsEncryption(path_, plain_)) {
-    // The note's file is encrypted, and nothing encrypts it again unless
-    // asked: never a plaintext copy beside it without the user saying so.
-    QMessageBox box(QMessageBox::Warning, GTrC::tr("Save Without Encryption?"),
-                    GTrC::tr("This note's file is encrypted, but the note "
-                             "has no encrypted version now. Saving writes it "
-                             "without encryption, as a .textpack file.\n\n"
-                             "To keep it encrypted, cancel and press Encrypt "
-                             "first."),
-                    QMessageBox::Cancel, this);
+  const bool restored = restored_encrypted_for_.has_value();
+  if (!encrypted && (PlainSaveDropsEncryption(path_, plain_) || restored)) {
+    // The note's file is encrypted, or the note was before the application
+    // ended, and nothing encrypts it again unless asked: never a plaintext
+    // copy without the user saying so.
+    QMessageBox box(
+        QMessageBox::Warning, GTrC::tr("Save Without Encryption?"),
+        (restored ? GTrC::tr("This note was encrypted before the application "
+                             "ended, but it has no encrypted version now.")
+                  : GTrC::tr("This note's file is encrypted, but the note "
+                             "has no encrypted version now.")) +
+            u" "_s +
+            GTrC::tr("Saving writes it without encryption, as a .textpack "
+                     "file.\n\nTo keep it encrypted, cancel and press "
+                     "Encrypt first."),
+        QMessageBox::Cancel, this);
     auto* plain = box.addButton(GTrC::tr("Save Unencrypted"),
                                 QMessageBox::DestructiveRole);
     box.setDefaultButton(QMessageBox::Cancel);
@@ -1917,8 +2005,6 @@ auto NotePageView::PrepareRecovery() -> bool {
   QPointer<NotePageView> self(this);
   request_snapshot([self, captured](std::optional<Snapshot> s) {
     if (self.isNull() || !s.has_value()) return;
-    self->recovery_ = s->payload;
-    self->recovery_gen_ = s->edit_gen;
     self->persistence_.Captured(s->edit_gen);
     *captured = true;
   });
@@ -1978,6 +2064,8 @@ void NotePageView::forget() {
   content_note_.clear();
   missing_note_.clear();
   missing_told_.clear();
+  restored_encrypted_for_.reset();
+  handed_encrypted_for_.reset();
 }
 
 void NotePageView::WipeContent() {
