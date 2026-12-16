@@ -110,6 +110,25 @@ auto IsPlainPath(const QString& path) -> bool {
 
 auto Now() -> qint64 { return QDateTime::currentMSecsSinceEpoch(); }
 
+/// Overwrites what @p note holds in the clear and nothing else shares. A
+/// container another holder shares is left to that holder: walking it would
+/// copy it first, and wipe nothing. info.json, a QJsonObject, cannot be.
+void WipeNote(Note& note) {
+  gf::sdk::WipeIfDetached(note.markdown);
+  if (note.assets.isDetached()) {
+    for (auto& a : note.assets) gf::sdk::WipeIfDetached(a);
+  }
+  if (note.preserved.isDetached()) {
+    for (auto& e : note.preserved) gf::sdk::WipeIfDetached(e.data);
+  }
+}
+
+/// The same for the entries of a pack, as read or about to be written.
+void WipeEntries(QList<PackEntry>& entries) {
+  if (!entries.isDetached()) return;
+  for (auto& e : entries) gf::sdk::WipeIfDetached(e.data);
+}
+
 /// What a job needs, copied at snapshot time and never shared with the UI.
 struct Payload {
   Note note;
@@ -125,17 +144,7 @@ struct Payload {
   auto operator=(Payload&&) -> Payload& = default;
   // The snapshot is the note in the clear. What only it still holds is
   // overwritten when it goes; what the tab shares with it, the tab wipes.
-  ~Payload() {
-    gf::sdk::WipeIfDetached(note.markdown);
-    // Walked only when the container is this payload's alone: walking a
-    // shared one would copy it first, and wipe nothing.
-    if (note.assets.isDetached()) {
-      for (auto& a : note.assets) gf::sdk::WipeIfDetached(a);
-    }
-    if (note.preserved.isDetached()) {
-      for (auto& e : note.preserved) gf::sdk::WipeIfDetached(e.data);
-    }
-  }
+  ~Payload() { WipeNote(note); }
 };
 
 auto DecryptFailure(uint32_t error) -> QString {
@@ -836,8 +845,7 @@ auto NotePageView::opened(const QByteArray& zip) -> QString {
   // The unpacked note: what the opened note shares stays with it, the rest
   // (info.json as it was read, say) is overwritten on every way out.
   const auto wipe = qScopeGuard([&entries]() {
-    if (!entries.has_value()) return;
-    for (auto& e : *entries) gf::sdk::WipeIfDetached(e.data);
+    if (entries.has_value()) WipeEntries(*entries);
   });
   const auto note = entries.has_value() ? ReadPack(*entries, Budgets{}, &why)
                                         : std::optional<Note>{};
@@ -1609,9 +1617,8 @@ void NotePageView::run_job(const Job& job) {
       auto entries = WritePack(payload->note, payload->bundle, payload->drop);
       // What was packed is the note in the clear: overwritten on every way
       // out, where the snapshot does not share it.
-      const auto wipe_entries = qScopeGuard([&entries]() {
-        for (auto& e : entries) gf::sdk::WipeIfDetached(e.data);
-      });
+      const auto wipe_entries =
+          qScopeGuard([&entries]() { WipeEntries(entries); });
       if (const auto over = CheckBudgets(entries, Budgets{});
           over.has_value()) {
         why = *over;
@@ -1629,13 +1636,8 @@ void NotePageView::run_job(const Job& job) {
                                      : std::optional<Note>{};
         const bool read_back = read.has_value();
         // Only checked: the plaintext read back goes now.
-        if (back.has_value()) {
-          for (auto& e : *back) gf::sdk::WipeIfDetached(e.data);
-        }
-        if (read.has_value()) {
-          gf::sdk::WipeIfDetached(read->markdown);
-          for (auto& a : read->assets) gf::sdk::WipeIfDetached(a);
-        }
+        if (back.has_value()) WipeEntries(*back);
+        if (read.has_value()) WipeNote(*read);
         if (!read_back) {
           why = u"the packed note did not read back: "_s + read_why;
         } else {
@@ -2076,8 +2078,7 @@ void NotePageView::forget() {
   snapshot_in_progress_ = false;
   snapshot_waiters_.clear();
   set_page_ready(false);
-  gf::sdk::WipeIfDetached(note_.markdown);
-  for (auto& a : note_.assets) gf::sdk::WipeIfDetached(a);
+  WipeNote(note_);
   note_ = {};
   gf::sdk::WipeIfDetached(last_markdown_);
   have_last_markdown_ = false;
