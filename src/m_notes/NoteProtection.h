@@ -84,7 +84,7 @@ struct KeyPackets {
 auto EveryReaderHasAPacket(const ProtectionConfig& config,
                            const KeyPackets& packets) -> bool;
 
-/// What is known of a key here (GFGpgKeyPrimaryUid).
+/// What is known of a key here (GFGpgKeyBriefOf).
 struct KeyFacts {
   QString fingerprint;
   QString label;
@@ -93,6 +93,7 @@ struct KeyFacts {
   bool expired = false;
   bool revoked = false;
   bool disabled = false;
+  bool has_secret = false;  ///< it can decrypt here
   [[nodiscard]] auto Usable() const -> bool {
     return found && can_encrypt && !expired && !revoked && !disabled;
   }

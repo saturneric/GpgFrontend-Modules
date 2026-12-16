@@ -248,6 +248,8 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   /// path_ as the note last read or wrote it, to notice another program's
   /// write before a Save replaces it.
   FileStamp disk_stamp_;
+  /// Readers the user chose to encrypt for although none can decrypt here.
+  std::optional<ProtectionConfig> lockout_accepted_;
   /// Restored from a record that says the note had been encrypted, for
   /// these readers: kept until it is encrypted again or saved as asked.
   std::optional<ProtectionConfig> restored_encrypted_for_;

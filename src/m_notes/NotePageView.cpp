@@ -1176,6 +1176,33 @@ void NotePageView::encrypt() {
                         .arg(bad.join(u", "_s)));
             return;
           }
+          // Encrypted only for others, the note is lost to its writer once
+          // saved: said before, and asked once for these readers.
+          const bool readable_here =
+              std::any_of(facts.cbegin(), facts.cend(),
+                          [](const KeyFacts& k) { return k.has_secret; });
+          if (!readable_here && !(v->lockout_accepted_ == readers)) {
+            QMessageBox box(
+                QMessageBox::Warning, GTrC::tr("You Cannot Decrypt This Note"),
+                GTrC::tr("None of the checked keys can decrypt here: their "
+                         "secret parts are not in this key database. Once "
+                         "saved, this note can be opened only by the holders "
+                         "of those keys.\n\nTo keep access, also check one "
+                         "of your own keys."),
+                QMessageBox::Cancel, v);
+            auto* go = box.addButton(GTrC::tr("Encrypt Anyway"),
+                                     QMessageBox::AcceptRole);
+            box.setDefaultButton(QMessageBox::Cancel);
+            box.exec();
+            if (self.isNull() || self->closing_) return;
+            if (box.clickedButton() != go) {
+              v->encrypting_ = false;
+              v->drop_pending_save();
+              v->show_save_state();
+              return;
+            }
+            v->lockout_accepted_ = readers;
+          }
         }
         v->checked_ = readers;
         v->set_status(GTrC::tr("Encrypting..."));
@@ -2066,6 +2093,7 @@ void NotePageView::forget() {
   missing_told_.clear();
   restored_encrypted_for_.reset();
   handed_encrypted_for_.reset();
+  lockout_accepted_.reset();
 }
 
 void NotePageView::WipeContent() {

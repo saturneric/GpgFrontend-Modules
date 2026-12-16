@@ -134,26 +134,17 @@ auto DescribeKeys(int channel, const QStringList& fingerprints)
   for (const auto& f : fingerprints) {
     KeyFacts k;
     k.fingerprint = f.toUpper();
-    if (const auto uid =
-            gf::sdk::PrimaryUid(GFModuleSdkContext(), channel, f)) {
+    // By the fingerprint itself: a key with no e-mail, or no UID at all, is
+    // described as fully as any other.
+    if (const auto brief =
+            gf::sdk::KeyBriefOf(GFModuleSdkContext(), channel, k.fingerprint)) {
       k.found = true;
-      k.label = uid->Address();
-      // The usability flags come with the key brief, found by the key's own
-      // e-mail. A key with none is left to the Host, which refuses to encrypt
-      // to it; Encrypt() then counts the packets and names the loss.
-      k.can_encrypt = true;
-      const auto briefs =
-          uid->email.isEmpty()
-              ? QList<gf::sdk::KeyBrief>{}
-              : gf::sdk::FindKeys(GFModuleSdkContext(), channel, uid->email);
-      for (const auto& brief : briefs) {
-        if (brief.fingerprint.toUpper() != k.fingerprint) continue;
-        k.can_encrypt = brief.can_encrypt;
-        k.expired = brief.usability == GF_KEY_EXPIRED;
-        k.revoked = brief.usability == GF_KEY_REVOKED;
-        k.disabled = brief.usability == GF_KEY_DISABLED;
-        break;
-      }
+      k.label = brief->uid;
+      k.can_encrypt = brief->can_encrypt;
+      k.expired = brief->usability == GF_KEY_EXPIRED;
+      k.revoked = brief->usability == GF_KEY_REVOKED;
+      k.disabled = brief->usability == GF_KEY_DISABLED;
+      k.has_secret = brief->has_secret;
     }
     out.insert(k.fingerprint, k);
   }
