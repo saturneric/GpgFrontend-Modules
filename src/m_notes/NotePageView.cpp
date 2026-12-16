@@ -84,7 +84,8 @@ auto RevisionRoot() -> QString {
 
 /// The pack's own budget, and room for the ZIP and OpenPGP framing around it.
 constexpr qint64 kMaxFileBytes = Budgets{}.max_total_bytes + 44LL * 1024 * 1024;
-/// As the page itself allows (editor.js): more pasted at once waits there.
+/// Images being stored at once; the page is told (post_ui), and more pasted
+/// meanwhile wait there.
 constexpr int kMaxPendingImages = 4;
 /// How long a snapshot waits for images still being stored.
 constexpr int kSnapshotRetries = 20;
@@ -665,8 +666,15 @@ void NotePageView::post_ui() {
   for (const auto& [key, text] : kWords) {
     strings.insert(QString::fromLatin1(key), GTrC::tr(text));
   }
-  post_json(
-      {{u"type"_s, u"ui"_s}, {u"theme"_s, theme}, {u"strings"_s, strings}});
+  // What the module accepts, so the page refuses the rest before sending it.
+  const QJsonObject limits{
+      {u"maxImageBytes"_s, Budgets{}.max_asset_bytes},
+      {u"maxPendingImages"_s, kMaxPendingImages},
+  };
+  post_json({{u"type"_s, u"ui"_s},
+             {u"theme"_s, theme},
+             {u"strings"_s, strings},
+             {u"limits"_s, limits}});
 }
 
 // --- opening -----------------------------------------------------------------

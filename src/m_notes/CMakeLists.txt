@@ -17,8 +17,8 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The editor page is web/dist/, built from web/src/ by
-# scripts/build_note_editor.sh and committed: building needs no Node.
+# The editor page is web/dist/, built from web/src/ by the page's own npm
+# scripts (web/package.json) and committed: building needs no Node.
 gf_add_module(
   NAME    notes
   QT      Core Gui Widgets Concurrent

@@ -1,11 +1,13 @@
 {
   "name": "gf-notes-editor",
   "private": true,
-  "description": "The m_notes editor page: Tiptap over the m_notes Markdown subset. Built into dist/ by scripts/build_note_editor.sh; dist/ is what the module embeds.",
+  "description": "The m_notes editor page: Tiptap over the m_notes Markdown subset. dist/ is what the module embeds: npm run build, test, check (dist/ matches the sources) and update (newer dependencies).",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node --test test/roundtrip.test.mjs test/page.test.mjs"
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "node tools/check.mjs",
+    "update": "node tools/update.mjs"
   },
   "dependencies": {
     "@tiptap/core": "3.32.0",
