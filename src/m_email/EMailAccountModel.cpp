@@ -243,20 +243,6 @@ auto MailAlias::FromJson(const QJsonObject& json) -> MailAlias {
   return alias;
 }
 
-auto MailSignerForSender(const QList<MailAccountConfig>& accounts,
-                         const QString& from_address) -> QString {
-  const auto from = from_address.trimmed();
-  if (from.isEmpty()) return {};
-  for (const auto& account : accounts) {
-    if (!account.enabled) continue;
-    if (account.address.trimmed().compare(from, Qt::CaseInsensitive) != 0) {
-      continue;
-    }
-    return account.default_key_fpr;
-  }
-  return {};
-}
-
 auto MailCleanAliases(const QList<MailAlias>& aliases, const QString& primary)
     -> QList<MailAlias> {
   QList<MailAlias> out;

@@ -32,7 +32,9 @@
 #include <functional>
 #include <optional>
 
+#include "EMailAccountModel.h"
 #include "EMailModel.h"
+#include "EMailViewLayout.h"
 
 //
 #include "GFSDKGpg.h"
@@ -180,3 +182,39 @@ auto DecryptEMLData(int channel, const QByteArray& data,
                     EMailMetaData& meta_data, QByteArray& eml_data,
                     uint32_t& err, QString& capsule_id,
                     QString* verify_capsule_id = nullptr) -> int;
+
+/**
+ * @brief The key database behind @p channel, as the envelope rules ask it.
+ *
+ * Every question goes to the database when it is asked, so a keyring built
+ * before a key was imported or the database switched still answers for now.
+ * The secret addresses are the one thing read at once.
+ */
+auto LiveKeyring(int channel) -> MailKeyring;
+
+/// Every key the key database has for each of @p addresses, as the key
+/// choosing rules (EMailPickRecipientKeys and its kin) read them.
+auto AddressKeysOf(const MailKeyring& keyring, const QStringList& addresses)
+    -> QList<EMailAddressKeys>;
+
+/**
+ * @brief The keys a message names as its recipients, by primary key.
+ *
+ * A message names the encryption subkey it was encrypted to, so each is
+ * looked up and replaced by its key's fingerprint. Hidden recipients and keys
+ * not in the key database are left out.
+ */
+auto ReplyKeysOf(int channel, const QList<EMailEncRecipient>& recipients)
+    -> EMailReplyKeys;
+
+/**
+ * @brief What an answer to a message starts from: @p keys, read off its
+ * ciphertext, and the key of the first signature that verified as sent by
+ * @p from. A bad signature, or one by another address, names no key.
+ */
+auto AnswerKeysOf(int channel, EMailReplyKeys keys,
+                  const QList<EMailSignatureResult>& signatures,
+                  const QString& from) -> EMailReplyKeys;
+
+/// The primary key fingerprint of the key or subkey @p spec names, or empty.
+auto PrimaryFingerprintOf(int channel, const QString& spec) -> QString;

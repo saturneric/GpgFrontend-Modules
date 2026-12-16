@@ -2932,6 +2932,12 @@ void EMailMailboxView::open_decrypted() {
   origin.arrived_encrypted = true;
   origin.decrypted_from = ref;
   origin.verification = std::exchange(decrypted_verification_, {});
+  // The tab gets the message decrypted and cannot see whom it was encrypted
+  // to; an answer from it starts from those keys.
+  if (card_ != nullptr) {
+    origin.message_keys = ReplyKeysOf(GFGpgCurrentChannel(GFModuleSdkContext()),
+                                      card_->Recipients());
+  }
 
   // One tab per message, as Open in a Tab keeps it: decrypting the same
   // message again shows the tab it is already in.
@@ -3390,6 +3396,18 @@ void EMailMailboxView::derive_from_shown(int mode) {
     compose->reply_where = where_text(ref.folder);
   }
   compose->answers_encrypted = encrypted;
+  // As from a tab: the keys it was encrypted to choose the address the
+  // answer is from, and with a good signature, the keys it is encrypted to.
+  if (how != EMailReplyMode::kFORWARD && card_ != nullptr) {
+    const auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
+    EMailVerificationResult checked;
+    if (!DecodeVerificationPayload(card_->VerificationPayload(), checked)) {
+      checked = {};
+    }
+    compose->answer_keys =
+        AnswerKeysOf(channel, ReplyKeysOf(channel, card_->Recipients()),
+                     checked.signatures, source.from);
+  }
   EMailOpenDerived(source, how, compose, readable, this);
   if (!readable) {
     set_status(tr("Nothing is quoted: the message is still encrypted."));

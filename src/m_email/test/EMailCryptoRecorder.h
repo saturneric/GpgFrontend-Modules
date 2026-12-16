@@ -93,6 +93,10 @@ struct Recording {
   /// Running out falls back to the default rather than failing, so a test only
   /// has to describe the regions it cares about.
   QList<QByteArray> verify_info_json;
+
+  /// The key ID a key lookup (GFGpgKeyBriefOf) answers with, for whatever it
+  /// is asked. Empty: no such key here.
+  QByteArray key_brief_id;
 };
 
 /// Buffers the fake SDK has handed out and not had back. A result struct that

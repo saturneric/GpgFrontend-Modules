@@ -30,6 +30,7 @@
 
 #include <functional>
 
+#include "EMailAccountModel.h"
 #include "EMailHelper.h"
 #include "GFModule.h"
 
@@ -58,3 +59,15 @@ void EMailOpenMailboxPage();
 /// @p receiver's thread, whether it could: false once that tab is closed.
 void EMailFocusTab(qint64 document_id, QObject* receiver,
                    std::function<void(bool)> on_done);
+
+/// The addresses the accounts send as, with their keys checked in one key
+/// database: how a tab and an operation see who may send.
+struct EMailSenders {
+  QString default_id;  ///< the default account's
+  MailKeyring keyring;
+  QList<MailIdentity> identities;  ///< MailIdentities() of the accounts
+};
+
+/// EMailSenders for the accounts as stored now and the key database behind
+/// @p channel, which is asked each question when it is asked.
+auto EMailLoadSenders(int channel) -> EMailSenders;

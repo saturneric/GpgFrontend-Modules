@@ -268,7 +268,11 @@ auto SetPgpSignedBody(int channel, const QString& key,
 
   auto public_key_part_header = public_key_part->getHeader();
 
-  auto public_key_name = QString("OpenPGP_0x%1.asc").arg(key.toUpper());
+  // Named by the key's own ID, whatever names the signer: a picked subkey
+  // comes as its fingerprint with "!", a whole key as its fingerprint.
+  const auto brief = gf::sdk::KeyBriefOf(GFModuleSdkContext(), channel, key);
+  const auto key_id = brief.has_value() ? brief->key_id : key;
+  auto public_key_name = QString("OpenPGP_0x%1.asc").arg(key_id.toUpper());
   auto public_key_part_content_type_header_field =
       public_key_part_header->getField<vmime::contentTypeField>(
           vmime::fields::CONTENT_TYPE);
@@ -1502,4 +1506,107 @@ void VerifyEMLMessageAsync(
             },
             Qt::QueuedConnection);
       });
+}
+
+namespace {
+
+// MailKeyUsability mirrors the SDK's numbers so the pure rules need no SDK.
+static_assert(kMAIL_KEY_USABLE == GF_KEY_USABLE &&
+              kMAIL_KEY_EXPIRING_SOON == GF_KEY_EXPIRING_SOON &&
+              kMAIL_KEY_EXPIRED == GF_KEY_EXPIRED &&
+              kMAIL_KEY_REVOKED == GF_KEY_REVOKED &&
+              kMAIL_KEY_DISABLED == GF_KEY_DISABLED);
+
+auto FactsOf(const gf::sdk::KeyBrief& brief) -> MailKeyFacts {
+  MailKeyFacts facts;
+  facts.fingerprint = brief.fingerprint;
+  facts.key_id = brief.key_id;
+  facts.uid = brief.uid;
+  facts.usability = brief.usability;
+  facts.can_encrypt = brief.can_encrypt;
+  facts.has_secret = brief.has_secret;
+  facts.sign_usable = brief.sign_usable;
+  facts.uid_revoked = brief.matched_uid_revoked;
+  facts.expires_at = brief.expires_at;
+  return facts;
+}
+
+}  // namespace
+
+auto LiveKeyring(int channel) -> MailKeyring {
+  MailKeyring keyring;
+  keyring.key_of =
+      [channel](const QString& spec) -> std::optional<MailKeyFacts> {
+    const auto brief = gf::sdk::KeyBriefOf(GFModuleSdkContext(), channel, spec);
+    if (!brief.has_value()) return std::nullopt;
+    return FactsOf(*brief);
+  };
+  keyring.keys_for = [channel](const QString& email) {
+    QList<MailKeyFacts> keys;
+    for (const auto& brief :
+         gf::sdk::FindKeys(GFModuleSdkContext(), channel, email)) {
+      keys.append(FactsOf(brief));
+    }
+    return keys;
+  };
+  for (const auto& uid :
+       gf::sdk::ListAddresses(GFModuleSdkContext(), channel, true)) {
+    const auto address = AddressOfUid(uid).toLower();
+    if (!address.isEmpty() && !keyring.secret_addresses.contains(address)) {
+      keyring.secret_addresses.append(address);
+    }
+  }
+  return keyring;
+}
+
+auto AddressKeysOf(const MailKeyring& keyring, const QStringList& addresses)
+    -> QList<EMailAddressKeys> {
+  QList<EMailAddressKeys> found;
+  for (const auto& address : addresses) {
+    EMailAddressKeys entry{address, {}};
+    if (keyring.keys_for) {
+      for (const auto& key : keyring.keys_for(address)) {
+        entry.keys.append(
+            {key.fingerprint, key.usability, key.can_encrypt, key.uid_revoked});
+      }
+    }
+    found.append(entry);
+  }
+  return found;
+}
+
+auto PrimaryFingerprintOf(int channel, const QString& spec) -> QString {
+  if (spec.trimmed().isEmpty()) return {};
+  const auto brief = gf::sdk::KeyBriefOf(GFModuleSdkContext(), channel, spec);
+  return brief.has_value() ? brief->fingerprint : QString();
+}
+
+auto ReplyKeysOf(int channel, const QList<EMailEncRecipient>& recipients)
+    -> EMailReplyKeys {
+  EMailReplyKeys keys;
+  for (const auto& recipient : recipients) {
+    if (recipient.hidden) continue;
+    const auto fpr = PrimaryFingerprintOf(
+        channel, recipient.fingerprint.isEmpty() ? recipient.key_id
+                                                 : recipient.fingerprint);
+    if (fpr.isEmpty()) continue;
+    auto& list = recipient.has_secret ? keys.own_fprs : keys.recipient_fprs;
+    if (!list.contains(fpr, Qt::CaseInsensitive)) list.append(fpr);
+  }
+  return keys;
+}
+
+auto AnswerKeysOf(int channel, EMailReplyKeys keys,
+                  const QList<EMailSignatureResult>& signatures,
+                  const QString& from) -> EMailReplyKeys {
+  // Only a signature that verified, and verified as this sender's, says
+  // which key the sender uses; the key it names may be a signing subkey.
+  for (const auto& signature : signatures) {
+    if (BadgeForSignature(signature, from) != EMailBadgeState::kSIGNED_GOOD) {
+      continue;
+    }
+    keys.signer_fpr = PrimaryFingerprintOf(channel, signature.fingerprint);
+    if (!keys.signer_fpr.isEmpty()) break;
+  }
+  return keys;
 }

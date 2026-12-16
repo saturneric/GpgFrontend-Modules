@@ -44,6 +44,8 @@
 #include "EMailOutgoing.h"
 #include "EMailTabRegistry.h"
 
+struct EMailSenders;
+
 class QLineEdit;
 class QPlainTextEdit;
 class QToolButton;
@@ -90,6 +92,12 @@ enum class EMailReplyMode : uint8_t;
 void EMailNotifyKeyringChanged();
 
 /**
+ * @brief Tells every open e-mail view that the mail accounts were changed in
+ * the settings, so From is checked against them again. Any thread.
+ */
+void EMailNotifyAccountsChanged();
+
+/**
  * @brief Why an e-mail document cannot be modified, when it cannot.
  */
 enum class EMailLockReason : uint8_t {
@@ -131,6 +139,11 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
    * at, and otherwise leaves the work to the next visit.
    */
   void NotifyKeyringChanged();  // NOLINT
+
+  /**
+   * @brief Checks From again against the accounts as they are now saved.
+   */
+  void NotifyAccountsChanged();  // NOLINT
 
   /**
    * @brief Takes a verification the host performed as this message's answer.
@@ -316,6 +329,9 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
  protected:
   /// Accepts a drag only when it carries files and the document may change.
   void changeEvent(QEvent* event) override;
+  /// Checks the sending identity's key again: the key database may have been
+  /// switched while the tab was out of sight.
+  void showEvent(QShowEvent* event) override;
   /// Keeps the action row's wording in step with the room it has.
   void resizeEvent(QResizeEvent* event) override;
   void dragEnterEvent(QDragEnterEvent* event) override;
@@ -415,6 +431,31 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// Puts focus where this tab is about to be used: the recipient of a draft,
   /// the body of a message that arrived.
   void focus_first_field();
+  /// Who this tab sends as, with its key checked in the key database in use.
+  [[nodiscard]] auto tab_identity() const -> std::optional<MailIdentity>;
+  /// The same, read from @p senders already loaded.
+  [[nodiscard]] auto tab_identity(const EMailSenders& senders) const
+      -> std::optional<MailIdentity>;
+  /// Shows on From whether the sending identity's key can sign here, and
+  /// offers the identity chooser while the message can be edited.
+  void refresh_from_identity();
+  /// A message nobody has sent yet: one written here, or one that came with
+  /// no Message-ID (a reply or forward, a draft brought back).
+  [[nodiscard]] auto is_being_written() const -> bool;
+  /// The From field's drop-down: every address the accounts send as.
+  void show_identity_menu();
+  /// Starts a new message from the account's own address, when its key can
+  /// sign here. A starting value: the tab is not edited by it.
+  void prefill_from();
+  /// The keys an answer to this message starts from: whom it was encrypted
+  /// to, and who signed it, if a signature verified.
+  [[nodiscard]] auto answer_keys() const -> EMailReplyKeys;
+  /// An answer, shown for the first time: sets the ticks to exactly the keys
+  /// the answered message's keys choose for its addresses (EMailAnswerTicks),
+  /// none included, quietly and once.
+  void tick_answer_keys();
+  /// Runs tick_answer_keys() once, when the tab is an answer on screen.
+  void maybe_tick_answer_keys();
   /// Why the document may not be modified, if it may not.
   [[nodiscard]] auto content_lock() const -> EMailLockReason;
   /// Applies content_lock() to every widget that can modify the document.
@@ -520,7 +561,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   /// tooltip in place of what it normally says. Never changes visibility.
   void set_action_available(QAction* action, bool available,
                             const QString& why);
-  /// Offers the keyring's addresses as hints on the address fields.
+  /// Offers the keyring's addresses as hints on the address fields, once per
+  /// key database until a keyring or accounts notice.
   void install_address_hints();
   /// Updates the short note about how the body is being shown.
   /// Shows or hides the Cc and Bcc rows. Never clears them: collapsing a row
@@ -614,6 +656,21 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
   QLineEdit* cc_edit_{};
   QLineEdit* bcc_edit_{};
   QLineEdit* subject_edit_{};
+  /// On From: opens the identity chooser.
+  QAction* from_choose_act_{};
+  /// On From: the sending identity's key cannot sign in this key database.
+  QAction* from_warning_act_{};
+  /// Collects a burst of typing in From into one key check.
+  QTimer* identity_timer_{};
+  /// The channel the address hints were built for; -1 when they are to be
+  /// built again. A large keyring takes long enough to list that doing it on
+  /// every focus change shows.
+  int hints_channel_ = -1;
+  /// Whom the message this tab shows was encrypted to. Kept through an
+  /// in-place decrypt, which is when it can no longer be read off the bytes.
+  EMailReplyKeys message_keys_;
+  /// tick_answer_keys() has run.
+  bool answer_keys_ticked_{false};
   QToolButton* cc_bcc_toggle_{};
   QToolButton* select_keys_button_{};
   QFormLayout* header_form_{};
@@ -727,7 +784,8 @@ class EMailPageView : public QWidget, public gf::ui::DocumentWidget {
  *
  * What a tab's Reply buttons and the Mailbox both do. @p compose, when given,
  * is the account the new message is written with and what it answers; the
- * new tab claims it. Without @p quote nothing of @p source's body is quoted.
+ * new tab claims it, marked as an answer (EMailTabOrigin::answers) given or
+ * not. Without @p quote nothing of @p source's body is quoted.
  * Failures are told over @p parent. GUI thread.
  */
 void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,

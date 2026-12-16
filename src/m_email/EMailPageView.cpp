@@ -98,6 +98,26 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+/// The entries of a field that takes several, separated by ";", trimmed.
+auto EntriesIn(const QString& text) -> QStringList {
+  QStringList out;
+  for (const auto& part : text.split(';', Qt::SkipEmptyParts)) {
+    const auto trimmed = part.trimmed();
+    if (!trimmed.isEmpty()) out.append(trimmed);
+  }
+  return out;
+}
+
+/// The bare addresses of such a field, lower case.
+auto AddressesIn(const QString& text) -> QStringList {
+  QStringList out;
+  for (const auto& entry : EntriesIn(text)) {
+    const auto address = AddressOfUid(entry);
+    if (!address.isEmpty()) out.append(address);
+  }
+  return out;
+}
+
 /// How far a locked surface moves from the page's own background towards its
 /// muted foreground. Enough to read as a different material, not enough to
 /// compete with the message sitting on it.
@@ -488,6 +508,33 @@ void EMailPageView::apply_colors() {
 void EMailPageView::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
   if (gf::ui::IsRestyle(event)) apply_colors();
+  // Coming back to the window is where a key database switched in the
+  // meantime shows: nothing else announces the switch.
+  if (event->type() == QEvent::ActivationChange && isActiveWindow() &&
+      isVisible()) {
+    refresh_from_identity();
+  }
+}
+
+void EMailPageView::showEvent(QShowEvent* event) {
+  QWidget::showEvent(event);
+  refresh_from_identity();
+  maybe_tick_answer_keys();
+}
+
+void EMailPageView::maybe_tick_answer_keys() {
+  // On screen and loaded, in whichever order those happen: a new tab can be
+  // shown before its message arrives, or the other way round.
+  if (answer_keys_ticked_ || !isVisible() || !origin_.has_value() ||
+      !origin_->answers) {
+    return;
+  }
+  answer_keys_ticked_ = true;
+  // After the show: the key list it ticks belongs to the window, which is
+  // still settling which tab is current.
+  QTimer::singleShot(0, this, [self = QPointer(this)]() {
+    if (self) self->tick_answer_keys();
+  });
 }
 
 auto EMailPageView::build_message_surface() -> QWidget* {
@@ -511,6 +558,29 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   bcc_edit_ = new QLineEdit(this);
   subject_edit_ = new QLineEdit(this);
 
+  // From is an address the accounts send as: a drop-down offers them, typing
+  // still works. Beside it, a warning when that address's signing key cannot
+  // be used in the key database in use.
+  from_choose_act_ =
+      from_edit_->addAction(QIcon(kEMailIconMore), QLineEdit::TrailingPosition);
+  from_choose_act_->setToolTip(tr("Choose who this message is from"));
+  connect(from_choose_act_, &QAction::triggered, this,
+          [this]() { show_identity_menu(); });
+  from_warning_act_ = from_edit_->addAction(QIcon(kEMailIconCaveat),
+                                            QLineEdit::TrailingPosition);
+  from_warning_act_->setVisible(false);
+  connect(from_warning_act_, &QAction::triggered, this, [this]() {
+    QToolTip::showText(from_edit_->mapToGlobal(QPoint(0, from_edit_->height())),
+                       from_warning_act_->toolTip(), from_edit_);
+  });
+  identity_timer_ = new QTimer(this);
+  identity_timer_->setSingleShot(true);
+  identity_timer_->setInterval(300);
+  connect(identity_timer_, &QTimer::timeout, this,
+          [this]() { refresh_from_identity(); });
+  connect(from_edit_, &QLineEdit::textChanged, identity_timer_,
+          qOverload<>(&QTimer::start));
+
   // Send follows what is actually in the fields, so the reason it is off is
   // never one edit out of date.
   for (auto* edit :
@@ -529,7 +599,9 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   // Separator is shown rather than assumed: the old dialog explained it in a
   // tips label the user had to find first.
   const auto multi = tr("Separate several addresses with \";\"");
-  to_edit_->setPlaceholderText(multi);
+  // The placeholders on From and To are set with the lock: they promise what
+  // Sign and Encrypt fill in, which a locked message does not take.
+  to_edit_->setToolTip(multi);
   cc_edit_->setToolTip(multi);
   // Said plainly, because the behaviour is deliberate and would otherwise
   // look like data loss: what is typed here never becomes a header.
@@ -555,18 +627,18 @@ auto EMailPageView::build_message_surface() -> QWidget* {
     return label;
   };
 
-  form->addRow(caption(tr("From:")), from_edit_);
+  // The buttons sit on the From row, which holds one address and so has room
+  // to spare; To keeps its width for a list.
+  auto* from_row = new QWidget(this);
+  auto* from_row_layout = new QHBoxLayout(from_row);
+  from_row_layout->setContentsMargins(0, 0, 0, 0);
+  from_row_layout->setSpacing(6);
+  from_row_layout->addWidget(from_edit_, 1);
 
-  // "To" carries the toggle for the two rows most messages never use, so the
-  // common case is four rows rather than six. The toggle only shows and hides:
-  // it used to clear the fields as well, which threw away addresses whenever
-  // the row was collapsed by accident.
-  auto* to_row = new QWidget(this);
-  auto* to_row_layout = new QHBoxLayout(to_row);
-  to_row_layout->setContentsMargins(0, 0, 0, 0);
-  to_row_layout->setSpacing(6);
-  to_row_layout->addWidget(to_edit_, 1);
-
+  // The toggle for the two rows most messages never use, so the common case
+  // is four rows rather than six. It only shows and hides: it used to clear
+  // the fields as well, which threw away addresses whenever the rows were
+  // collapsed by accident.
   cc_bcc_toggle_ = new QToolButton(this);
   cc_bcc_toggle_->setText(tr("Cc/Bcc"));
   cc_bcc_toggle_->setCheckable(true);
@@ -575,10 +647,9 @@ auto EMailPageView::build_message_surface() -> QWidget* {
   cc_bcc_toggle_->setToolTip(
       tr("Show carbon copy and blind carbon copy (%1)")
           .arg(cc_bcc_toggle_->shortcut().toString(QKeySequence::NativeText)));
-  to_row_layout->addWidget(cc_bcc_toggle_);
+  from_row_layout->addWidget(cc_bcc_toggle_);
 
-  // Beside the addresses it reads. Bcc is left out on purpose: see its
-  // tooltip above.
+  // Bcc is left out on purpose: see its tooltip above.
   select_keys_button_ = new QToolButton(this);
   select_keys_button_->setText(tr("Select Keys"));
   select_keys_button_->setAutoRaise(true);
@@ -587,9 +658,10 @@ auto EMailPageView::build_message_surface() -> QWidget* {
          "the Key ToolBox, ready for Encrypt."));
   connect(select_keys_button_, &QToolButton::clicked, this,
           [this]() { select_recipient_keys(); });
-  to_row_layout->addWidget(select_keys_button_);
+  from_row_layout->addWidget(select_keys_button_);
 
-  form->addRow(caption(tr("To:")), to_row);
+  form->addRow(caption(tr("From:")), from_row);
+  form->addRow(caption(tr("To:")), to_edit_);
   form->addRow(caption(tr("Cc:")), cc_edit_);
   form->addRow(caption(tr("Bcc:")), bcc_edit_);
 
@@ -1287,6 +1359,16 @@ void EMailPageView::style_as_locked(bool locked) {
   // writing is least true.
   body_edit_->setPlaceholderText(locked ? QString()
                                         : tr("Write your message here."));
+  // Left empty, the keys decide: Sign and Encrypt fill in who it is from and
+  // to.
+  from_edit_->setPlaceholderText(
+      locked ? QString()
+             : tr("Leave empty to use the signing key or your default "
+                  "account"));
+  to_edit_->setPlaceholderText(
+      locked ? QString()
+             : tr("Leave empty to use the encryption keys. Separate several "
+                  "with \";\""));
 }
 
 void EMailPageView::SetForensicMode(bool on) {
@@ -1342,6 +1424,15 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   // The comparison is sound because the round trip is byte-exact: the host
   // remembers a CRLF document as CRLF and restores it in DocumentBytes().
   const bool same_document = !last_source_.isEmpty() && source == last_source_;
+  // A message being written that this tab has already put into the document
+  // stays one being written when other bytes come back: signing or
+  // encrypting it, which also gives it a Message-ID, does not make it a
+  // message someone sent. Being written as the action bar means it, so a
+  // reply or forward counts: its bytes parse as a message, and only the
+  // missing Message-ID said it was not one received. A tab that has written
+  // nothing yet -- one the Mailbox or a file is about to fill -- goes by the
+  // bytes.
+  const bool writing = is_being_written() && !last_source_.isEmpty();
 
   vmime::shared_ptr<vmime::message> parsed;
   const bool is_eml = CheckIfEMLMessage(source, parsed);
@@ -1367,7 +1458,7 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   // through the host and came home.
   if (!same_document) {
     source_is_original_ = is_eml;
-    document_is_received_ = is_eml;
+    document_is_received_ = is_eml && !writing;
     loaded_without_id_ = message_.message_id.trimmed().isEmpty();
   }
 
@@ -1377,6 +1468,11 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   if (auto origin = EMailTabRegistry::Instance()->Claim(
           this, is_eml ? message_.message_id : QString())) {
     origin_ = std::move(origin);
+    // Handed over decrypted, the tab cannot read these off its own bytes. A
+    // reload returns the same origin, which must not wipe what was read.
+    if (!origin_->message_keys.IsEmpty()) {
+      message_keys_ = origin_->message_keys;
+    }
     if (!same_document && origin_->is_draft) {
       document_is_received_ = false;
       source_is_original_ = false;
@@ -1403,6 +1499,12 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   // the message turned out to BE, so the classification has to exist first.
   apply_content_lock();
 
+  // A new message: a tab with nothing in it yet. Never an opened file, a
+  // draft, a reply or a forward, which all arrive with bytes.
+  if (!same_document && source.isEmpty()) prefill_from();
+  refresh_from_identity();
+  maybe_tick_answer_keys();
+
   loading_ = false;
 
   // A freshly loaded view matches the document exactly, which is what lets the
@@ -1410,7 +1512,9 @@ void EMailPageView::LoadFromSource(const QByteArray& source) {
   dirty_ = false;
   inspection_stale_ = false;
 
-  focus_first_field();
+  // Not while the raw source is shown: every keystroke there comes back
+  // through here, and taking focus sent the rest of the typing into To.
+  if (isVisible()) focus_first_field();
 }
 
 void EMailPageView::focus_first_field() {
@@ -1468,27 +1572,57 @@ void EMailPageView::refresh_structure() {
 void EMailPageView::ApplyEditorFont(const QFont& font) {
   // The body is the document's text, so it follows the text editor font. The
   // header fields, buttons and tables are chrome and deliberately do not.
-  if (body_edit_ != nullptr) body_edit_->setFont(font);
+  if (body_edit_ != nullptr) {
+    body_edit_->setFont(font);
+    // The placeholder is painted in the viewport's font, which does not
+    // follow: "Write your message here." stayed in the interface's size.
+    body_edit_->viewport()->setFont(font);
+  }
   if (body_view_ != nullptr) body_view_->setFont(font);
 }
 
+namespace {
 
-void EMailNotifyKeyringChanged() {
-  // The keyring is refreshed on a worker thread, so this can arrive from one;
-  // everything below touches widgets and must not.
+/// Runs @p notify on every open message view, on the GUI thread: a notice can
+/// come from a worker thread, and views are widgets.
+void NotifyLiveViews(void (EMailPageView::*notify)()) {
   QMetaObject::invokeMethod(
       qApp,
-      []() {
+      [notify]() {
         auto& views = LiveViews();
         views.removeAll(QPointer<EMailPageView>());
         for (const auto& view : views) {
-          if (!view.isNull()) view->NotifyKeyringChanged();
+          if (!view.isNull()) (view.data()->*notify)();
         }
       },
       Qt::QueuedConnection);
 }
 
+}  // namespace
+
+void EMailNotifyKeyringChanged() {
+  // The keyring is refreshed on a worker thread, so this can arrive from one.
+  NotifyLiveViews(&EMailPageView::NotifyKeyringChanged);
+}
+
+void EMailNotifyAccountsChanged() {
+  NotifyLiveViews(&EMailPageView::NotifyAccountsChanged);
+}
+
+void EMailPageView::NotifyAccountsChanged() {
+  // An address added or removed, or a signing key chosen or cleared: what
+  // From can send as, and whether its key can sign, are about the accounts.
+  // A hidden tab checks when it is shown.
+  hints_channel_ = -1;
+  if (isVisible()) refresh_from_identity();
+}
+
 void EMailPageView::NotifyKeyringChanged() {
+  hints_channel_ = -1;
+  // Whether the sending identity's key can sign is about the key database too.
+  // A hidden tab checks when it is shown.
+  if (isVisible()) refresh_from_identity();
+
   // Whether this message can be opened is a statement ABOUT the key database,
   // so it stops being true the moment that database changes: import the secret
   // key it was encrypted to, or switch to a profile that holds it, and
@@ -1628,9 +1762,41 @@ void EMailPageView::slot_derive_message(int mode) {
     }
     compose->answers_encrypted = origin_->arrived_encrypted || seen_encrypted_;
   }
+  // An answer starts from the keys of the message it answers: they choose
+  // the address it is sent from and the keys it is encrypted to.
+  if (static_cast<EMailReplyMode>(mode) != EMailReplyMode::kFORWARD) {
+    if (const auto keys = answer_keys(); !keys.IsEmpty()) {
+      if (!compose.has_value()) compose.emplace();
+      compose->answer_keys = keys;
+    }
+  }
   EMailTabRegistry::Instance()->Keep(this);
   EMailOpenDerived(message_, static_cast<EMailReplyMode>(mode), compose, true,
                    this);
+}
+
+auto EMailPageView::answer_keys() const -> EMailReplyKeys {
+  return AnswerKeysOf(GFGpgCurrentChannel(GFModuleSdkContext()), message_keys_,
+                      cached_verification_.signatures, message_.from);
+}
+
+void EMailPageView::tick_answer_keys() {
+  if (!origin_.has_value() || content_lock() != EMailLockReason::kNONE) {
+    return;
+  }
+  const auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
+  const auto ticked = EMailAnswerTicks(
+      origin_->answers,
+      AddressKeysOf(LiveKeyring(channel), AddressesIn(to_edit_->text()) +
+                                              AddressesIn(cc_edit_->text())),
+      origin_->answer_keys);
+  // Nothing found clears the ticks too: what an earlier message left ticked
+  // is not this answer's, and Encrypt would fill an empty To from it. Nothing
+  // is said; Select Keys is there for the rest.
+  if (!ticked.has_value()) return;
+  Commands().Invoke<gf::cmd::host::KeysSetChecked>(
+      {static_cast<qint64>(channel), *ticked}, this,
+      [](const gf::cmd::Outcome<gf::cmd::host::KeysSetChecked::Result>&) {});
 }
 
 auto EMailPageView::ReadableMessage() const -> const EMailMetaData* {
@@ -1668,23 +1834,22 @@ void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,
       EMailPageView::tr("\n\nThis message itself has not been changed.");
 
   // Whichever of the user's own addresses the message was sent to: the From
-  // of the reply, and kept out of a reply-all. Taken from the configured
-  // accounts, default first; the first To/Cc entry used to stand in for it,
-  // which made the reply come "from" somebody else.
-  QStringList own;
-  const auto preferred = EMailAccountStore::DefaultAccount();
-  if (preferred.enabled && !preferred.address.isEmpty()) {
-    own.append(preferred.Label());
-  }
-  for (const auto& account : EMailAccountStore::Load()) {
-    if (account.enabled && !account.address.isEmpty()) {
-      own.append(account.Label());
-    }
-  }
+  // of the reply, and kept out of a reply-all. Every address the accounts
+  // send as, aliases included, default account first; the first To/Cc entry
+  // used to stand in for it, which made the reply come "from" somebody else.
+  // A message reached through a list or a blind copy names none of them, and
+  // is answered from the address whose key could read it.
+  const auto senders =
+      EMailLoadSenders(GFGpgCurrentChannel(GFModuleSdkContext()));
+  const auto own = MailReplyOwnAddresses(
+      senders.identities,
+      compose.has_value() ? compose->answer_keys.own_fprs : QStringList(),
+      senders.keyring);
 
   QByteArray eml;
   QString subject;
-  if (BuildDerivedEML(source, mode, own, quote, eml, subject) != 0) {
+  if (BuildDerivedEML(source, mode, own.All(), quote, eml, subject,
+                      own.reading) != 0) {
     MLogWarn("failed to build the derived message");
     QMessageBox::warning(
         parent, what,
@@ -1706,7 +1871,11 @@ void EMailOpenDerived(const EMailMetaData& source, EMailReplyMode mode,
   // The Host opens the tab; a document of type "email" gets a view of this
   // same kind, which loads the message. It is a draft nobody has saved, and
   // the tab says so.
-  if (compose) EMailTabRegistry::Instance()->Expect(*compose);
+  // Every answer has an origin, if only to say it is one: its first show
+  // sets the Key ToolBox ticks.
+  auto origin = compose.value_or(EMailTabOrigin{});
+  origin.answers = true;
+  EMailTabRegistry::Instance()->Expect(origin);
 
   QPointer<QWidget> guard(parent);
   Commands().Invoke<gf::cmd::host::DocumentOpen>(
@@ -1819,9 +1988,13 @@ void EMailPageView::refresh_locked_capability(const QStringList& named) {
   // for mail encrypted to someone else who happened to share an address.
   const auto* ciphertext = FindEncryptedCiphertextPart(tree_root_);
   if (ciphertext != nullptr) {
-    const auto recipients = SniffCiphertextKeys(
-        GFGpgCurrentChannel(GFModuleSdkContext()), ciphertext->data);
+    const auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
+    const auto recipients = SniffCiphertextKeys(channel, ciphertext->data);
     if (!recipients.isEmpty()) {
+      // Kept for an answer, while the bytes still say it: decrypting in place
+      // takes them out of the document. Read again with the key database, as
+      // which of them are the user's own is about it too.
+      message_keys_ = ReplyKeysOf(channel, recipients);
       show_decrypt_capability(DescribeDecryptCapability(recipients));
       return;
     }
@@ -2196,37 +2369,155 @@ void EMailPageView::set_action_available(QAction* action, bool available,
 }
 
 auto EMailPageView::PreferredSigner() const -> QString {
-  return MailSignerForSender(EMailAccountStore::Load(),
-                             AddressOfUid(from_edit_->text()));
+  // The key of whoever this tab sends as, and only when it can sign here: the
+  // picker opens with it ticked. An empty From is the account's own address,
+  // so a Sign with no key chosen signs as the account and From follows.
+  const auto identity = tab_identity();
+  if (!identity.has_value() || identity->key_state != MailKeyState::kOK) {
+    return {};
+  }
+  return identity->key;
+}
+
+auto EMailPageView::tab_identity() const -> std::optional<MailIdentity> {
+  return tab_identity(
+      EMailLoadSenders(GFGpgCurrentChannel(GFModuleSdkContext())));
+}
+
+auto EMailPageView::tab_identity(const EMailSenders& senders) const
+    -> std::optional<MailIdentity> {
+  return MailTabIdentity(senders.identities, from_edit_->text(),
+                         origin_.has_value() ? origin_->account_id : QString(),
+                         senders.default_id, senders.keyring);
+}
+
+void EMailPageView::refresh_from_identity() {
+  if (from_choose_act_ == nullptr) return;
+  // Only a message being written has a sender to choose or to warn about: a
+  // received one is from somebody else, even when nothing locks its fields.
+  const bool editable =
+      content_lock() == EMailLockReason::kNONE && is_being_written();
+  from_choose_act_->setVisible(editable);
+  identity_timer_->stop();
+
+  QStringList warnings;
+  if (editable) {
+    const auto senders =
+        EMailLoadSenders(GFGpgCurrentChannel(GFModuleSdkContext()));
+    const auto identity = tab_identity(senders);
+    if (identity.has_value()) {
+      if (identity->key_state == MailKeyState::kUNUSABLE) {
+        warnings.append(
+            tr("The signing key chosen for this address cannot be used here: "
+               "%1. "
+               "Choose another key when signing, or change it in the account "
+               "settings.")
+                .arg(MailKeyProblemText(identity->problem)));
+      }
+      const auto health =
+          MailCheckIdentity(*identity, senders.identities, senders.keyring,
+                            QDateTime::currentDateTime());
+      if (health.expires_soon.has_value()) {
+        warnings.append(
+            tr("The signing key for this address expires on %1. Extend its "
+               "expiry date before then to keep signing with it.")
+                .arg(QLocale().toString(health.expires_soon->date(),
+                                        QLocale::LongFormat)));
+      }
+      if (health.self_unreadable) {
+        warnings.append(
+            tr("This account also encrypts to your own key, but no key of "
+               "yours for this address can be encrypted to here. You will not "
+               "be able to read what you send."));
+      }
+    }
+  }
+  from_warning_act_->setVisible(!warnings.isEmpty());
+  from_warning_act_->setToolTip(warnings.join("\n\n"));
+}
+
+auto EMailPageView::is_being_written() const -> bool {
+  return !document_is_received_ || loaded_without_id_;
+}
+
+void EMailPageView::show_identity_menu() {
+  if (content_lock() != EMailLockReason::kNONE || !is_being_written()) {
+    return;
+  }
+
+  const auto senders =
+      EMailLoadSenders(GFGpgCurrentChannel(GFModuleSdkContext()));
+  const auto current = tab_identity(senders);
+
+  QMenu menu(this);
+  if (senders.identities.isEmpty()) {
+    menu.addAction(tr("No mail account is set up"))->setEnabled(false);
+  }
+  QString account_id = senders.identities.isEmpty()
+                           ? QString()
+                           : senders.identities.front().account_id;
+  for (const auto& identity : senders.identities) {
+    // One block per account, its own address first.
+    if (identity.account_id != account_id) {
+      account_id = identity.account_id;
+      menu.addSeparator();
+    }
+
+    QStringList notes;
+    if (identity.source == MailIdentity::Source::kALIAS) {
+      notes.append(tr("alias"));
+    } else if (identity.source == MailIdentity::Source::kKEY_UID) {
+      notes.append(tr("on your key"));
+    }
+    if (identity.key_state == MailKeyState::kNONE) {
+      notes.append(tr("no key"));
+    } else if (identity.key_state == MailKeyState::kUNUSABLE) {
+      notes.append(
+          tr("key not usable: %1").arg(MailKeyProblemText(identity.problem)));
+    }
+    auto text = identity.Label();
+    if (!notes.isEmpty()) text += u"  ("_s + notes.join(u", "_s) + u")"_s;
+
+    // Every one can be chosen: From is an address, and Sign asks for a key.
+    // A name may hold "&", which a menu would take for a shortcut mark.
+    auto* action = menu.addAction(EMailMenuText(text));
+    if (identity.key_state == MailKeyState::kUNUSABLE) {
+      action->setIcon(QIcon(kEMailIconCaveat));
+    }
+    action->setCheckable(true);
+    action->setChecked(
+        current.has_value() && current->account_id == identity.account_id &&
+        current->address.compare(identity.address, Qt::CaseInsensitive) == 0);
+    connect(action, &QAction::triggered, this,
+            [this, label = identity.Label()]() {
+              if (content_lock() != EMailLockReason::kNONE) return;
+              from_edit_->setText(label);
+              mark_dirty();
+              refresh_from_identity();
+            });
+  }
+  menu.exec(from_edit_->mapToGlobal(QPoint(0, from_edit_->height())));
+}
+
+void EMailPageView::prefill_from() {
+  if (content_lock() != EMailLockReason::kNONE) return;
+  if (!from_edit_->text().trimmed().isEmpty()) return;
+  const auto identity = tab_identity();
+  if (!identity.has_value() || identity->key_state != MailKeyState::kOK) {
+    return;
+  }
+  from_edit_->setText(identity->Label());
 }
 
 void EMailPageView::select_recipient_keys() {
-  const auto split = [](const QString& text) {
-    QStringList out;
-    for (const auto& part : text.split(';', Qt::SkipEmptyParts)) {
-      const auto address = AddressOfUid(part.trimmed());
-      if (!address.isEmpty()) out.append(address);
-    }
-    return out;
-  };
-  QStringList addresses = split(from_edit_->text());
-  addresses += split(to_edit_->text());
-  addresses += split(cc_edit_->text());
+  const auto addresses = AddressesIn(from_edit_->text()) +
+                         AddressesIn(to_edit_->text()) +
+                         AddressesIn(cc_edit_->text());
   if (addresses.isEmpty()) return;
 
   const auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
-  QList<EMailAddressKeys> found;
-  for (const auto& address : addresses) {
-    EMailAddressKeys entry{address, {}};
-    for (const auto& key :
-         gf::sdk::FindKeys(GFModuleSdkContext(), channel, address)) {
-      entry.keys.append({key.fingerprint, key.usability, key.can_encrypt,
-                         key.matched_uid_revoked});
-    }
-    found.append(entry);
-  }
-
-  const auto pick = EMailPickRecipientKeys(found);
+  const auto pick =
+      EMailPickRecipientKeys(AddressKeysOf(LiveKeyring(channel), addresses));
   if (pick.ambiguous_offer.isEmpty()) {
     apply_recipient_keys(channel, pick.fingerprints, pick.missing);
     return;
@@ -2302,19 +2593,10 @@ void EMailPageView::refresh_send_state() {
   // runs on every keystroke, and collect_fields() copies the entire body and
   // writes into message_ -- neither of which a button's enabled state has any
   // business doing.
-  const auto split = [](const QString& text) {
-    QStringList out;
-    for (const auto& part : text.split(';', Qt::SkipEmptyParts)) {
-      const auto trimmed = part.trimmed();
-      if (!trimmed.isEmpty()) out.append(trimmed);
-    }
-    return out;
-  };
-
   const auto from = from_edit_->text().trimmed();
-  const auto to = split(to_edit_->text());
-  const auto cc = split(cc_edit_->text());
-  const auto bcc = split(bcc_edit_->text());
+  const auto to = EntriesIn(to_edit_->text());
+  const auto cc = EntriesIn(cc_edit_->text());
+  const auto bcc = EntriesIn(bcc_edit_->text());
   const auto subject = subject_edit_->text().trimmed();
 
   select_keys_button_->setEnabled(!from.isEmpty() || !to.isEmpty() ||
@@ -2363,10 +2645,12 @@ void EMailPageView::refresh_send_state() {
  * resolves it properly through the security view.
  */
 void EMailPageView::install_address_hints() {
-  const auto addresses = [](bool secret_only) {
-    return gf::sdk::ListAddresses(GFModuleSdkContext(),
-                                  GFGpgCurrentChannel(GFModuleSdkContext()),
-                                  secret_only);
+  const auto channel = GFGpgCurrentChannel(GFModuleSdkContext());
+  if (channel == hints_channel_) return;
+  hints_channel_ = channel;
+
+  const auto addresses = [channel](bool secret_only) {
+    return gf::sdk::ListAddresses(GFModuleSdkContext(), channel, secret_only);
   };
 
   // From is one identity, so it completes against what the user can send AS.
@@ -2384,8 +2668,10 @@ void EMailPageView::install_address_hints() {
     senders.append(entry);
   };
 
-  for (const auto& account : EMailAccountStore::Load()) {
-    if (account.enabled) remember(account.Label());
+  // Every address the accounts send as -- own, alias, and the others on the
+  // account's key -- in the order the From drop-down shows them.
+  for (const auto& identity : EMailLoadSenders(channel).identities) {
+    remember(identity.Label());
   }
   for (const auto& entry : addresses(true)) remember(entry);
 
@@ -2677,21 +2963,12 @@ void EMailPageView::refresh_fields() {
 }
 
 void EMailPageView::collect_fields() {
-  const auto split = [](const QString& s) {
-    QStringList out;
-    for (const auto& part : s.split(';', Qt::SkipEmptyParts)) {
-      const auto trimmed = part.trimmed();
-      if (!trimmed.isEmpty()) out.append(trimmed);
-    }
-    return out;
-  };
-
   message_.from = from_edit_->text().trimmed();
-  message_.to = split(to_edit_->text());
-  message_.cc = split(cc_edit_->text());
+  message_.to = EntriesIn(to_edit_->text());
+  message_.cc = EntriesIn(cc_edit_->text());
   // Straight into compose state, never into the message. The serializer has
   // no way to write a Bcc header, so this is the only place it can live.
-  compose_.bcc = split(bcc_edit_->text());
+  compose_.bcc = EntriesIn(bcc_edit_->text());
   message_.subject = subject_edit_->text();
   message_.body = body_edit_->toPlainText().toUtf8();
 
@@ -2906,7 +3183,7 @@ void EMailPageView::apply_action_bar() {
   // it goes out -- which is what tells a reply being written from the message
   // it answers.
   const bool is_message = document_is_received_;
-  const bool draft = !is_message || loaded_without_id_;
+  const bool draft = is_being_written();
   const auto s = EMailActionBar(
       {is_message, draft, content_lock() == EMailLockReason::kNONE,
        is_message && security_state_ == EMailSecurityState::kPLAIN, forensic_,
@@ -3007,6 +3284,11 @@ auto EMailPageView::SaveToSource() -> QByteArray {
     serialize_failed_ = true;
     return last_source_;
   }
+
+  // Blind recipients only: the message says it is addressed to nobody by
+  // name (RFC 5322 3.6.3) rather than to no one, so that filling an empty To
+  // from the encryption keys can never name a blind recipient.
+  if (!compose_.bcc.isEmpty()) eml = MailMarkBlindOnly(eml);
 
   serialize_failed_ = false;
   dirty_ = false;

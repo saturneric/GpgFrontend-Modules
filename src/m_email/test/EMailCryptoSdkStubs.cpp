@@ -282,6 +282,39 @@ auto GpgPublicKey(GFHostContextRef ctx, int, const char* key_id, int)
   return BufNew(ctx, kBlock, sizeof(kBlock) - 1);
 }
 
+/// One key, or none, as Recording::key_brief_id says.
+struct StubKeyBriefList {
+  QByteArray key_id;
+  GFGpgKeyBriefRow row{};
+};
+
+auto GpgKeyBriefOf(GFHostContextRef, int, const char*,
+                   GFGpgKeyBriefListRef* out) -> int {
+  auto* list = new StubKeyBriefList{g_recording.key_brief_id};
+  list->row.struct_size = sizeof(GFGpgKeyBriefRow);
+  list->row.fingerprint = list->key_id.constData();
+  list->row.key_id = list->key_id.constData();
+  list->row.uid = "";
+  list->row.matched_email = "";
+  *out = reinterpret_cast<GFGpgKeyBriefListRef>(list);
+  return 0;
+}
+
+auto GpgKeyBriefCount(GFHostContextRef, GFGpgKeyBriefListRef l) -> size_t {
+  const auto* list = reinterpret_cast<StubKeyBriefList*>(l);
+  return list == nullptr || list->key_id.isEmpty() ? 0 : 1;
+}
+
+auto GpgKeyBriefAt(GFHostContextRef ctx, GFGpgKeyBriefListRef l, size_t i)
+    -> const GFGpgKeyBriefRow* {
+  if (i >= GpgKeyBriefCount(ctx, l)) return nullptr;
+  return &reinterpret_cast<StubKeyBriefList*>(l)->row;
+}
+
+void GpgKeyBriefRelease(GFHostContextRef, GFGpgKeyBriefListRef l) {
+  delete reinterpret_cast<StubKeyBriefList*>(l);
+}
+
 auto BufData(GFHostContextRef, GFBufferView buf) -> const void* {
   auto* impl = LiveBuf(buf);
   return impl == nullptr ? nullptr : impl->bytes.constData();
@@ -525,14 +558,19 @@ const GFHostGpgApi kGpg = {
     nullptr,  // export_key
     nullptr,  // import_keys
     nullptr,  // find_keys
-    nullptr,  // key_brief_count
-    nullptr,  // key_brief_at
-    nullptr,  // key_brief_release
+    &GpgKeyBriefCount,
+    &GpgKeyBriefAt,
+    &GpgKeyBriefRelease,
     nullptr,  // sniff_recipients
     nullptr,  // recipient_count
     nullptr,  // recipient_at
     nullptr,  // recipient_release
     nullptr,  // list_addresses
+    nullptr,  // encrypt_symmetric
+    nullptr,  // import_keys_matching
+    nullptr,  // sniff_signers
+    nullptr,  // decrypt_verify
+    &GpgKeyBriefOf,
 };
 
 struct FakeHostContext {

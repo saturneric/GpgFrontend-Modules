@@ -94,6 +94,10 @@ class EMailMessageCard : public QScrollArea {
   [[nodiscard]] auto RowCheck() const -> EMailRowCheck;
   /// What checking the message found, encoded; empty when not checked.
   [[nodiscard]] auto VerificationPayload() const -> QByteArray;
+  /// The keys the shown message is encrypted to, as its packets name them.
+  [[nodiscard]] auto Recipients() const -> const QList<EMailEncRecipient>& {
+    return recipients_;
+  }
 
  signals:
   /// SetMessage() has read the message.

@@ -452,19 +452,6 @@ auto MailCheckIdentity(const MailIdentity& identity,
                        const MailKeyring& keyring, const QDateTime& now)
     -> MailIdentityHealth;
 
-/**
- * @brief The signing key of the account a message is sent from.
- *
- * The first enabled account whose address is @p from_address, compared
- * without regard to case. A disabled account is not offered anywhere, so it
- * does not choose a key either.
- *
- * @param from_address the bare address, without a display name
- * @return that account's signing key fingerprint, or empty
- */
-auto MailSignerForSender(const QList<MailAccountConfig>& accounts,
-                         const QString& from_address) -> QString;
-
 /// The page sizes the picker offers. Small, fixed, and the only listing knob.
 auto MailAllowedPageSizes() -> QList<int>;
 

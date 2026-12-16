@@ -36,6 +36,8 @@
 #include <QString>
 #include <optional>
 
+#include "EMailViewLayout.h"
+
 /**
  * @brief One message as a mailbox has it: account, folder and UID.
  *
@@ -105,6 +107,16 @@ struct EMailTabOrigin {
   /// checked". Empty when nothing was checked. Taken by the tab that claims
   /// the origin, and only if it describes the very bytes that tab loaded.
   QByteArray verification;
+  /// The keys the message the tab shows was encrypted to, when the tab is
+  /// given it already decrypted and cannot read them from its own bytes.
+  EMailReplyKeys message_keys;
+  /// For an answer: the keys of the message it answers, which choose its
+  /// sender and the keys it is encrypted to.
+  EMailReplyKeys answer_keys;
+  /// A Reply, Reply All or Forward, not yet shown: its first show sets the
+  /// Key ToolBox ticks (EMailAnswerTicks). Not kept beyond this run: a tab
+  /// restored after a restart has been shown already.
+  bool answers{false};
 };
 
 /**

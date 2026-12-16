@@ -82,10 +82,22 @@
 //
 #include "EMailBasicGpgOpera.h"
 #include "EMailHelper.h"
+#include "EMailOutgoing.h"
 #include "EMailVerificationPayload.h"
 #include "GFModuleTr.h"
 
 using namespace Qt::StringLiterals;
+
+auto EMailLoadSenders(int channel) -> EMailSenders {
+  // Read when asked: an operation runs on its own channel, which need not be
+  // the key database a tab was opened in.
+  EMailSenders senders;
+  senders.default_id = EMailAccountStore::DefaultAccount().id;
+  senders.keyring = LiveKeyring(channel);
+  senders.identities = MailIdentities(EMailAccountStore::Load(),
+                                      senders.default_id, senders.keyring);
+  return senders;
+}
 
 namespace {
 
@@ -138,34 +150,193 @@ auto AddressOfKey(int channel, const QString& key_id) -> QString {
   return uid.has_value() ? uid->Address() : QString();
 }
 
-// Envelope for content that is not a message yet -- text typed straight into
-// the raw source view and handed to an operation without going through the
-// message view first.
+// A message after the keys have had their say about its envelope.
+struct KeyedEnvelope {
+  QByteArray eml;                             ///< the bytes to operate on
+  vmime::shared_ptr<vmime::message> message;  ///< parsed from eml
+  std::optional<MailIdentity> sender;
+  bool filled = false;  ///< From or To was written
+};
+
+// Fills an empty From and an empty To from the keys the operation uses, and
+// gives a message that names a sender a Message-ID, before anything is signed
+// or encrypted: the protected headers then say what the outer ones say, and an
+// identity cannot be given to a message once it is sealed.
 //
-// This used to be a modal dialog asking for From, To and Subject. Everything it
-// really needed is already known: encryption is to a set of keys and signing is
-// with one, and each of those keys carries the address it belongs to. So the
-// envelope is derived rather than demanded, and the user is not interrupted to
-// retype what they already chose in the key list.
-auto EnvelopeFromKeys(int channel, const QString& sign_key,
-                      const QStringList& encrypt_keys) -> EMailMetaData {
-  EMailMetaData meta_data;
+// Only an empty field is written, and only with an answer that is clear; the
+// rules are MailGuessEnvelope's. The new bytes are parsed again, because the
+// operations slice the message by byte offset.
+auto FillEnvelopeFromKeys(const EMailSenders& senders, const QByteArray& eml,
+                          const vmime::shared_ptr<vmime::message>& message,
+                          const QString& sign_key,
+                          const QStringList& encrypt_keys) -> KeyedEnvelope {
+  KeyedEnvelope out{eml, message, std::nullopt, false};
 
-  meta_data.from = AddressOfKey(channel, sign_key);
+  EMailMetaData before;
+  if (GetEMLMetaData(out.message, before) != 0) return out;
+
+  const auto guess =
+      MailGuessEnvelope(senders.identities, senders.default_id, before.from,
+                        !before.to.isEmpty() || !before.cc.isEmpty(), sign_key,
+                        encrypt_keys, senders.keyring);
+  out.sender = guess.sender;
+
+  const auto from_address =
+      AddressOfUid(guess.from.isEmpty() ? before.from : guess.from);
+  const auto rewritten = MailFillEmptyEnvelope(
+      eml, guess.from, guess.to,
+      from_address.isEmpty() ? QString() : MailGenerateMessageId(from_address));
+  if (rewritten == eml) return out;
+
+  vmime::shared_ptr<vmime::message> reparsed;
+  if (!CheckIfEMLMessage(rewritten, reparsed)) {
+    LOG_WARN("the envelope filled from the keys did not parse; left as it was");
+    return out;
+  }
+  EMailMetaData after;
+  if (GetEMLMetaData(reparsed, after) != 0) return out;
+
+  out.eml = rewritten;
+  out.message = reparsed;
+  out.filled = after.from != before.from || after.to != before.to;
+  return out;
+}
+
+// Text typed straight into the raw source, and handed to an operation without
+// going through the message view first, is not a message yet. It becomes one
+// as the view would make it, the whole text as the body and an empty envelope,
+// which FillEnvelopeFromKeys() then fills from the keys: From, To and the
+// Message-ID, protected inside like any other message's. A message is taken as
+// it is.
+auto MessageOfDocument(const QByteArray& body_data, QByteArray& eml,
+                       vmime::shared_ptr<vmime::message>& message) -> bool {
+  eml = body_data;
+  if (CheckIfEMLMessage(eml, message)) return true;
+  if (BuildPlainTextEML(EMailMetaData{}, body_data, eml) != kSUCCESS) {
+    return false;
+  }
+  return CheckIfEMLMessage(eml, message);
+}
+
+// Encrypt to self: when the sender's account asks for it, the sender's own key
+// joins the recipients, so the sent copy and the draft stay readable. Nothing
+// is added when a recipient key is the sender's already, and a sender whose
+// key cannot be used here gets none: the card says why.
+auto AddSelfKey(const EMailSenders& senders,
+                const std::optional<MailIdentity>& sender,
+                QStringList& encrypt_keys) -> QJsonArray {
+  if (!sender.has_value() || !sender->encrypt_to_self) return {};
   for (const auto& key : encrypt_keys) {
-    const auto address = AddressOfKey(channel, key);
-    if (!address.isEmpty()) meta_data.to.append(address);
+    if (MailKeyBelongsTo(*sender, key, senders.keyring)) return {};
   }
 
-  // A signed-only message has no recipient key to derive an address from, so
-  // it stays unaddressed -- which BuildMimeEML now handles rather than
-  // refusing.
-  if (meta_data.from.isEmpty() && !meta_data.to.isEmpty()) {
-    meta_data.from = meta_data.to.front();
+  const auto address_label = QApplication::translate("EMailModule", "Address");
+  const auto self =
+      MailSelfEncryptKey(*sender, senders.identities, senders.keyring);
+  if (!self.key_id.isEmpty()) {
+    encrypt_keys.append(self.key_id);
+    return {MakeCardJson(
+        QApplication::translate("EMailModule", "Also encrypted to your key"),
+        "ok",
+        {{address_label, sender->address},
+         {QApplication::translate("EMailModule", "Key ID"), self.key_id}})};
   }
 
-  meta_data.datetime = QDateTime::currentDateTime();
-  return meta_data;
+  const auto reason =
+      sender->key_state == MailKeyState::kUNUSABLE
+          ? QApplication::translate("EMailModule", "key not usable: %1")
+                .arg(MailKeyProblemText(self.problem))
+          : QApplication::translate("EMailModule",
+                                    "no key of yours for it can encrypt here");
+  return {MakeCardJson(
+      QApplication::translate("EMailModule", "Not encrypted to your own key"),
+      "warn",
+      {{address_label, sender->address},
+       {QApplication::translate("EMailModule", "Reason"), reason}})};
+}
+
+// What the keys of an operation still say about the envelope once they have
+// filled what they could: a signer that is not From, an addressee who cannot
+// read the message, a key for nobody addressed. One card, only when there is
+// something to say; it stops nothing.
+auto EnvelopeCheckCards(const EMailSenders& senders,
+                        const std::optional<MailIdentity>& sender,
+                        const EMailMetaData& meta_data, const QString& sign_key,
+                        const QStringList& encrypt_keys) -> QJsonArray {
+  // The key Encrypt to self added is the sender's, whoever it names.
+  QString self_key;
+  if (sender.has_value() && sender->encrypt_to_self) {
+    self_key =
+        MailSelfEncryptKey(*sender, senders.identities, senders.keyring).key_id;
+  }
+  const auto check =
+      MailCheckEnvelope(meta_data.from, meta_data.to + meta_data.cc, sign_key,
+                        encrypt_keys, sender, senders.keyring, self_key);
+  if (check.IsEmpty()) return {};
+
+  QList<QPair<QString, QString>> fields;
+  if (check.signer_not_from) {
+    fields.append(
+        {QApplication::translate("EMailModule", "Signing Key"),
+         QApplication::translate("EMailModule",
+                                 "It has no user ID for the From address %1")
+             .arg(AddressOfUid(meta_data.from))});
+  }
+  if (!check.unreadable.isEmpty()) {
+    fields.append({QApplication::translate("EMailModule", "Cannot Read It"),
+                   check.unreadable.join(", ")});
+  }
+  if (!check.unaddressed.isEmpty()) {
+    QStringList keys;
+    for (const auto& facts : check.unaddressed) {
+      keys.append(facts.uid.isEmpty()
+                      ? facts.key_id
+                      : QString("%1 (%2)").arg(facts.uid, facts.key_id));
+    }
+    // Not "not addressed": a blind recipient is, but Bcc never reaches the
+    // bytes an operation reads, so the card says only what it can know.
+    fields.append({QApplication::translate("EMailModule", "Not in To or Cc"),
+                   keys.join(", ")});
+    fields.append(
+        {QApplication::translate("EMailModule", "Note"),
+         QApplication::translate(
+             "EMailModule",
+             "Every reader can see the key IDs a message is encrypted to.")});
+  }
+  return {MakeCardJson(QApplication::translate("EMailModule", "Worth Checking"),
+                       "warn", fields)};
+}
+
+// The same check for a message: its envelope is read from the bytes the
+// operation used.
+auto EnvelopeCheckCards(const EMailSenders& senders, const KeyedEnvelope& keyed,
+                        const QString& sign_key,
+                        const QStringList& encrypt_keys) -> QJsonArray {
+  EMailMetaData meta_data;
+  auto message = keyed.message;
+  if (GetEMLMetaData(message, meta_data) != 0) return {};
+  return EnvelopeCheckCards(senders, keyed.sender, meta_data, sign_key,
+                            encrypt_keys);
+}
+
+// The cards that come before the crypto ones for a composed message: the
+// envelope when the keys filled it in, the recipients, encrypt to self, and
+// what is worth checking.
+auto ComposedCards(const KeyedEnvelope& keyed, const QJsonArray& recipients,
+                   const QJsonArray& self_cards, const QJsonArray& check_cards)
+    -> QJsonArray {
+  QJsonArray cards;
+  if (keyed.filled) {
+    EMailMetaData meta_data;
+    auto message = keyed.message;
+    if (GetEMLMetaData(message, meta_data) == 0) {
+      cards.append(BuildEMailHeaderCard(meta_data));
+    }
+  }
+  for (const auto& card : recipients) cards.append(card);
+  for (const auto& card : self_cards) cards.append(card);
+  for (const auto& card : check_cards) cards.append(card);
+  return cards;
 }
 
 auto BuildRecipientCards(int channel, const QStringList& encrypt_keys)
@@ -1056,66 +1227,57 @@ auto OnEditTabTypeEmailOpSign(const GFEvent& event) -> GFEventResult {
   auto body_data =
       QByteArray::fromBase64(QString(event.Str("body_data")).toLatin1());
 
+  const auto senders = EMailLoadSenders(channel);
+
+  // Text typed straight into the raw source is made a message first, so it
+  // takes the one path every message takes.
+  QByteArray eml;
   vmime::shared_ptr<vmime::message> message;
-  if (CheckIfEMLMessage(body_data, message)) {
-    int result_status = 0;
-    QString result_detail;
-    QString result_cards;
-    QByteArray eml_data;
-    if (DoSignEMLData(channel, sign_key, message, body_data, event,
-                      result_status, result_detail, result_cards,
-                      eml_data) != kSUCCESS) {
-      return GFEventResult::Deferred();
-    }
-
-    event.Answer().Ok({{"data", eml_data},
-                       {"result_status", QString::number(result_status)},
-                       {"result", result_detail},
-                       {"result_cards",
-                        BuildResultCardsParam(QApplication::translate(
-                                                  "EMailModule", "Sign E-Mail"),
-                                              {}, result_cards)}});
-    return GFEventResult::Deferred();
+  if (!MessageOfDocument(body_data, eml, message)) {
+    return GFEventResult::Bad("body_data cannot be read as a message");
   }
-
-  // Not a message yet: wrap the text in an envelope derived from the
-  // signing key rather than stopping to ask for one.
-  const auto meta_data = EnvelopeFromKeys(channel, sign_key, {});
+  auto keyed = FillEnvelopeFromKeys(senders, eml, message, sign_key, {});
+  const auto check_cards = EnvelopeCheckCards(senders, keyed, sign_key, {});
 
   int result_status = 0;
   QString result_detail;
   QString result_cards;
   QByteArray eml_data;
-  if (DoSignPlainText(channel, sign_key, meta_data, body_data, event,
-                      result_status, result_detail, result_cards,
-                      eml_data) != kSUCCESS) {
+  // The body bytes only answer a failure, so they are the user's own.
+  if (DoSignEMLData(channel, sign_key, keyed.message, body_data, event,
+                    result_status, result_detail, result_cards,
+                    eml_data) != kSUCCESS) {
     return GFEventResult::Deferred();
   }
 
-  event.Answer().Ok({{"data", eml_data},
-                     {"result_status", QString::number(result_status)},
-                     {"result", result_detail},
-                     {"result_cards",
-                      BuildResultCardsParam(
-                          QApplication::translate("EMailModule", "Sign E-Mail"),
-                          {BuildEMailHeaderCard(meta_data)}, result_cards)}});
+  event.Answer().Ok(
+      {{"data", eml_data},
+       {"result_status", QString::number(result_status)},
+       {"result", result_detail},
+       {"result_cards",
+        BuildResultCardsParam(
+            QApplication::translate("EMailModule", "Sign E-Mail"),
+            ComposedCards(keyed, {}, {}, check_cards), result_cards)}});
   return GFEventResult::Deferred();
 }
 
 namespace {
 
+// @p unchanged is what a failure gives back as the document: the message as
+// the user left it, not the bytes the envelope was filled into.
 auto DoEncryptEMLData(int channel, const QStringList& encrypt_keys,
                       const vmime::shared_ptr<vmime::message>& message,
-                      const QByteArray& body_data, const GFEvent& event,
-                      int& result_status, QString& result_detail,
-                      QString& result_cards, QByteArray& eml_data) -> int {
+                      const QByteArray& body_data, const QByteArray& unchanged,
+                      const GFEvent& event, int& result_status,
+                      QString& result_detail, QString& result_cards,
+                      QByteArray& eml_data) -> int {
   uint32_t err;
   QString capsule_id;
   auto ret = EncryptEMLData(channel, encrypt_keys, message, body_data, eml_data,
                             err, capsule_id);
 
   if (ret == kFAILED || ret == kEML_FAILED) {
-    AnswerModuleFailure(event, DocumentUnchangedOnFailure(body_data), ret,
+    AnswerModuleFailure(event, DocumentUnchangedOnFailure(unchanged), ret,
                         QString::fromUtf8(eml_data));
     return ret;
   }
@@ -1132,7 +1294,7 @@ auto DoEncryptEMLData(int channel, const QStringList& encrypt_keys,
   info_json = analysis.info_json.toUtf8();
 
   if (ret == kGPG_FAILED) {
-    AnswerGpgFailure(event, DocumentUnchangedOnFailure(body_data),
+    AnswerGpgFailure(event, DocumentUnchangedOnFailure(unchanged),
                      result_status, result_detail,
                      QApplication::translate("EMailModule", "Encrypt E-Mail"),
                      result_cards, info_json, EMailDetailsKind::kDETAILS);
@@ -1207,52 +1369,42 @@ auto OnEditTabTypeEmailOpEncrypt(const GFEvent& event) -> GFEventResult {
   auto body_data =
       QByteArray::fromBase64(QString(event.Str("body_data")).toLatin1());
 
+  const auto senders = EMailLoadSenders(channel);
+
+  // Text typed straight into the raw source is made a message first, so it
+  // takes the one path every message takes.
+  QByteArray eml;
   vmime::shared_ptr<vmime::message> message;
-  if (CheckIfEMLMessage(body_data, message)) {
-    QByteArray eml_data;
-    int result_status = 0;
-    QString result_detail;
-    QString result_cards;
-    if (DoEncryptEMLData(channel, encrypt_keys, message, body_data, event,
-                         result_status, result_detail, result_cards,
-                         eml_data) != kSUCCESS) {
-      return GFEventResult::Deferred();
-    }
-
-    event.Answer().Ok(
-        {{"data", eml_data},
-         {"result", result_detail},
-         {"result_status", QString::number(result_status)},
-         {"result_cards",
-          BuildResultCardsParam(
-              QApplication::translate("EMailModule", "Encrypt E-Mail"),
-              BuildRecipientCards(channel, encrypt_keys), result_cards)}});
-    return GFEventResult::Deferred();
+  if (!MessageOfDocument(body_data, eml, message)) {
+    return GFEventResult::Bad("body_data cannot be read as a message");
   }
-
-  // Not a message yet: address it to the keys the user picked to encrypt
-  // to, rather than stopping to ask for addresses they have just chosen.
-  const auto meta_data = EnvelopeFromKeys(channel, {}, encrypt_keys);
+  auto keyed = FillEnvelopeFromKeys(senders, eml, message, {}, encrypt_keys);
+  // The self key has a card of its own; the recipient cards list only
+  // the keys the user chose, so it is not shown twice.
+  const auto chosen_keys = encrypt_keys;
+  const auto self_cards = AddSelfKey(senders, keyed.sender, encrypt_keys);
+  const auto check_cards = EnvelopeCheckCards(senders, keyed, {}, encrypt_keys);
 
   QByteArray eml_data;
   int result_status = 0;
   QString result_detail;
   QString result_cards;
-  if (DoEncryptPlainText(channel, encrypt_keys, meta_data, body_data, event,
-                         result_status, result_detail, result_cards,
-                         eml_data) != kSUCCESS) {
+  if (DoEncryptEMLData(channel, encrypt_keys, keyed.message, keyed.eml,
+                       body_data, event, result_status, result_detail,
+                       result_cards, eml_data) != kSUCCESS) {
     return GFEventResult::Deferred();
   }
 
-  auto meta_cards = BuildRecipientCards(channel, encrypt_keys);
-  meta_cards.prepend(BuildEMailHeaderCard(meta_data));
-  event.Answer().Ok({{"data", eml_data},
-                     {"result", result_detail},
-                     {"result_status", QString::number(result_status)},
-                     {"result_cards", BuildResultCardsParam(
-                                          QApplication::translate(
-                                              "EMailModule", "Encrypt E-Mail"),
-                                          meta_cards, result_cards)}});
+  event.Answer().Ok(
+      {{"data", eml_data},
+       {"result", result_detail},
+       {"result_status", QString::number(result_status)},
+       {"result_cards",
+        BuildResultCardsParam(
+            QApplication::translate("EMailModule", "Encrypt E-Mail"),
+            ComposedCards(keyed, BuildRecipientCards(channel, chosen_keys),
+                          self_cards, check_cards),
+            result_cards)}});
   return GFEventResult::Deferred();
 }
 
@@ -1260,11 +1412,13 @@ namespace {
 
 /// The second half of encrypt-and-sign: encrypts the signed message the
 /// sign step left in @p eml_data, and folds the two results into one.
+// @p unchanged is what a failure gives back as the document: what the user
+// wrote, not the signed message @p body_data becomes here.
 auto EncryptSignedEML(int channel, const QStringList& encrypt_keys,
-                      QByteArray& body_data, const GFEvent& event,
-                      int& result_status, QString& result_detail,
-                      QString& result_cards, const QString& sign_cards,
-                      QByteArray& eml_data) -> int {
+                      QByteArray& body_data, const QByteArray& unchanged,
+                      const GFEvent& event, int& result_status,
+                      QString& result_detail, QString& result_cards,
+                      const QString& sign_cards, QByteArray& eml_data) -> int {
   // UTF-8, not Latin-1: these are the bytes the signature was just taken
   // over, and they are about to be re-parsed and encrypted. Latin-1 collapses
   // every two-byte sequence to one byte and replaces anything above U+00FF, so
@@ -1286,8 +1440,8 @@ auto EncryptSignedEML(int channel, const QStringList& encrypt_keys,
   }
 
   auto ret = DoEncryptEMLData(channel, encrypt_keys, signed_message, body_data,
-                              event, t_result_status, t_result_detail,
-                              encrypt_cards, eml_data);
+                              unchanged, event, t_result_status,
+                              t_result_detail, encrypt_cards, eml_data);
 
   // The callee has already reported every failure of its own through CB, and
   // leaves t_result_status untouched on the earliest of those paths.
@@ -1307,32 +1461,14 @@ auto DoEncryptSignEMLData(int channel, const QStringList& encrypt_keys,
                           QByteArray& body_data, const GFEvent& event,
                           int& result_status, QString& result_detail,
                           QString& result_cards, QByteArray& eml_data) -> int {
+  const auto unchanged = body_data;
   QString sign_cards;
   if (DoSignEMLData(channel, sign_key, message, body_data, event, result_status,
                     result_detail, sign_cards, eml_data) != kSUCCESS) {
     return -1;
   }
 
-  return EncryptSignedEML(channel, encrypt_keys, body_data, event,
-                          result_status, result_detail, result_cards,
-                          sign_cards, eml_data);
-}
-
-auto DoEncryptSignPlainText(int channel, const QStringList& encrypt_keys,
-                            const QString& sign_key,
-                            const EMailMetaData& meta_data,
-                            QByteArray& body_data, const GFEvent& event,
-                            int& result_status, QString& result_detail,
-                            QString& result_cards, QByteArray& eml_data)
-    -> int {
-  QString sign_cards;
-  if (DoSignPlainText(channel, sign_key, meta_data, body_data, event,
-                      result_status, result_detail, sign_cards,
-                      eml_data) != kSUCCESS) {
-    return -1;
-  }
-
-  return EncryptSignedEML(channel, encrypt_keys, body_data, event,
+  return EncryptSignedEML(channel, encrypt_keys, body_data, unchanged, event,
                           result_status, result_detail, result_cards,
                           sign_cards, eml_data);
 }
@@ -1358,46 +1494,35 @@ auto OnEditTabTypeEmailOpEncryptSign(const GFEvent& event) -> GFEventResult {
   auto body_data =
       QByteArray::fromBase64(QString(event.Str("body_data")).toLatin1());
 
-  vmime::shared_ptr<vmime::message> message;
-  if (CheckIfEMLMessage(body_data, message)) {
-    QByteArray eml_data;
-    int result_status = 0;
-    QString result_detail;
-    QString result_cards;
-    if (DoEncryptSignEMLData(channel, encrypt_keys, sign_key, message,
-                             body_data, event, result_status, result_detail,
-                             result_cards, eml_data) != kSUCCESS) {
-      return GFEventResult::Deferred();
-    }
-    event.Answer().Ok(
-        {{"data", eml_data},
-         {"result", result_detail},
-         {"result_status", QString::number(result_status)},
-         {"result_cards",
-          BuildResultCardsParam(
-              QApplication::translate("EMailModule", "Encrypt and Sign E-Mail"),
-              BuildRecipientCards(channel, encrypt_keys), result_cards)}});
-    return GFEventResult::Deferred();
-  }
+  const auto senders = EMailLoadSenders(channel);
 
-  // Not a message yet: address it from the signing key to the encryption
-  // keys, rather than stopping to ask for what the key list already says.
-  const auto meta_data = EnvelopeFromKeys(channel, sign_key, encrypt_keys);
+  // Text typed straight into the raw source is made a message first, so it
+  // takes the one path every message takes.
+  QByteArray eml;
+  vmime::shared_ptr<vmime::message> message;
+  if (!MessageOfDocument(body_data, eml, message)) {
+    return GFEventResult::Bad("body_data cannot be read as a message");
+  }
+  auto keyed =
+      FillEnvelopeFromKeys(senders, eml, message, sign_key, encrypt_keys);
+  // The self key has a card of its own; the recipient cards list only
+  // the keys the user chose, so it is not shown twice.
+  const auto chosen_keys = encrypt_keys;
+  const auto self_cards = AddSelfKey(senders, keyed.sender, encrypt_keys);
+  const auto check_cards =
+      EnvelopeCheckCards(senders, keyed, sign_key, encrypt_keys);
 
   QByteArray eml_data;
   int result_status = 0;
   QString result_detail;
   QString result_cards;
-  QByteArray body_data_copy = body_data;
-
-  if (DoEncryptSignPlainText(
-          channel, encrypt_keys, sign_key, meta_data, body_data_copy, event,
-          result_status, result_detail, result_cards, eml_data) != kSUCCESS) {
+  // The signing step answers a failure with these bytes, so they are the
+  // user's own; the filled message it signs is keyed.message.
+  if (DoEncryptSignEMLData(channel, encrypt_keys, sign_key, keyed.message,
+                           body_data, event, result_status, result_detail,
+                           result_cards, eml_data) != kSUCCESS) {
     return GFEventResult::Deferred();
   }
-
-  auto meta_cards = BuildRecipientCards(channel, encrypt_keys);
-  meta_cards.prepend(BuildEMailHeaderCard(meta_data));
   event.Answer().Ok(
       {{"data", eml_data},
        {"result", result_detail},
@@ -1405,7 +1530,9 @@ auto OnEditTabTypeEmailOpEncryptSign(const GFEvent& event) -> GFEventResult {
        {"result_cards",
         BuildResultCardsParam(
             QApplication::translate("EMailModule", "Encrypt and Sign E-Mail"),
-            meta_cards, result_cards)}});
+            ComposedCards(keyed, BuildRecipientCards(channel, chosen_keys),
+                          self_cards, check_cards),
+            result_cards)}});
   return GFEventResult::Deferred();
 }
 
