@@ -1344,6 +1344,8 @@ class EMailDraftNetTest : public EMailImapNetTest {
 };
 
 TEST_F(EMailDraftNetTest, ADraftIsAppendedToDraftsAsItIs) {
+  // Its first save: no copy in Drafts has its Message-ID yet.
+  server_.search_uids = {};
   worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", {}, 0, 0);
 
   ASSERT_TRUE(saved_) << last_error_.title.toStdString();
@@ -1423,6 +1425,25 @@ TEST_F(EMailDraftNetTest, ASavedDraftReplacesOnlyTheOneBefore) {
   EXPECT_TRUE(server_.flags.value(5).contains("\\Deleted"));
   EXPECT_FALSE(server_.flags.value(9).contains("\\Deleted"));
 
+  const auto expunges = ExpungingCommands(server_.Commands());
+  ASSERT_EQ(expunges.size(), 1) << expunges.join("\n").toStdString();
+  EXPECT_EQ(expunges.front().section(' ', 1), "UID EXPUNGE 5");
+}
+
+// A tab restored after a restart has forgotten the UID it saved under; the
+// draft's Message-ID still finds the copy, and saving again replaces it.
+TEST_F(EMailDraftNetTest, ADraftSavedAgainWithoutItsUidReplacesTheCopy) {
+  server_.uidplus = true;
+  server_.append_uid = 9;
+  server_.search_uids = {5};
+
+  worker_.SaveDraft(2, DraftEml(), "draft-1@example.org", {}, 0, 0);
+
+  ASSERT_TRUE(saved_) << last_error_.title.toStdString();
+  EXPECT_EQ(saved_->uid, 9U);
+  EXPECT_EQ(saved_->replaced, EMailDraftSaved::Replaced::kREMOVED);
+  EXPECT_TRUE(server_.flags.value(5).contains("\\Deleted"));
+  EXPECT_FALSE(server_.flags.value(9).contains("\\Deleted"));
   const auto expunges = ExpungingCommands(server_.Commands());
   ASSERT_EQ(expunges.size(), 1) << expunges.join("\n").toStdString();
   EXPECT_EQ(expunges.front().section(' ', 1), "UID EXPUNGE 5");

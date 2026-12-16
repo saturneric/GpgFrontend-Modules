@@ -127,6 +127,8 @@ TEST_F(EMailMailboxTaskTest, ADraftIsSavedAndTheOldOneReplaced) {
 
 TEST_F(EMailMailboxTaskTest, ADraftOfAnotherAccountIsNotReplaced) {
   server_.uidplus = true;
+  // This account's Drafts holds no copy with its Message-ID either.
+  server_.search_uids = {};
 
   EMailMailboxTask::SaveDraft(account_, EMailSecret::CopyFrom("password"),
                               "Subject: x\r\n\r\nbody\r\n", "d@example.org",

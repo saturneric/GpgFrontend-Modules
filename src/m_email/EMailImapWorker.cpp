@@ -2188,6 +2188,17 @@ void EMailImapWorker::SaveDraft(quint64 seq, const QByteArray& eml,
     }
 
     auto folder = OpenFolderForWrite(saved.folder);
+    // A tab that no longer knows the copy it saved -- restored after a
+    // restart, say -- still replaces it: the draft keeps its Message-ID from
+    // its first save, so the copy before is the one that has it now.
+    QString old_folder = replace_folder;
+    quint64 old_uid = replace_uid;
+    quint32 old_uid_validity = replace_uid_validity;
+    if (old_uid == 0) {
+      old_uid = FindUidByMessageId(folder, message_id);
+      old_folder = saved.folder;
+      old_uid_validity = old_uid != 0 ? UidValidityOf(folder) : 0;
+    }
     // Byte for byte, through the stream overload, like a copy in Sent.
     vmime::utility::inputStreamStringAdapter input(
         std::string(eml.constData(), static_cast<size_t>(eml.size())));
@@ -2218,13 +2229,13 @@ void EMailImapWorker::SaveDraft(quint64 seq, const QByteArray& eml,
     // Let go of it: vmime refuses to open a path another live object holds.
     folder.reset();
 
-    if (replace_uid != 0 && replace_uid != saved.uid) {
+    if (old_uid != 0 && old_uid != saved.uid) {
       // The new draft is on the server whatever happens to the old one: a
       // failure here leaves the old one where it was, and says so.
       try {
-        saved.replaced = delete_draft(
-            replace_folder.isEmpty() ? saved.folder : replace_folder,
-            replace_uid, replace_uid_validity);
+        saved.replaced =
+            delete_draft(old_folder.isEmpty() ? saved.folder : old_folder,
+                         old_uid, old_uid_validity);
       } catch (...) {
         saved.replaced = EMailDraftSaved::Replaced::kKEPT;
       }

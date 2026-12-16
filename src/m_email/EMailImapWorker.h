@@ -521,7 +521,8 @@ class EMailImapWorker : public QObject {
    *
    * When @p replace_uid is set, the draft saved before it under that UID in
    * @p replace_folder is deleted afterwards, as RemoveDraft would, so the
-   * folder holds one copy of the draft rather than one per save.
+   * folder holds one copy of the draft rather than one per save. When it is
+   * not, the copy in Drafts with the same @p message_id is the one replaced.
    *
    * Emits SignalDraftSaved or SignalFailed.
    */
