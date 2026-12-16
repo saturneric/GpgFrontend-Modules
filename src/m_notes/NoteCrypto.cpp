@@ -46,6 +46,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "GFModuleTr.h"
+
 using namespace Qt::StringLiterals;
 
 namespace gf::notes {
@@ -176,7 +178,7 @@ auto Encrypt(int channel, const ProtectionConfig& config,
     const auto keys = DescribeKeys(channel, config.recipients);
     for (const auto& f : config.recipients) {
       if (!keys.value(f.toUpper()).found) {
-        r.why = u"a reader's key is not in this key database"_s;
+        r.why = GTrC::tr("a reader's key is not in this key database");
         return r;
       }
     }
@@ -200,7 +202,7 @@ auto Encrypt(int channel, const ProtectionConfig& config,
     if (!ReachesEveryReader(channel, config, r.data)) {
       r.ok = false;
       r.data.clear();
-      r.why = u"not every reader could be encrypted to"_s;
+      r.why = GTrC::tr("not every reader could be encrypted to");
     }
   }
   return r;

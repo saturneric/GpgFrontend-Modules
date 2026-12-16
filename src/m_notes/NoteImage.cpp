@@ -34,6 +34,8 @@
 #include <QImageReader>
 #include <QImageWriter>
 
+#include "GFModuleTr.h"
+
 using namespace Qt::StringLiterals;
 
 namespace gf::notes {
@@ -58,10 +60,11 @@ auto Decode(const QByteArray& bytes, QImage* image, QByteArray* format,
     return false;
   };
   if (bytes.size() > kMaxImageBytes)
-    return fail(u"the image is larger than %1 MiB"_s.arg(kMaxImageBytes /
-                                                         (1024 * 1024)));
+    return fail(GTrC::tr("the image is larger than %1 MiB")
+                    .arg(kMaxImageBytes / (1024 * 1024)));
   const auto fmt = Sniff(bytes);
-  if (fmt.isEmpty()) return fail(u"not a PNG, JPEG, GIF or WebP image"_s);
+  if (fmt.isEmpty())
+    return fail(GTrC::tr("not a PNG, JPEG, GIF or WebP image"));
 
   QBuffer buffer;
   buffer.setData(bytes);
@@ -74,15 +77,15 @@ auto Decode(const QByteArray& bytes, QImage* image, QByteArray* format,
   const auto size = reader.size();
   if (!size.isValid() ||
       static_cast<qint64>(size.width()) * size.height() > kMaxImagePixels) {
-    return fail(u"the image has more than %1 million pixels"_s.arg(
-        kMaxImagePixels / (1000 * 1000)));
+    return fail(GTrC::tr("the image has more than %1 million pixels")
+                    .arg(kMaxImagePixels / (1000 * 1000)));
   }
   if (image == nullptr) {
     *format = fmt;
     return true;
   }
   if (!reader.read(image) || image->isNull()) {
-    return fail(u"the image could not be read"_s);
+    return fail(GTrC::tr("the image could not be read"));
   }
   *format = fmt;
   return true;
@@ -115,16 +118,17 @@ auto PrepareImage(const QByteArray& bytes, QString* why, qint64 max_stored)
   QImageWriter writer(&out, png ? "png" : "jpeg");
   if (!png) writer.setQuality(90);
   if (!writer.write(bare)) {
-    if (why != nullptr) *why = u"the image could not be stored"_s;
+    if (why != nullptr) *why = GTrC::tr("the image could not be stored");
     return std::nullopt;
   }
   if (out.data().size() > max_stored) {
     if (why != nullptr) {
-      *why =
-          u"the image would take %1 MiB once stored, more than the %2 MiB "
-          "a note's image may"_s.arg(
-              QString::number(out.data().size() / (1024.0 * 1024.0), 'f', 1),
-              QString::number(max_stored / (1024 * 1024)));
+      *why = GTrC::tr(
+                 "the image would take %1 MiB once stored, more than the "
+                 "%2 MiB a note's image may")
+                 .arg(QString::number(out.data().size() / (1024.0 * 1024.0),
+                                      'f', 1),
+                      QString::number(max_stored / (1024 * 1024)));
     }
     return std::nullopt;
   }

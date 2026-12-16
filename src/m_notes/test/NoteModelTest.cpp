@@ -157,6 +157,31 @@ TEST(NoteModelTest, BudgetsHoldOnReadAndOnWrite) {
       << "a note the reader would refuse is never written";
 }
 
+TEST(NoteModelTest, WritingSortsFilesAsReadingDoes) {
+  // Kept files that only look like a body or info.json by their name: the
+  // reader keeps them under the whole note's budget, and so must the writer,
+  // or a note that opens could never be saved.
+  Budgets b;
+  b.max_info_bytes = 1000;
+  b.max_body_bytes = 10;
+  QString why;
+  const auto n = ReadPack(
+      {{u"N.textbundle/"_s, {}, true},
+       {u"N.textbundle/info.json"_s, Info(), false},
+       {u"N.textbundle/text.md"_s, "x", false},
+       {u"N.textbundle/extra/info.json"_s, QByteArray(1001, 'x'), false},
+       {u"N.textbundle/extra/text.old"_s, QByteArray(11, 'x'), false}},
+      b, &why);
+  ASSERT_TRUE(n.has_value()) << why.toStdString();
+  auto note = *n;
+  const auto over = CheckBudgets(WritePack(note, u"N"_s, {}), b);
+  EXPECT_FALSE(over.has_value()) << over.value_or(QString()).toStdString();
+
+  note.markdown = QByteArray(11, 'x');
+  EXPECT_TRUE(CheckBudgets(WritePack(note, u"N"_s, {}), b).has_value())
+      << "the body itself is still held to its own limit";
+}
+
 TEST(NoteModelTest, HighlyRepetitiveTextIsWithinBudget) {
   Note n;
   n.info = QJsonObject{{u"version"_s, 2}};

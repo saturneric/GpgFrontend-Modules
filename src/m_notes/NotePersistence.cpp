@@ -33,6 +33,8 @@
 #include <QTimer>
 #include <algorithm>
 
+#include "GFModuleTr.h"
+
 namespace gf::notes {
 
 NotePersistence::NotePersistence(Run run, Done done)
@@ -108,7 +110,7 @@ auto NotePersistence::DropRevision() -> QString {
       [](const Job& j) {
         return j.kind == JobKind::kREVISION || j.kind == JobKind::kSAVE;
       },
-      QStringLiteral("the encryption was taken off first"));
+      GTrC::tr("the encryption was taken off first"));
   return path;
 }
 
@@ -142,8 +144,7 @@ void NotePersistence::pump() {
     if (job.kind == JobKind::kSAVE) {
       // The revision as it is now: one made just before this is the one.
       if (!revision_.exists) {
-        if (done_)
-          done_(job, false, QStringLiteral("there is no revision to save"));
+        if (done_) done_(job, false, GTrC::tr("there is no revision to save"));
         continue;
       }
       job.source = revision_.path;
@@ -179,7 +180,7 @@ void NotePersistence::Finished(quint64 id, bool ok, const QString& why) {
   // one instead.
   if (!ok && job.kind == JobKind::kREVISION && job.epoch == epoch_) {
     drop_queued([](const Job& j) { return j.kind == JobKind::kSAVE; },
-                QStringLiteral("the encryption it was to save failed"));
+                GTrC::tr("the encryption it was to save failed"));
   }
   pump();
 }

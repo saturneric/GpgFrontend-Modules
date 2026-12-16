@@ -90,6 +90,8 @@ constexpr int kMaxPendingImages = 4;
 /// How long a snapshot waits for images still being stored.
 constexpr int kSnapshotRetries = 20;
 constexpr int kSnapshotRetryMs = 250;
+/// Said by the page, and by the view when it turns an image away.
+constexpr auto kImagesBusy = GTrC::Noop("Still storing the previous images.");
 /// How long closing waits for work still in flight.
 constexpr qint64 kWaitLimitMs = 60 * 1000;
 
@@ -109,6 +111,21 @@ auto IsPlainPath(const QString& path) -> bool {
 }
 
 auto Now() -> qint64 { return QDateTime::currentMSecsSinceEpoch(); }
+
+/// Removes @p path; one that stays is logged, one already gone is no news.
+void RemoveFile(const QString& path) {
+  QFile file(path);
+  if (file.exists() && !file.remove()) {
+    LOG_W() << "could not remove" << path << ":" << file.errorString();
+  }
+}
+
+/// The same for a folder and what it holds.
+void RemoveFolder(const QString& dir) {
+  if (!QDir(dir).removeRecursively()) {
+    LOG_W() << "could not remove the folder" << dir;
+  }
+}
 
 /// Overwrites what @p note holds in the clear and nothing else shares. A
 /// container another holder shares is left to that holder: walking it would
@@ -166,6 +183,98 @@ auto DecryptFailure(uint32_t error) -> QString {
   }
 }
 
+/// Runs @p work on a worker thread and hands its result to @p done on the
+/// GUI thread, with the view, or with null when the view is gone by then:
+/// @p done still lets go of what the result holds.
+template <typename Work, typename Done>
+void RunOffThread(NotePageView* view, Work work, Done done) {
+  QPointer<NotePageView> self(view);
+  (void)QtConcurrent::run([self, work = std::move(work),
+                           done = std::move(done)]() mutable {
+    auto result = work();
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [self, done = std::move(done), result = std::move(result)]() mutable {
+          done(self.data(), result);
+        },
+        Qt::QueuedConnection);
+  });
+}
+
+/// A pasted image, prepared for the note, or why not.
+struct ImageOutcome {
+  std::optional<StoredImage> stored;
+  QString why;
+};
+
+/// What a job did, for NotePersistence::Finished.
+struct JobOutcome {
+  bool ok = false;
+  QString why;
+  std::optional<CryptoResult> crypto;  ///< set once Encrypt ran
+};
+
+/// A job's work, on a worker thread: copy a revision (kSAVE), or pack the
+/// snapshot, check that it reads back, and write it encrypted or not.
+auto DoJob(JobKind kind, const std::shared_ptr<const Payload>& payload,
+           const QString& target, const QString& source) -> JobOutcome {
+  JobOutcome out;
+  if (kind == JobKind::kSAVE) {
+    // The snapshot, copied: it stays the note's encrypted version.
+    QByteArray cipher;
+    out.ok = ReadNoteFile(source, kMaxFileBytes, &cipher, &out.why) &&
+             WriteNoteFile(target, EncryptedPackage::FromCiphertext(cipher),
+                           &out.why);
+    return out;
+  }
+  if (payload == nullptr) return out;
+  auto entries = WritePack(payload->note, payload->bundle, payload->drop);
+  // What was packed is the note in the clear: overwritten on every way
+  // out, where the snapshot does not share it.
+  const auto wipe_entries = qScopeGuard([&entries]() { WipeEntries(entries); });
+  if (const auto over = CheckBudgets(entries, Budgets{}); over.has_value()) {
+    out.why = *over;
+  } else if (auto zip = ZipWrite(entries); !zip.has_value()) {
+    out.why = GTrC::tr("the note could not be packed");
+  } else {
+    // The pack too, whether it was saved or refused.
+    const auto wipe_zip =
+        qScopeGuard([&zip]() { gf::sdk::WipeIfDetached(*zip); });
+    // The pack must read back as what was written, under the same
+    // budgets, or it is not saved.
+    QString read_why;
+    auto back = ZipRead(*zip, Budgets{}, &read_why);
+    auto read = back.has_value() ? ReadPack(*back, Budgets{}, &read_why)
+                                 : std::optional<Note>{};
+    const bool read_back = read.has_value();
+    // Only checked: the plaintext read back goes now.
+    if (back.has_value()) WipeEntries(*back);
+    if (read.has_value()) WipeNote(*read);
+    if (!read_back) {
+      out.why = GTrC::tr("the packed note did not read back: %1").arg(read_why);
+    } else {
+      if (kind == JobKind::kSAVE_PLAIN) {
+        // A note without an encrypted snapshot: as it is.
+        out.ok = WriteNoteFile(target, PlainTextPack::FromUnencryptedNote(*zip),
+                               &out.why);
+      } else {
+        out.crypto = Encrypt(payload->channel, payload->config, *zip);
+        if (!out.crypto->ok) {
+          out.why = out.crypto->why.isEmpty() ? GTrC::tr("encryption failed")
+                                              : out.crypto->why;
+        } else {
+          out.ok = WriteNoteFile(
+              target, EncryptedPackage::FromCiphertext(out.crypto->data),
+              &out.why);
+        }
+        gf::sdk::WipeIfDetached(
+            out.crypto->data);  // the ciphertext is on disk, or not wanted
+      }
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 NotePageView::NotePageView(QWidget* parent)
@@ -202,7 +311,7 @@ NotePageView::~NotePageView() {
   wait_until([this] { return !persistence_.Busy() && jobs_in_flight_ == 0; });
   forget();
   // Revisions belong to this tab; what was saved is a copy.
-  if (!revision_dir_.isEmpty()) QDir(revision_dir_).removeRecursively();
+  if (!revision_dir_.isEmpty()) RemoveFolder(revision_dir_);
 }
 
 // --- the widgets -------------------------------------------------------------
@@ -776,40 +885,34 @@ void NotePageView::decrypt_file() {
   encrypted_status_->show();
   NotifyOpsChanged();
 
-  QPointer<NotePageView> self(this);
-  const auto cipher = file_;
-  const auto channel = channel_;
   ++jobs_in_flight_;  // keeps the destructor waiting for this too
   // As the Host's Decrypt: a key here, or the passphrase, which it asks for.
-  (void)QtConcurrent::run([self, cipher, channel] {
-    auto result = Decrypt(channel, cipher);
-    QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [self, result = std::move(result)]() mutable {
-          // On every way out: a tab closed before the worker returned left
-          // the decrypted note to be freed as it was.
-          const auto wipe = qScopeGuard(
-              [&result]() { gf::sdk::WipeIfDetached(result.data); });
-          if (self.isNull()) return;
-          --self->jobs_in_flight_;
-          // The tab is closing: nothing is opened into it any more.
-          if (self->closing_) return;
-          if (!result.ok) {
-            self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result);
-            // Still encrypted, and Decrypt can be tried again.
-            self->show_encrypted(DecryptFailure(result.error));
-            return;
-          }
-          const auto why = self->opened(result.data);
-          gf::sdk::WipeIfDetached(result.data);
-          // Decrypted, and opened in this tab -- or not a note after all.
-          self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result,
-                              why.isEmpty() ? GF_DOCUMENT_OUTPUT_APPLIED
-                                            : GF_DOCUMENT_OUTPUT_APPLY_FAILED,
-                              why);
-        },
-        Qt::QueuedConnection);
-  });
+  RunOffThread(
+      this,
+      [cipher = file_, channel = channel_] { return Decrypt(channel, cipher); },
+      [](NotePageView* self, CryptoResult& result) {
+        // On every way out: a tab closed before the worker returned left
+        // the decrypted note to be freed as it was.
+        const auto wipe =
+            qScopeGuard([&result]() { gf::sdk::WipeIfDetached(result.data); });
+        if (self == nullptr) return;
+        --self->jobs_in_flight_;
+        // The tab is closing: nothing is opened into it any more.
+        if (self->closing_) return;
+        if (!result.ok) {
+          self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result);
+          // Still encrypted, and Decrypt can be tried again.
+          self->show_encrypted(DecryptFailure(result.error));
+          return;
+        }
+        const auto why = self->opened(result.data);
+        gf::sdk::WipeIfDetached(result.data);
+        // Decrypted, and opened in this tab -- or not a note after all.
+        self->report_crypto(GF_GPG_ANALYSE_DECRYPT, result,
+                            why.isEmpty() ? GF_DOCUMENT_OUTPUT_APPLIED
+                                          : GF_DOCUMENT_OUTPUT_APPLY_FAILED,
+                            why);
+      });
 }
 
 void NotePageView::report_crypto(int operation, const CryptoResult& result,
@@ -1091,7 +1194,7 @@ void NotePageView::on_notice(const QString& text) {
       {u"image-too-large"_s, GTrC::Noop("That image is larger than 20 MiB.")},
       {u"unsupported-image"_s,
        GTrC::Noop("Only PNG, JPEG, GIF and WebP images can be pasted.")},
-      {u"images-busy"_s, GTrC::Noop("Still storing the previous images.")},
+      {u"images-busy"_s, kImagesBusy},
       {u"image-unreadable"_s, GTrC::Noop("That image could not be read.")},
       {u"link-scheme"_s,
        GTrC::Noop("Links may only be web or e-mail addresses.")},
@@ -1104,59 +1207,59 @@ void NotePageView::on_image(const QJsonObject& msg) {
   const auto data =
       QByteArray::fromBase64(msg.value(u"data"_s).toString().toLatin1());
   if (token.isEmpty() || jobs_in_flight_ >= kMaxPendingImages) {
-    reject_image(token, GTrC::tr("Still storing the previous images."));
+    reject_image(token, GTrC::tr(kImagesBusy));
     return;
   }
   ++jobs_in_flight_;
-  QPointer<NotePageView> self(this);
-  const auto epoch = bridge_.Epoch();
-  (void)QtConcurrent::run([self, data, token, epoch] {
-    QString why;
-    auto stored = PrepareImage(data, &why);
-    QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [self, stored = std::move(stored), why, token, epoch]() mutable {
-          // The image left unused when the page is gone; one kept in the note
-          // is shared, and WipeIfDetached() only lets go of it.
-          const auto wipe = qScopeGuard([&stored]() {
-            if (stored.has_value()) gf::sdk::WipeIfDetached(stored->data);
-          });
-          if (self.isNull()) return;
-          --self->jobs_in_flight_;
-          // Locked or reloaded meanwhile: the page that asked is gone.
-          if (self->closing_ || self->bridge_.Epoch() != epoch ||
-              self->state_ != State::kOPEN)
-            return;
-          if (!stored.has_value()) {
-            self->reject_image(
-                token, GTrC::tr("The image was not added: %1").arg(why));
-            return;
-          }
-          // Served before the page is told, so it never shows a hole; and
-          // not kept when it cannot be: the editor's images (deleted ones
-          // too, for undo) have a total it will not go past.
-          const auto served = self->editor_.PutResource(
-              stored->path, stored->mime, stored->data);
-          if (served != gf::ui::WebEditorStatus::kOK) {
-            self->reject_image(
-                token,
-                served == gf::ui::WebEditorStatus::kTOO_LARGE
-                    ? GTrC::tr("The image was not added: the note's images "
-                               "would take more than the editor holds. Remove "
-                               "some, or save, close and open the note again.")
-                    : GTrC::tr("The image was not added: the editor could not "
-                               "take it."));
-            return;
-          }
-          self->note_.assets.insert(stored->path, stored->data);
-          if (!self->managed_.contains(stored->path))
-            self->managed_ << stored->path;
-          self->post_json({{u"type"_s, u"image.ready"_s},
-                           {u"token"_s, token},
-                           {u"path"_s, stored->path}});
-        },
-        Qt::QueuedConnection);
-  });
+  RunOffThread(
+      this,
+      [data] {
+        ImageOutcome out;
+        out.stored = PrepareImage(data, &out.why);
+        return out;
+      },
+      [token, epoch = bridge_.Epoch()](NotePageView* self, ImageOutcome& out) {
+        auto& stored = out.stored;
+        const auto& why = out.why;
+        // The image left unused when the page is gone; one kept in the note
+        // is shared, and WipeIfDetached() only lets go of it.
+        const auto wipe = qScopeGuard([&stored]() {
+          if (stored.has_value()) gf::sdk::WipeIfDetached(stored->data);
+        });
+        if (self == nullptr) return;
+        --self->jobs_in_flight_;
+        // Locked or reloaded meanwhile: the page that asked is gone.
+        if (self->closing_ || self->bridge_.Epoch() != epoch ||
+            self->state_ != State::kOPEN)
+          return;
+        if (!stored.has_value()) {
+          self->reject_image(token,
+                             GTrC::tr("The image was not added: %1").arg(why));
+          return;
+        }
+        // Served before the page is told, so it never shows a hole; and
+        // not kept when it cannot be: the editor's images (deleted ones
+        // too, for undo) have a total it will not go past.
+        const auto served =
+            self->editor_.PutResource(stored->path, stored->mime, stored->data);
+        if (served != gf::ui::WebEditorStatus::kOK) {
+          self->reject_image(
+              token,
+              served == gf::ui::WebEditorStatus::kTOO_LARGE
+                  ? GTrC::tr("The image was not added: the note's images "
+                             "would take more than the editor holds. Remove "
+                             "some, or save, close and open the note again.")
+                  : GTrC::tr("The image was not added: the editor could not "
+                             "take it."));
+          return;
+        }
+        self->note_.assets.insert(stored->path, stored->data);
+        if (!self->managed_.contains(stored->path))
+          self->managed_ << stored->path;
+        self->post_json({{u"type"_s, u"image.ready"_s},
+                         {u"token"_s, token},
+                         {u"path"_s, stored->path}});
+      });
 }
 
 // --- encryption --------------------------------------------------------------
@@ -1174,7 +1277,7 @@ void NotePageView::encrypt() {
     self->encrypting_ = false;
     self->drop_pending_save();
     self->show_save_state();
-    self->notice(GTrC::tr("Encryption failed"), true, true, why);
+    self->encryption_failed(why);
   };
   const auto asked = Commands().Invoke<gf::cmd::host::KeysChecked>(
       {}, this,
@@ -1277,6 +1380,17 @@ void NotePageView::encrypt() {
   if (!asked.Ok()) give_up(GTrC::tr("The Key ToolBox could not be read."));
 }
 
+void NotePageView::encryption_failed(const QString& why) {
+  LOG_W() << "encrypting a note failed:" << why;
+  notice(GTrC::tr("Encryption failed"), true, true, why);
+}
+
+void NotePageView::not_saved(const QString& why) {
+  LOG_W() << "a note was not saved:" << why;
+  set_status(GTrC::tr("Not saved"), why);
+  notice(GTrC::tr("Not saved"), true, true, why);
+}
+
 void NotePageView::drop_pending_save() {
   if (pending_save_.isEmpty()) return;
   pending_save_.clear();
@@ -1289,7 +1403,7 @@ void NotePageView::remove_encryption() {
   // The text stays exactly as it is; only the encrypted snapshot goes, and
   // the Key ToolBox keeps its checks for the next Encrypt.
   if (const auto file = persistence_.DropRevision(); !file.isEmpty()) {
-    QFile::remove(file);
+    RemoveFile(file);
   }
   // Taken off on purpose: a restored note's earlier encryption with it.
   restored_encrypted_for_.reset();
@@ -1453,7 +1567,11 @@ auto NotePageView::revision_dir() -> QString {
     // copy Save is about to write out. Without the lock there is no folder.
     auto lock = std::make_unique<QLockFile>(dir + u".lock"_s);
     lock->setStaleLockTime(0);
-    if (!lock->tryLock(0)) return {};
+    if (!lock->tryLock(0)) {
+      LOG_W() << "could not lock a revision folder at" << dir << ":"
+              << lock->error();
+      return {};
+    }
     make_owner_only(dir);
     revision_lock_ = std::move(lock);
     revision_dir_ = dir;
@@ -1469,7 +1587,7 @@ void NotePageView::keep_only_revision(const QString& current) {
            .entryInfoList({u"*"_s + QString::fromLatin1(kNoteSuffix)},
                           QDir::Files)) {
     if (f.absoluteFilePath() != QFileInfo(current).absoluteFilePath()) {
-      QFile::remove(f.absoluteFilePath());
+      RemoveFile(f.absoluteFilePath());
     }
   }
 }
@@ -1480,7 +1598,7 @@ void NotePageView::RemoveOrphanedRevisions() {
     QLockFile probe(d.absoluteFilePath() + u".lock"_s);
     probe.setStaleLockTime(0);
     if (!probe.tryLock(0)) continue;  // a running tab's
-    QDir(d.absoluteFilePath()).removeRecursively();
+    RemoveFolder(d.absoluteFilePath());
     probe.unlock();
   }
   // A lock left with no folder, by an end between taking it and making the
@@ -1614,86 +1732,24 @@ auto NotePageView::build_snapshot(const QJsonObject& reply)
 }
 
 void NotePageView::run_job(const Job& job) {
-  QPointer<NotePageView> self(this);
   const auto id = job.id;
-  const auto kind = job.kind;
-  const auto payload =
-      std::static_pointer_cast<const Payload>(job.snapshot.payload);
-  const QString target = job.destination;
-  const QString source = job.source;
-
-  (void)QtConcurrent::run([self, id, kind, payload, target, source] {
-    bool ok = false;
-    QString why;
-    std::optional<CryptoResult> crypto;  ///< set once Encrypt ran
-    if (kind == JobKind::kSAVE) {
-      // The snapshot, copied: it stays the note's encrypted version.
-      QByteArray cipher;
-      ok =
-          ReadNoteFile(source, kMaxFileBytes, &cipher, &why) &&
-          WriteNoteFile(target, EncryptedPackage::FromCiphertext(cipher), &why);
-    } else if (payload != nullptr) {
-      auto entries = WritePack(payload->note, payload->bundle, payload->drop);
-      // What was packed is the note in the clear: overwritten on every way
-      // out, where the snapshot does not share it.
-      const auto wipe_entries =
-          qScopeGuard([&entries]() { WipeEntries(entries); });
-      if (const auto over = CheckBudgets(entries, Budgets{});
-          over.has_value()) {
-        why = *over;
-      } else if (auto zip = ZipWrite(entries); !zip.has_value()) {
-        why = u"the note could not be packed"_s;
-      } else {
-        // The pack too, whether it was saved or refused.
-        const auto wipe_zip =
-            qScopeGuard([&zip]() { gf::sdk::WipeIfDetached(*zip); });
-        // The pack must read back as what was written, under the same
-        // budgets, or it is not saved.
-        QString read_why;
-        auto back = ZipRead(*zip, Budgets{}, &read_why);
-        auto read = back.has_value() ? ReadPack(*back, Budgets{}, &read_why)
-                                     : std::optional<Note>{};
-        const bool read_back = read.has_value();
-        // Only checked: the plaintext read back goes now.
-        if (back.has_value()) WipeEntries(*back);
-        if (read.has_value()) WipeNote(*read);
-        if (!read_back) {
-          why = u"the packed note did not read back: "_s + read_why;
-        } else {
-          if (kind == JobKind::kSAVE_PLAIN) {
-            // A note without an encrypted snapshot: as it is.
-            ok = WriteNoteFile(target, PlainTextPack::FromUnencryptedNote(*zip),
-                               &why);
-          } else {
-            crypto = Encrypt(payload->channel, payload->config, *zip);
-            if (!crypto->ok) {
-              why =
-                  crypto->why.isEmpty() ? u"encryption failed"_s : crypto->why;
-            } else {
-              ok = WriteNoteFile(
-                  target, EncryptedPackage::FromCiphertext(crypto->data), &why);
-            }
-            gf::sdk::WipeIfDetached(
-                crypto->data);  // the ciphertext is on disk, or not wanted
-          }
+  RunOffThread(
+      this,
+      [kind = job.kind,
+       payload = std::static_pointer_cast<const Payload>(job.snapshot.payload),
+       target = job.destination,
+       source = job.source] { return DoJob(kind, payload, target, source); },
+      [id](NotePageView* self, JobOutcome& done) {
+        if (self == nullptr) return;
+        if (done.crypto.has_value()) {
+          // Kept as the note's encrypted version, or not written.
+          self->report_crypto(GF_GPG_ANALYSE_ENCRYPT, *done.crypto,
+                              done.ok ? GF_DOCUMENT_OUTPUT_APPLIED
+                                      : GF_DOCUMENT_OUTPUT_APPLY_FAILED,
+                              done.why);
         }
-      }
-    }
-    QMetaObject::invokeMethod(
-        QCoreApplication::instance(),
-        [self, id, ok, why, crypto = std::move(crypto)] {
-          if (self.isNull()) return;
-          if (crypto.has_value()) {
-            // Kept as the note's encrypted version, or not written.
-            self->report_crypto(GF_GPG_ANALYSE_ENCRYPT, *crypto,
-                                ok ? GF_DOCUMENT_OUTPUT_APPLIED
-                                   : GF_DOCUMENT_OUTPUT_APPLY_FAILED,
-                                why);
-          }
-          self->persistence_.Finished(id, ok, why);
-        },
-        Qt::QueuedConnection);
-  });
+        self->persistence_.Finished(id, done.ok, done.why);
+      });
 }
 
 void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
@@ -1715,9 +1771,9 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
       // Failed, or made before the encryption was taken off: not wanted.
       // The snapshot before it, if any, stays as it was. One dropped before
       // it ran was not a failure: the user took the encryption off.
-      QFile::remove(job.destination);
+      RemoveFile(job.destination);
       if (!ok && !job.dropped) {
-        notice(GTrC::tr("Encryption failed"), true, true, why);
+        encryption_failed(why);
       }
     }
     show_save_state();
@@ -1775,8 +1831,7 @@ void NotePageView::job_done(const Job& job, bool ok, const QString& why) {
         }
       }
     } else {
-      set_status(GTrC::tr("Not saved"), why);
-      notice(GTrC::tr("Not saved"), true, true, why);
+      not_saved(why);
       QMessageBox::warning(this, GTrC::tr("Note"),
                            GTrC::tr("The note was not saved. The file on disk "
                                     "is unchanged, and your changes are still "
@@ -1959,9 +2014,7 @@ auto NotePageView::SaveRequested(bool save_as) -> bool {
   request_snapshot([self, destination](std::optional<Snapshot> s) {
     if (self.isNull()) return;
     if (!s.has_value()) {
-      self->set_status(GTrC::tr("Not saved"));
-      self->notice(GTrC::tr("Not saved"), true, true,
-                   GTrC::tr("The editor did not answer."));
+      self->not_saved(GTrC::tr("The editor did not answer."));
       return;
     }
     self->persistence_.SavePlain(*s, destination);

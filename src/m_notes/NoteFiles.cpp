@@ -32,6 +32,8 @@
 #include <QFileInfo>
 #include <QSaveFile>
 
+#include "GFModuleTr.h"
+
 using namespace Qt::StringLiterals;
 
 namespace gf::notes {
@@ -45,9 +47,10 @@ auto WriteWhole(const QString& path, const QByteArray& bytes, QString* why)
     return false;
   };
   const QFileInfo info(path);
-  if (info.isSymLink()) return fail(u"the destination is a symbolic link"_s);
+  if (info.isSymLink())
+    return fail(GTrC::tr("the destination is a symbolic link"));
   if (info.exists() && !info.isFile())
-    return fail(u"the destination is not a file"_s);
+    return fail(GTrC::tr("the destination is not a file"));
 
   QSaveFile file(path);
   // Never written in place: a failure must leave the old file whole.
@@ -82,15 +85,15 @@ auto ReadNoteFile(const QString& path, qint64 max_bytes, QByteArray* out,
     return false;
   };
   const QFileInfo info(path);
-  if (info.isSymLink()) return fail(u"the file is a symbolic link"_s);
-  if (!info.isFile()) return fail(u"not a file"_s);
-  if (info.size() > max_bytes) return fail(u"the file is too large"_s);
+  if (info.isSymLink()) return fail(GTrC::tr("the file is a symbolic link"));
+  if (!info.isFile()) return fail(GTrC::tr("not a file"));
+  if (info.size() > max_bytes) return fail(GTrC::tr("the file is too large"));
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) return fail(file.errorString());
   // Bounded by the read itself: the file may have grown since it was looked
   // at.
   auto bytes = file.read(max_bytes + 1);
-  if (bytes.size() > max_bytes) return fail(u"the file is too large"_s);
+  if (bytes.size() > max_bytes) return fail(GTrC::tr("the file is too large"));
   if (file.error() != QFileDevice::NoError) return fail(file.errorString());
   *out = std::move(bytes);
   return true;

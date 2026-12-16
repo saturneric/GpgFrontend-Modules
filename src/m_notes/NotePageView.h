@@ -183,6 +183,11 @@ class NotePageView : public QWidget, public gf::ui::DocumentWidget {
   void remove_encryption();
   /// The Encrypt a Save waited for did not happen: neither does the Save.
   void drop_pending_save();
+  /// Say that Encrypt failed, and why, until the next Encrypt, Save or
+  /// Decrypt.
+  void encryption_failed(const QString& why);
+  /// Say in the header and the notice strip that the note was not saved.
+  void not_saved(const QString& why);
   /// Where Save writes: the note's file, or one the user picks.
   auto choose_destination(bool save_as, bool encrypted) -> QString;
   /// Whether a Save may replace @p destination: asked when another program

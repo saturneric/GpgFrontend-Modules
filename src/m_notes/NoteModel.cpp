@@ -33,6 +33,8 @@
 #include <QRegularExpression>
 #include <QSet>
 
+#include "GFModuleTr.h"
+
 using namespace Qt::StringLiterals;
 
 namespace gf::notes {
@@ -44,6 +46,47 @@ auto IsPlatformJunk(const QString& path) -> bool {
   if (path.startsWith(u"__MACOSX/"_s)) return true;
   const auto name = path.section(u'/', -1);
   return name.startsWith(u"._"_s) || name == u".DS_Store"_s;
+}
+
+/// The bundle folder the pack's files sit in: its one top-level folder
+/// (whatever it is called), or "" for files at the root.
+auto PackRoot(const QList<PackEntry>& entries) -> QString {
+  QSet<QString> tops;
+  for (const auto& e : entries) {
+    if (IsPlatformJunk(e.path)) continue;
+    const auto top = e.path.section(u'/', 0, 0);
+    tops.insert(e.path.contains(u'/') ? top + u"/"_s : top);
+  }
+  if (tops.size() == 1 && tops.cbegin()->endsWith(u'/')) return *tops.cbegin();
+  return {};
+}
+
+enum class EntryKind { kINFO, kBODY, kASSET, kOTHER };
+
+/// What a file is, by its path inside the bundle. Reading and writing ask
+/// this one place: a note that reads must also save.
+auto KindOf(const QString& rel) -> EntryKind {
+  if (rel == u"info.json"_s) return EntryKind::kINFO;
+  if (!rel.contains(u'/') && rel.startsWith(u"text."_s)) {
+    return EntryKind::kBODY;
+  }
+  if (rel.startsWith(u"assets/"_s)) return EntryKind::kASSET;
+  return EntryKind::kOTHER;
+}
+
+/// The most one file of @p kind may hold.
+auto LimitOf(EntryKind kind, const Budgets& budgets) -> qint64 {
+  switch (kind) {
+    case EntryKind::kINFO:
+      return budgets.max_info_bytes;
+    case EntryKind::kBODY:
+      return budgets.max_body_bytes;
+    case EntryKind::kASSET:
+      return budgets.max_asset_bytes;
+    case EntryKind::kOTHER:
+      break;
+  }
+  return budgets.max_total_bytes;
 }
 
 }  // namespace
@@ -72,21 +115,14 @@ auto ReadPack(const QList<PackEntry>& entries, const Budgets& budgets,
   };
 
   QList<PackEntry> files;
-  QSet<QString> tops;
   for (const auto& e : entries) {
-    if (IsPlatformJunk(e.path)) continue;
-    const auto top = e.path.section(u'/', 0, 0);
-    if (e.path.contains(u'/'))
-      tops.insert(top + u"/"_s);
-    else
-      tops.insert(top);
-    if (!e.directory) files.append(e);
+    if (!e.directory && !IsPlatformJunk(e.path)) files.append(e);
   }
-  if (files.size() > budgets.max_entries) return fail(u"too many entries"_s);
+  if (files.size() > budgets.max_entries)
+    return fail(GTrC::tr("too many entries"));
 
-  // Root layout, or exactly one top-level folder (whatever it is called).
-  QString root;
-  if (tops.size() == 1 && tops.cbegin()->endsWith(u'/')) root = *tops.cbegin();
+  // Root layout, or exactly one top-level folder.
+  const auto root = PackRoot(entries);
 
   Note note;
   note.root = root;
@@ -95,49 +131,57 @@ auto ReadPack(const QList<PackEntry>& entries, const Budgets& budgets,
   qint64 total = 0;
   for (const auto& e : files) {
     if (!e.path.startsWith(root))
-      return fail(u"more than one top-level item"_s);
+      return fail(GTrC::tr("more than one top-level item"));
     const auto rel = e.path.mid(root.size());
     total += e.data.size();
     if (total > budgets.max_total_bytes)
-      return fail(u"the note is too large"_s);
+      return fail(GTrC::tr("the note is too large"));
 
-    if (rel == u"info.json"_s) {
-      if (e.data.size() > budgets.max_info_bytes)
-        return fail(u"info.json is too large"_s);
+    const auto kind = KindOf(rel);
+    if (e.data.size() > LimitOf(kind, budgets)) {
+      switch (kind) {
+        case EntryKind::kINFO:
+          return fail(GTrC::tr("info.json is too large"));
+        case EntryKind::kBODY:
+          return fail(GTrC::tr("the text is too large"));
+        case EntryKind::kASSET:
+          return fail(GTrC::tr("an asset is too large"));
+        case EntryKind::kOTHER:
+          return fail(GTrC::tr("the note is too large"));
+      }
+    }
+
+    if (kind == EntryKind::kINFO) {
       QJsonParseError err{};
       const auto doc = QJsonDocument::fromJson(e.data, &err);
       if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-        return fail(u"info.json is not a JSON object"_s);
+        return fail(GTrC::tr("info.json is not a JSON object"));
       }
       note.info = doc.object();
       have_info = true;
-    } else if (!rel.contains(u'/') && rel.startsWith(u"text."_s)) {
+    } else if (kind == EntryKind::kBODY) {
       bodies.append(rel);
-      if (e.data.size() > budgets.max_body_bytes)
-        return fail(u"the text is too large"_s);
       note.body_name = rel;
       note.markdown = e.data;
-    } else if (rel.startsWith(u"assets/"_s)) {
-      if (e.data.size() > budgets.max_asset_bytes)
-        return fail(u"an asset is too large"_s);
+    } else if (kind == EntryKind::kASSET) {
       note.assets.insert(rel, e.data);
     } else {
       note.preserved.append({rel, e.data, false});
     }
   }
 
-  if (!have_info) return fail(u"no info.json"_s);
+  if (!have_info) return fail(GTrC::tr("no info.json"));
   const auto version = note.info.value(u"version"_s).toInt(0);
   if (version != 1 && version != 2)
-    return fail(u"unknown TextBundle version"_s);
-  if (bodies.size() != 1) return fail(u"not exactly one text.* body"_s);
+    return fail(GTrC::tr("unknown TextBundle version"));
+  if (bodies.size() != 1) return fail(GTrC::tr("not exactly one text.* body"));
   if (note.body_name != u"text.markdown"_s && note.body_name != u"text.md"_s) {
-    return fail(u"the body is not Markdown"_s);
+    return fail(GTrC::tr("the body is not Markdown"));
   }
   // TextBundle's text is UTF-8. Anything else would come back from the
   // editor with its bytes replaced: refused, never silently rewritten.
   if (!QUtf8StringView(note.markdown).isValidUtf8()) {
-    return fail(u"the text is not UTF-8"_s);
+    return fail(GTrC::tr("the text is not UTF-8"));
   }
   return note;
 }
@@ -172,27 +216,26 @@ auto WritePack(const Note& note, const QString& bundle_name,
 
 auto CheckBudgets(const QList<PackEntry>& entries, const Budgets& budgets)
     -> std::optional<QString> {
+  const auto root = PackRoot(entries);
   qint64 files = 0;
   qint64 total = 0;
   for (const auto& e : entries) {
-    if (e.directory) continue;
+    if (e.directory || IsPlatformJunk(e.path)) continue;
     ++files;
     total += e.data.size();
     const auto name = e.path.section(u'/', -1);
-    const auto limit = e.path.contains(u"/assets/"_s) ? budgets.max_asset_bytes
-                       : name == u"info.json"_s       ? budgets.max_info_bytes
-                       : name.startsWith(u"text."_s)  ? budgets.max_body_bytes
-                                                      : budgets.max_total_bytes;
+    // As ReadPack sees it; a file outside the root it refuses anyway.
+    const auto limit = LimitOf(KindOf(e.path.mid(root.size())), budgets);
     if (e.data.size() > limit) {
-      return QStringLiteral("%1 is %2 MiB, over its %3 MiB limit")
+      return GTrC::tr("%1 is %2 MiB, over its %3 MiB limit")
           .arg(name)
           .arg(e.data.size() / (1024 * 1024))
           .arg(limit / (1024 * 1024));
     }
   }
-  if (files > budgets.max_entries) return QStringLiteral("too many files");
+  if (files > budgets.max_entries) return GTrC::tr("too many files");
   if (total > budgets.max_total_bytes) {
-    return QStringLiteral("the note is %1 MiB, over its %2 MiB limit")
+    return GTrC::tr("the note is %1 MiB, over its %2 MiB limit")
         .arg(total / (1024 * 1024))
         .arg(budgets.max_total_bytes / (1024 * 1024));
   }
