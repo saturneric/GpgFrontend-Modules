@@ -98,9 +98,12 @@ class EMailSendDialog : public QDialog {
  private:
   void build_ui();
   auto build_header() -> QWidget*;
-  auto build_summary_card() -> QWidget*;
-  auto build_account_block() -> QWidget*;
-  auto build_result_card() -> QFrame*;
+  auto build_summary() -> QWidget*;
+  auto build_account_block(QWidget* parent) -> QWidget*;
+  /// As tall as what it holds. Before sending it follows the account line;
+  /// afterwards it only grows, so the window never jumps under the cursor.
+  void fit_to_content();
+  auto build_result_block() -> QFrame*;
 
   void start_smtp_worker();
   void stop_workers();
@@ -200,7 +203,7 @@ class EMailSendDialog : public QDialog {
   QPushButton* send_button_{};
   QPushButton* close_button_{};
 
-  QFrame* result_card_{};
+  QFrame* result_block_{};
   EMailStatusDot* accepted_dot_{};
   EMailStatusDot* sent_copy_dot_{};
   QLabel* accepted_label_{};

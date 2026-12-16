@@ -65,6 +65,6 @@ void EMailRefreshSecurityCombo(QComboBox* combo, const QString& host,
                                bool offer_none = true);
 
 /// "imap.example.org · TLS · port 993", or a placeholder when there is no
-/// host.
-auto EMailServerSummary(const QString& host, MailTlsMode mode, bool imap)
-    -> QString;
+/// host. A @p port of 0 is the mode's default.
+auto EMailServerSummary(const QString& host, MailTlsMode mode, bool imap,
+                        quint16 port = 0) -> QString;

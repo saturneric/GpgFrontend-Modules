@@ -74,8 +74,8 @@ void EMailRefreshSecurityCombo(QComboBox* combo, const QString& host,
   EMailSelectSecurity(combo, current);
 }
 
-auto EMailServerSummary(const QString& host, MailTlsMode mode, bool imap)
-    -> QString {
+auto EMailServerSummary(const QString& host, MailTlsMode mode, bool imap,
+                        quint16 port) -> QString {
   if (host.trimmed().isEmpty()) {
     return QCoreApplication::translate("EMailAccountSettingsPage",
                                        "No server set");
@@ -98,5 +98,5 @@ auto EMailServerSummary(const QString& host, MailTlsMode mode, bool imap)
   return QCoreApplication::translate("EMailAccountSettingsPage",
                                      "%1 · %2 · port %3")
       .arg(host.trimmed(), security)
-      .arg(MailDefaultPort(imap, mode));
+      .arg(port != 0 ? port : MailDefaultPort(imap, mode));
 }

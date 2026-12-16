@@ -32,10 +32,10 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMessageBox>
@@ -49,6 +49,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include "EMailAccountForm.h"
 #include "EMailAccountStore.h"
 #include "EMailCredentialStore.h"
 #include "EMailMailboxTask.h"
@@ -62,10 +63,6 @@ namespace {
 /// slow one never looks like a frozen window. Same value as the mailbox
 /// browser uses, for the same reason.
 constexpr int kProgressDelayMs = 200;
-
-/// How far the blind-copy strip moves from the page towards the warning
-/// colour: enough to read as a caution, not enough to shout.
-constexpr double kBannerTint = 0.14;
 
 /// A value in a summary row: server- or user-chosen text, never markup.
 auto MakeValueLabel(QWidget* parent) -> QLabel* {
@@ -81,7 +78,6 @@ auto MakeValueLabel(QWidget* parent) -> QLabel* {
 EMailSendDialog::EMailSendDialog(EMailOutgoingMessage message, QWidget* parent)
     : QDialog(parent), message_(std::move(message)) {
   setWindowTitle(tr("Send message"));
-  resize(640, 520);
   build_ui();
 
   accounts_ = EMailAccountStore::SmtpAccounts();
@@ -115,10 +111,25 @@ EMailSendDialog::EMailSendDialog(EMailOutgoingMessage message, QWidget* parent)
     }
   });
   send_button_->setFocus(Qt::OtherFocusReason);
-  // Paints the three result lines in their "nothing has happened yet" state,
-  // so the block is legible the moment the dialog opens rather than blank
-  // until the first signal arrives.
+  // As tall as what it holds: a fixed height left a blank band above the
+  // buttons until something was sent. refresh_result() fits it.
+  resize(640, height());
   refresh_result();
+}
+
+void EMailSendDialog::fit_to_content() {
+  // Each nested layout keeps the height it last worked out for a width; a
+  // label that has since wrapped onto more lines would be measured at the
+  // old height and clipped.
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  for (auto* nested : findChildren<QLayout*>()) nested->invalidate();
+  for (auto* nested : findChildren<QLayout*>()) nested->activate();
+  // For the width it has: wrapped lines are taller in a narrower window, and
+  // sizeHint() does not know that.
+  auto* box = layout();
+  const int need = box->hasHeightForWidth() ? box->totalHeightForWidth(width())
+                                            : box->totalSizeHint().height();
+  resize(width(), seq_ == 0 ? need : qMax(height(), need));
 }
 
 EMailSendDialog::~EMailSendDialog() { stop_workers(); }
@@ -152,19 +163,11 @@ auto EMailSendDialog::HasUsableAccount() -> bool {
  * window title, which is what the program calls this window.
  */
 auto EMailSendDialog::build_header() -> QWidget* {
+  // Shaped like the folder and address dialogs: a title and a sentence.
   auto* header = new QWidget(this);
-  auto* row = new QHBoxLayout(header);
-  row->setContentsMargins(0, 0, 0, 0);
-  row->setSpacing(10);
-
-  auto* icon = new QLabel(header);
-  icon->setPixmap(QIcon(kEMailIconSend).pixmap(32, 32));
-  icon->setAlignment(Qt::AlignTop);
-  row->addWidget(icon);
-
-  auto* text = new QVBoxLayout;
+  auto* text = new QVBoxLayout(header);
   text->setContentsMargins(0, 0, 0, 0);
-  text->setSpacing(2);
+  text->setSpacing(4);
 
   auto* title = MakeValueLabel(header);
   title->setText(message_.subject.isEmpty() ? tr("(no subject)")
@@ -176,10 +179,8 @@ auto EMailSendDialog::build_header() -> QWidget* {
                                   "computer yet."),
                                header);
   subtitle_label_->setWordWrap(true);
-  EMailMakeSecondary(subtitle_label_);
+  EMailMakeMuted(subtitle_label_);
   text->addWidget(subtitle_label_);
-
-  row->addLayout(text, 1);
   return header;
 }
 
@@ -190,35 +191,34 @@ auto EMailSendDialog::build_header() -> QWidget* {
  * it is a result about is half an answer, and the old two-page arrangement
  * took the message away at exactly the moment it started to matter.
  */
-auto EMailSendDialog::build_summary_card() -> QWidget* {
-  auto* card = EMailCard(this, tr("Message"));
-  auto* form = new QFormLayout;
+auto EMailSendDialog::build_summary() -> QWidget* {
+  auto* card = new QWidget(this);
+  auto* form = new QFormLayout(card);
+  form->setContentsMargins(0, 0, 0, 0);
   form->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
   form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  form->setHorizontalSpacing(12);
 
   const auto add_row = [this, card, form](const QString& name) -> QLabel* {
     auto* caption = new QLabel(name, card);
-    EMailMakeMuted(caption);
     auto* value = MakeValueLabel(card);
     form->addRow(caption, value);
     return value;
   };
 
-  auto* from = add_row(tr("From"));
+  auto* from = add_row(tr("From:"));
   from->setText(message_.envelope_from);
 
   auto visible = message_.envelope_rcpt;
   for (const auto& blind : message_.blind_rcpt) visible.removeAll(blind);
 
-  auto* recipients = add_row(tr("To"));
+  auto* recipients = add_row(tr("To:"));
   recipients->setText(visible.isEmpty() ? tr("No visible recipients")
                                         : visible.join(", "));
 
   // Added only when there are any. An always-present empty row taught the eye
   // to skip the place where a blind copy would have been announced.
   if (!message_.blind_rcpt.isEmpty()) {
-    add_row(tr("Blind copies"))->setText(message_.blind_rcpt.join(", "));
+    add_row(tr("Blind copies:"))->setText(message_.blind_rcpt.join(", "));
   }
 
   const auto attachments = message_.attachment_count;
@@ -226,11 +226,11 @@ auto EMailSendDialog::build_summary_card() -> QWidget* {
   if (attachments > 0) {
     contents = tr("%1, %n attachment(s)", nullptr, attachments).arg(contents);
   }
-  add_row(tr("Contains"))->setText(contents);
+  add_row(tr("Size:"))->setText(contents);
 
   // Said every time, so that a message whose encryption failed, or was never
   // asked for, does not go out looking like one that was protected.
-  auto* protection = add_row(tr("Protection"));
+  auto* protection = add_row(tr("Protection:"));
   if (message_.encrypted) {
     protection->setText(tr("Encrypted"));
   } else if (message_.is_signed) {
@@ -240,7 +240,9 @@ auto EMailSendDialog::build_summary_card() -> QWidget* {
     gf::ui::SetLabelColor(protection, gf::ui::WarningColor(protection));
   }
 
-  qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);
+  // The account is part of what is about to happen to this message, so it is
+  // a row of the same form rather than a block of its own below it.
+  form->addRow(new QLabel(tr("Send using:"), card), build_account_block(card));
   return card;
 }
 
@@ -251,25 +253,17 @@ auto EMailSendDialog::build_summary_card() -> QWidget* {
  * A dialog that accepts a click and then refuses is a dialog that wasted the
  * user's decision; the same fact, said before, costs nothing.
  */
-auto EMailSendDialog::build_account_block() -> QWidget* {
-  auto* block = new QWidget(this);
+auto EMailSendDialog::build_account_block(QWidget* parent) -> QWidget* {
+  auto* block = new QWidget(parent);
   auto* layout = new QVBoxLayout(block);
   layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(4);
+  layout->setSpacing(2);
 
-  auto* row = new QHBoxLayout;
-  row->setContentsMargins(0, 0, 0, 0);
-  row->setSpacing(8);
-
-  auto* caption = new QLabel(tr("Send using"), block);
-  EMailMakeMuted(caption);
   account_combo_ = new QComboBox(block);
   account_name_ = MakeValueLabel(block);
   account_name_->setVisible(false);
-  row->addWidget(caption);
-  row->addWidget(account_combo_, 1);
-  row->addWidget(account_name_, 1);
-  layout->addLayout(row);
+  layout->addWidget(account_combo_);
+  layout->addWidget(account_name_);
 
   account_detail_label_ = new QLabel(block);
   account_detail_label_->setWordWrap(true);
@@ -295,20 +289,20 @@ auto EMailSendDialog::build_account_block() -> QWidget* {
  * wording above carries the distinction instead: "accepted by outgoing mail
  * server" is a claim about the handover and says nothing about arrival.
  */
-auto EMailSendDialog::build_result_card() -> QFrame* {
-  auto* card = EMailCard(this, tr("Result"));
-  auto* layout = qobject_cast<QVBoxLayout*>(card->layout());
+auto EMailSendDialog::build_result_block() -> QFrame* {
+  auto* card = new QFrame(this);
+  auto* layout = new QVBoxLayout(card);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(6);
 
   auto* grid = new QFormLayout;
   grid->setLabelAlignment(Qt::AlignRight | Qt::AlignTop);
   grid->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  grid->setHorizontalSpacing(12);
 
   const auto add_status_row = [this, card, grid](const QString& name,
                                                  EMailStatusDot** dot,
                                                  QLabel** value) {
     auto* caption = new QLabel(name, card);
-    EMailMakeMuted(caption);
 
     auto* holder = new QWidget(card);
     auto* row = new QHBoxLayout(holder);
@@ -328,7 +322,7 @@ auto EMailSendDialog::build_result_card() -> QFrame* {
   };
 
   auto* submission_row =
-      add_status_row(tr("Submission"), &accepted_dot_, &accepted_label_);
+      add_status_row(tr("Submission:"), &accepted_dot_, &accepted_label_);
   // Stopping a send was previously only expressible as destroying the window,
   // which threw the verdict away with it.
   stop_send_button_ = new QToolButton(submission_row);
@@ -339,7 +333,7 @@ auto EMailSendDialog::build_result_card() -> QFrame* {
       ->addWidget(stop_send_button_, 0, Qt::AlignTop);
 
   auto* sent_row =
-      add_status_row(tr("Copy in Sent"), &sent_copy_dot_, &sent_copy_label_);
+      add_status_row(tr("Copy in Sent:"), &sent_copy_dot_, &sent_copy_label_);
   stop_confirm_button_ = new QToolButton(sent_row);
   stop_confirm_button_->setText(tr("Stop"));
   stop_confirm_button_->setAutoRaise(true);
@@ -396,31 +390,24 @@ auto EMailSendDialog::build_result_card() -> QFrame* {
 
 void EMailSendDialog::build_ui() {
   auto* outer = new QVBoxLayout(this);
-  outer->setSpacing(10);
+  outer->setContentsMargins(18, 18, 18, 18);
+  outer->setSpacing(12);
 
   outer->addWidget(build_header());
-  outer->addWidget(build_summary_card());
+  outer->addWidget(build_summary());
 
-  // Said next to the addresses it is about, and in its own tinted strip: this
+  // Said next to the addresses it is about, in the warning colour: this
   // is the one thing about a blind copy a user must be able to check before
   // sending, and a footnote is not where that belongs.
   if (!message_.blind_rcpt.isEmpty()) {
-    auto* blind_banner =
-        EMailTintedBanner(this, gf::ui::WarningColor(this), kBannerTint);
-    auto* banner_row = new QHBoxLayout(blind_banner);
-    banner_row->setContentsMargins(10, 8, 10, 8);
-
     auto* note = new QLabel(
         tr("These addresses are given to the outgoing server only. They do "
            "not appear in the message, so no other recipient can see them."),
-        blind_banner);
+        this);
     note->setWordWrap(true);
-    EMailMakeSecondary(note);
-    banner_row->addWidget(note, 1);
-    outer->addWidget(blind_banner);
+    gf::ui::SetLabelColor(note, gf::ui::WarningColor(note));
+    outer->addWidget(note);
   }
-
-  outer->addWidget(build_account_block());
 
   // Indeterminate: SMTP says when it is done, never how far along it is.
   // Shown only after a short delay, so a fast server never flashes a bar.
@@ -434,26 +421,25 @@ void EMailSendDialog::build_ui() {
   progress_timer_ = new QTimer(this);
   progress_timer_->setSingleShot(true);
   progress_timer_->setInterval(kProgressDelayMs);
-  connect(progress_timer_, &QTimer::timeout, this,
-          [this]() { progress_->setVisible(true); });
+  connect(progress_timer_, &QTimer::timeout, this, [this]() {
+    progress_->setVisible(true);
+    fit_to_content();
+  });
 
-  // Shown from the start, not conjured up by pressing Send. These are the
-  // three questions this dialog exists to answer, and saying what they are
-  // before anything happens is what lets the user watch them being answered
-  // rather than meet them all at once afterwards.
-  result_card_ = build_result_card();
-  outer->addWidget(result_card_);
+  // Shown once Send is pressed. Before that its lines could only say "not
+  // sent yet", which repeated the subtitle and pushed the buttons down.
+  result_block_ = build_result_block();
+  result_block_->setVisible(false);
+  outer->addWidget(result_block_);
 
   outer->addStretch();
 
-  auto* buttons = new QHBoxLayout;
-  send_button_ = new QPushButton(tr("Send"), this);
+  auto* buttons = new QDialogButtonBox(Qt::Horizontal, this);
+  send_button_ = buttons->addButton(tr("Send"), QDialogButtonBox::AcceptRole);
   send_button_->setDefault(true);
-  close_button_ = new QPushButton(tr("Cancel"), this);
-  buttons->addStretch();
-  buttons->addWidget(send_button_);
-  buttons->addWidget(close_button_);
-  outer->addLayout(buttons);
+  close_button_ =
+      buttons->addButton(tr("Cancel"), QDialogButtonBox::RejectRole);
+  outer->addWidget(buttons);
 
   connect(send_button_, &QPushButton::clicked, this,
           &EMailSendDialog::slot_send);
@@ -489,7 +475,11 @@ void EMailSendDialog::stop_workers() {
   imap_worker_ = nullptr;
 }
 
-void EMailSendDialog::slot_account_changed() { refresh_account_state(); }
+void EMailSendDialog::slot_account_changed() {
+  refresh_account_state();
+  // Its note can run from one line to three.
+  fit_to_content();
+}
 
 void EMailSendDialog::refresh_account_state() {
   // Only before sending. Once a submission is under way the account is fixed,
@@ -525,10 +515,8 @@ void EMailSendDialog::refresh_account_state() {
     return;
   }
 
-  auto detail = tr("%1 port %2 · %3")
-                    .arg(account.smtp.host)
-                    .arg(account.smtp.EffectivePort(false))
-                    .arg(MailTlsModeToString(account.smtp.tls));
+  auto detail = EMailServerSummary(account.smtp.host, account.smtp.tls, false,
+                                   account.smtp.EffectivePort(false));
   // Sent as written, but not without a word: many servers refuse a From they
   // do not own, and others pass it on to be taken for forged.
   const auto& from = message_.envelope_from;
@@ -577,10 +565,11 @@ void EMailSendDialog::slot_send() {
   // are erased when it drops it. Nothing is copied along the way.
   password.reset();
 
-  // The summary above stays exactly where it is, and so does the result block:
-  // its first line simply stops saying "not sent yet".
+  // The summary above stays exactly where it is; the result block opens
+  // under it and is answered line by line.
   submit_state_ = SubmitState::kSUBMITTING;
   progress_timer_->start();
+  result_block_->setVisible(true);
   refresh_result();
 }
 
@@ -856,6 +845,7 @@ void EMailSendDialog::slot_toggle_details() {
   const auto open = details_button_->isChecked();
   details_button_->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
   evidence_view_->setVisible(open);
+  if (open) fit_to_content();
 }
 
 void EMailSendDialog::refresh_result() {
@@ -892,9 +882,14 @@ void EMailSendDialog::refresh_result() {
   switch (confirm_state_) {
     case ConfirmState::kNOT_STARTED:
       sent_copy_dot_->SetState(EMailStatusState::kPENDING);
-      sent_copy_label_->setText(receipt_.accepted
-                                    ? tr("Not saved")
-                                    : tr("Waits until the message is sent"));
+      if (receipt_.accepted) {
+        sent_copy_label_->setText(tr("Not saved"));
+      } else if (seq_ != 0 && !sending && !receipt_.ambiguous) {
+        // Failed or stopped: there is nothing to wait for any more.
+        sent_copy_label_->setText(tr("Nothing to save: it was not sent"));
+      } else {
+        sent_copy_label_->setText(tr("Waits until the message is sent"));
+      }
       break;
     case ConfirmState::kCHECKING:
       sent_copy_dot_->SetState(EMailStatusState::kPENDING);
@@ -934,8 +929,8 @@ void EMailSendDialog::refresh_result() {
   evidence_view_->setPlainText(evidence);
 
   // An empty transcript is not worth a control that opens onto nothing.
-  details_button_->setEnabled(!evidence.isEmpty());
-  copy_evidence_button_->setEnabled(!evidence.isEmpty());
+  details_button_->setVisible(!evidence.isEmpty());
+  copy_evidence_button_->setVisible(!evidence.isEmpty());
   if (evidence.isEmpty() && details_button_->isChecked()) {
     details_button_->setChecked(false);
     slot_toggle_details();
@@ -968,6 +963,8 @@ void EMailSendDialog::refresh_result() {
     subtitle_label_->setText(tr("Not sent."));
   }
 
+  // Answers run from a word to several lines, and the transcript may open.
+  fit_to_content();
   maybe_auto_close();
 }
 
