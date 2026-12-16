@@ -223,8 +223,9 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   void sync_tab_marks();
   /// Says in the status line what a Verify of several found.
   void report_batch();
-  /// Moves on to the message ShowMessage() asked for, once it can.
-  void apply_pending_show();
+  /// Moves on to the message ShowMessage() asked for, once it can: its
+  /// folder first, then, with @p rows_listed, the message in the rows.
+  void apply_pending_show(bool rows_listed = false);
   /// The shown message as a mailbox reference.
   [[nodiscard]] auto shown_ref() const -> EMailMailboxRef;
   /// Whether @p folder is the account's Drafts.

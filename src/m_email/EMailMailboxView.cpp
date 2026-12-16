@@ -1803,7 +1803,7 @@ void EMailMailboxView::refresh_rows() {
     }
     set_status(status);
   }
-  apply_pending_show();
+  apply_pending_show(true);
 }
 
 void EMailMailboxView::track_visit() {
@@ -2145,12 +2145,13 @@ void EMailMailboxView::ShowMessage(const EMailMailboxRef& message) {
     choose_account(index);
     return;
   }
-  if (!session_->Connected() && !session_->Busy()) {
-    // Its connection was lost: connect again, and show it once listed.
+  if (!session_->Connected()) {
+    // Its connection was lost, or is still being made to open another
+    // folder, which would be shown when it is: connect again, at this one.
     open_selected_account_at(message.folder);
     return;
   }
-  apply_pending_show();
+  apply_pending_show(true);
 }
 
 void EMailMailboxView::NotifyChanged(const QString& account_id,
@@ -2207,7 +2208,7 @@ void EMailMailboxView::NotifyAccountsChanged() {
   }
 }
 
-void EMailMailboxView::apply_pending_show() {
+void EMailMailboxView::apply_pending_show(bool rows_listed) {
   if (!pending_show_ || !session_->Connected()) return;
   if (pending_show_->account_id != session_->AccountId()) return;
 
@@ -2223,7 +2224,9 @@ void EMailMailboxView::apply_pending_show() {
     set_status(tr("The folder this message was in is no longer there."));
     return;
   }
-  if (session_->Busy()) return;
+  // The folders are listed, and the busy state ends, before the folder's
+  // rows are: a message looked for then is never found.
+  if (!rows_listed || session_->Busy() || session_->Provisional()) return;
 
   const auto uid = wanted.uid;
   const bool recreated = wanted.uid_validity != 0 &&
