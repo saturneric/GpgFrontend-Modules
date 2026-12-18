@@ -377,14 +377,6 @@ void EMailPageView::build_ui() {
 
   build_details_dialog();
 
-  // Only within this widget: several of these views can be open at once, and a
-  // key pressed in one must not move another.
-  auto* details_shortcut =
-      new QShortcut(QKeySequence(Qt::ALT | Qt::Key_3), this);
-  details_shortcut->setContext(Qt::WidgetWithChildrenShortcut);
-  connect(details_shortcut, &QShortcut::activated, this,
-          [this]() { open_details(); });
-
   apply_colors();
 }
 
@@ -762,7 +754,9 @@ auto EMailPageView::build_message_surface() -> QWidget* {
       kEMailIconAttachment, tr("Attach File..."),
       tr("Add one or more files to this message. Files can also be dropped "
          "onto the message."),
-      QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A));
+      // No key: Ctrl+Shift+A is the main window's Show Open Tabs, and a key
+      // bound twice runs neither.
+      QKeySequence());
   details_act_ = make_command(
       kEMailIconInfo,
       // The ellipsis is doing its usual job: this opens a window rather than
@@ -770,7 +764,10 @@ auto EMailPageView::build_message_surface() -> QWidget* {
       tr("Details..."),
       tr("Show what is known about this message: its signatures, its "
          "structure and its headers."),
-      QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_D));
+      // Not Ctrl+Shift+D: that is the host's Decrypt & Verify, and a key
+      // bound twice runs neither. Like every command here, only within this
+      // view: several can be open at once.
+      QKeySequence(Qt::ALT | Qt::Key_3));
   forensic_act_ = make_command(
       kEMailIconReadOnly, tr("Read-only"),
       tr("Lock this message so it cannot be edited or rewritten. Reply and "
