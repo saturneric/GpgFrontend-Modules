@@ -697,5 +697,15 @@ Error: %2</translation>
         <source>No GPG context is available.</source>
         <translation>No hay contexto GPG disponible.</translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Dirección de servidor de claves insegura</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 usa HTTP sin cifrar, así que cualquiera en la red puede ver y cambiar lo que buscas. ¿Buscar de todos modos?</translation>
+    </message>
 </context>
 </TS>

@@ -660,5 +660,15 @@ Hata: %2</translation>
         <source>The key server did not return the key that was picked, or it can only be named by a short key ID. Nothing was imported.</source>
         <translation>Anahtar sunucusu, seçilen anahtarı döndürmedi veya bu anahtar yalnızca kısa bir anahtar kimliğiyle adlandırılabiliyor. Hiçbir şey içe aktarılmadı.</translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Güvensiz Anahtar Sunucusu Adresi</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 şifrelenmemiş HTTP kullanıyor, bu yüzden ağdaki herkes aradığınızı görebilir ve değiştirebilir. Yine de aransın mı?</translation>
+    </message>
 </context>
 </TS>

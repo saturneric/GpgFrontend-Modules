@@ -666,5 +666,15 @@ Błąd: %2</translation>
         <source>The key server did not return the key that was picked, or it can only be named by a short key ID. Nothing was imported.</source>
         <translation>Serwer kluczy nie zwrócił wybranego klucza lub można go wskazać tylko za pomocą krótkiego identyfikatora klucza. Nic nie zaimportowano.</translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Niezabezpieczony adres serwera kluczy</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 używa niezaszyfrowanego HTTP, więc każdy w sieci może zobaczyć i zmienić to, czego szukasz. Mimo to wyszukać?</translation>
+    </message>
 </context>
 </TS>

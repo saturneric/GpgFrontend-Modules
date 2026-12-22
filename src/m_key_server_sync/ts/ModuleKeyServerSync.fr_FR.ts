@@ -697,5 +697,15 @@ Erreur : %2</translation>
         <source>Tips: double click to import the selected key.</source>
         <translation>Astuce : double-cliquez pour importer la clé sélectionnée.</translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation>Adresse de serveur de clés non sécurisée</translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation>%1 utilise HTTP non chiffré : n&apos;importe qui sur le réseau peut voir et modifier ce que vous recherchez. Rechercher quand même ?</translation>
+    </message>
 </context>
 </TS>

@@ -83,6 +83,20 @@ inline constexpr qint64 kMaxReplyBytes = 16LL * 1024 * 1024;
  */
 auto LooksLikePublicKey(const QByteArray& data) -> bool;
 
+/**
+ * @brief A key server address as typed, made what it means.
+ *
+ * A bare host is https: guessing http would downgrade it without asking.
+ * hkps:// is the https it stands for. Trailing slashes go. The settings page
+ * and the search dialog both read an address through this, so a typed one
+ * means the same in either.
+ */
+auto NormaliseServerUrl(const QString& typed) -> QString;
+
+/// Whether @p url goes over plain HTTP, where anyone on the network can see
+/// and change what is looked up or published.
+auto IsPlainHttpServer(const QString& url) -> bool;
+
 /// What a lookup failure says when the reply was not a key.
 auto NotAKeyText() -> QString;
 

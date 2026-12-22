@@ -634,5 +634,15 @@ Error: %2</source>
         <source>Tips: double click to import the selected key.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="234"/>
+        <source>Insecure Key Server Address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../../../SearchKeyDialog.cpp" line="235"/>
+        <source>%1 uses plain HTTP, so anyone on the network can see and change what you look up. Search anyway?</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 </TS>
