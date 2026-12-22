@@ -1200,6 +1200,15 @@ TEST(EMailMimeTest, OpenableRefusesExecutables) {
   }
 }
 
+TEST(EMailMimeTest, OpenableRefusesMacroCarryingOfficeFormats) {
+  // Written out with no Mark of the Web, these open in Office as the user's
+  // own files: one click from running the sender's VBA macros.
+  for (const auto* name : {"letter.doc", "sheet.xls", "slides.ppt",
+                           "letter.DOC", "letter.docm", "sheet.xlsm"}) {
+    EXPECT_FALSE(IsSafeToOpenAttachment(AttachmentNamed(name))) << name;
+  }
+}
+
 TEST(EMailMimeTest, OpenableRefusesArchivesAndScriptableImages) {
   // An archive hides what is inside it until it is already out; SVG carries
   // script, so a viewer that honours it runs a stranger's code.
