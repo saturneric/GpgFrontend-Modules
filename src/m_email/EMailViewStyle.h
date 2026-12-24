@@ -37,6 +37,8 @@
 #include <QPainter>
 #include <QPalette>
 #include <QSettings>
+#include <QSplitter>
+#include <QSplitterHandle>
 #include <QTextDocument>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
@@ -122,6 +124,49 @@ inline auto EMailRule(QWidget* parent,
   EMailPaintRule(rule);
   return rule;
 }
+
+/**
+ * @brief A splitter whose handle is a rule, as EMailRule() draws one.
+ *
+ * Panes without a frame have no edge of their own, and most styles draw little
+ * or nothing on a handle. One pixel wide, so that the lines of nested
+ * splitters and the rules around them meet; Qt then takes the mouse a few
+ * pixels to either side of the line.
+ */
+class EMailSplitter : public QSplitter {
+ public:
+  explicit EMailSplitter(Qt::Orientation orientation, QWidget* parent = nullptr)
+      : QSplitter(orientation, parent) {
+    setHandleWidth(kLineWidth);
+  }
+
+  /// Restores sizes and orientation. The stored state carries the width the
+  /// handle had as well, which is not the user's to keep.
+  auto RestoreLayout(const QByteArray& state) -> bool {
+    const bool restored = restoreState(state);
+    setHandleWidth(kLineWidth);
+    return restored;
+  }
+
+ protected:
+  auto createHandle() -> QSplitterHandle* override {
+    return new Line(orientation(), this);
+  }
+
+ private:
+  static constexpr int kLineWidth = 1;
+
+  class Line : public QSplitterHandle {
+   public:
+    using QSplitterHandle::QSplitterHandle;
+
+   protected:
+    void paintEvent(QPaintEvent* /*event*/) override {
+      // The contents only: the rest is where the mouse is taken.
+      QPainter(this).fillRect(contentsRect(), gf::ui::BorderColor(this));
+    }
+  };
+};
 
 /// A label that says something about the thing above it rather than being it.
 ///

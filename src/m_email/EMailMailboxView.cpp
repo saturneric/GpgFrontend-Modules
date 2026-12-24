@@ -54,7 +54,6 @@
 #include <QPushButton>
 #include <QScopedValueRollback>
 #include <QShortcut>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
@@ -145,7 +144,7 @@ constexpr qint64 kActivationPollMs = 30 * 1000;
 
 /// The card's width beside the list, until the user moves it.
 constexpr int kCardWidth = 320;
-constexpr int kFoldersWidth = 180;
+constexpr int kFoldersWidth = 188;
 
 /// A layout the width decides, or one the user fixed.
 enum LayoutChoice : uint8_t { kAUTOMATIC = 0, kFIRST = 1, kSECOND = 2 };
@@ -535,22 +534,26 @@ void EMailMailboxView::build_ui() {
 
   mailbox_page_ = new QWidget(main_stack_);
   auto* layout = new QVBoxLayout(mailbox_page_);
-  layout->setContentsMargins(8, 6, 8, 6);
-  layout->setSpacing(6);
+  // No margins of its own: the lines between the panes run to the edges, and
+  // each part keeps its own distance from them.
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(0);
   layout->addWidget(build_toolbar());
   layout->addWidget(build_error_bar());
+  top_rule_ = EMailRule(mailbox_page_);
+  layout->addWidget(top_rule_);
 
   // The folders beside everything else; the list and the card side by side
   // or one above the other, as the width allows (update_layout()).
-  splitter_ = new QSplitter(Qt::Horizontal, mailbox_page_);
+  splitter_ = new EMailSplitter(Qt::Horizontal, mailbox_page_);
   splitter_->setChildrenCollapsible(false);
 
   // The account on top of its folders, so it is clear whose mail this is.
   folder_pane_ = new QWidget(splitter_);
-  folder_pane_->setMinimumWidth(140);
+  folder_pane_->setMinimumWidth(148);
   auto* pane_layout = new QVBoxLayout(folder_pane_);
   pane_layout->setContentsMargins(0, 0, 0, 0);
-  pane_layout->setSpacing(2);
+  pane_layout->setSpacing(0);
   account_header_ = new EMailAccountHeader(folder_pane_);
   account_header_->setToolTip(tr("The account whose mail is shown"));
   account_menu_ = new QMenu(account_header_);
@@ -559,7 +562,12 @@ void EMailMailboxView::build_ui() {
     fill_account_menu(account_menu_);
   });
   account_header_->setMenu(account_menu_);
-  pane_layout->addWidget(account_header_);
+  // The tree below fills the pane up to the lines; only the header, a button,
+  // stands clear of them.
+  auto* header_row = new QHBoxLayout;
+  header_row->setContentsMargins(4, 4, 4, 4);
+  header_row->addWidget(account_header_);
+  pane_layout->addLayout(header_row);
 
   folder_tree_ = new EMailFolderTree(folder_pane_);
   pane_layout->addWidget(folder_tree_, 1);
@@ -583,7 +591,7 @@ void EMailMailboxView::build_ui() {
           [this](const QString&) { empty_trash(); });
   splitter_->addWidget(folder_pane_);
 
-  inner_splitter_ = new QSplitter(Qt::Horizontal, splitter_);
+  inner_splitter_ = new EMailSplitter(Qt::Horizontal, splitter_);
   inner_splitter_->setChildrenCollapsible(false);
   splitter_->addWidget(inner_splitter_);
   splitter_->setStretchFactor(0, 0);
@@ -693,7 +701,7 @@ void EMailMailboxView::build_ui() {
   inner_splitter_->setStretchFactor(1, 0);
 
   const auto saved = EMailViewSetting(kFoldersSplitSetting, {}).toByteArray();
-  if (saved.isEmpty() || !splitter_->restoreState(saved)) {
+  if (saved.isEmpty() || !splitter_->RestoreLayout(saved)) {
     splitter_->setSizes({kFoldersWidth, 900});
   }
   connect(splitter_, &QSplitter::splitterMoved, this, [this]() {
@@ -705,11 +713,14 @@ void EMailMailboxView::build_ui() {
     update_layout();
   });
   layout->addWidget(splitter_, 1);
+  bottom_rule_ = EMailRule(mailbox_page_);
+  layout->addWidget(bottom_rule_);
 
   // Counts on the left, what is happening in the middle, and the page at
   // the right: IMAP pages backwards from a position, and one page held at a
   // time keeps memory flat.
   auto* status = new QHBoxLayout;
+  status->setContentsMargins(8, 4, 8, 6);
   status->setSpacing(8);
   counts_label_ = new QLabel(mailbox_page_);
   counts_label_->setTextFormat(Qt::PlainText);
@@ -796,7 +807,7 @@ auto EMailMailboxView::build_error_bar() -> QWidget* {
   // the way to try again. Nothing modal: the account is not the window's.
   error_bar_ = new QWidget(mailbox_page_);
   auto* row = new QHBoxLayout(error_bar_);
-  row->setContentsMargins(2, 0, 2, 0);
+  row->setContentsMargins(10, 0, 10, 6);
   row->setSpacing(6);
   error_icon_ = new QLabel(error_bar_);
   const auto extent = EMailIconExtent(this);
@@ -841,7 +852,7 @@ auto EMailMailboxView::build_error_bar() -> QWidget* {
 auto EMailMailboxView::build_toolbar() -> QWidget* {
   auto* bar = new QWidget(mailbox_page_);
   auto* row = new QHBoxLayout(bar);
-  row->setContentsMargins(0, 0, 0, 0);
+  row->setContentsMargins(8, 6, 8, 6);
 
   // Hides the folder list; with it hidden, names the folder and lists the
   // folders in its menu.
@@ -1033,6 +1044,8 @@ void EMailMailboxView::apply_colors() {
                       counts_label_, status_label_}) {
     EMailMakeMuted(label);
   }
+  EMailPaintRule(top_rule_);
+  EMailPaintRule(bottom_rule_);
   EMailPaintTreeHeader(message_view_);
   delegate_->ClearCache();
   gf::ui::SetLabelColor(error_text_, EMailToneColor(this, EMailTone::kWARN));
@@ -1137,7 +1150,7 @@ void EMailMailboxView::apply_card_place(EMailMailboxCardPlace place) {
                         ? kCardRightSplitSetting
                         : kCardBelowSplitSetting;
   const auto saved = EMailViewSetting(key, {}).toByteArray();
-  if (saved.isEmpty() || !inner_splitter_->restoreState(saved) ||
+  if (saved.isEmpty() || !inner_splitter_->RestoreLayout(saved) ||
       inner_splitter_->orientation() != orientation) {
     inner_splitter_->setOrientation(orientation);
     if (place == EMailMailboxCardPlace::kRIGHT) {

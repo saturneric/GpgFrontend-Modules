@@ -49,14 +49,15 @@ class EMailMailboxProxy;
 class EMailMailboxSession;
 class EMailMessageCard;
 class EMailMessageModel;
+class EMailSplitter;
 class QAction;
+class QFrame;
 class QLabel;
 class QLineEdit;
 class QMenu;
 class QModelIndex;
 class QProgressBar;
 class QPushButton;
-class QSplitter;
 class QStackedWidget;
 class QTimer;
 class QToolButton;
@@ -413,9 +414,12 @@ class EMailMailboxView : public QWidget, public gf::ui::PageWidget {
   QMenu* filter_menu_{};
 
   /// The folders, and everything else.
-  QSplitter* splitter_{};
+  EMailSplitter* splitter_{};
   /// The list and the card, turned as the width says.
-  QSplitter* inner_splitter_{};
+  EMailSplitter* inner_splitter_{};
+  /// The lines between the panes and what is above and below them.
+  QFrame* top_rule_{};
+  QFrame* bottom_rule_{};
   /// The account's folders, as a tree, and the searches kept for it.
   EMailFolderTree* folder_tree_{};
   EMailMessageModel* model_{};
